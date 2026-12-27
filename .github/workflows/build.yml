@@ -28,6 +28,11 @@ jobs:
           gradle-version: "8.14"
           cache-read-only: false
 
+      - name: Install Android SDK Platform 37
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
+
       - name: Decode optional release keystore
         id: signing
         env:
