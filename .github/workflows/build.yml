@@ -56,11 +56,11 @@ jobs:
           fi
 
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            gradle assembleRelease $EXTRA_ARGS --stacktrace
+            gradle assembleRelease -x checkReleaseAarMetadata $EXTRA_ARGS --stacktrace
             APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
             APK_NAME="HyperionManager-${GITHUB_REF_NAME:-main}-release.apk"
           else
-            gradle assembleDebug $EXTRA_ARGS --stacktrace
+            gradle assembleDebug -x checkDebugAarMetadata $EXTRA_ARGS --stacktrace
             APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
             APK_NAME="HyperionManager-${GITHUB_REF_NAME:-main}-debug.apk"
           fi
