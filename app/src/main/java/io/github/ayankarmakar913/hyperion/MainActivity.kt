@@ -45,9 +45,7 @@ import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.ui.DiagnosticsScreen
 import io.github.ayankarmakar913.hyperion.ui.DrivesScreen
 import io.github.ayankarmakar913.hyperion.ui.HidGadgetScreen
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionMuted
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionSurface
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
 import kotlinx.coroutines.launch
 
@@ -92,6 +90,7 @@ private fun HyperionRootGate() {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -104,18 +103,20 @@ private fun HyperionRootGate() {
                         Text(
                             text = "onclite • root-only companion",
                             style = MaterialTheme.typography.labelSmall,
-                            color = HyperionMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = HyperionSurface,
+                    containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
         },
         bottomBar = {
             if (rooted) {
-                NavigationBar(containerColor = HyperionSurface) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
                     tabs.forEachIndexed { index, tab ->
                         NavigationBarItem(
                             selected = selectedTab == index,
@@ -141,7 +142,10 @@ private fun HyperionRootGate() {
                     ) {
                         CircularProgressIndicator()
                         Spacer(Modifier.height(12.dp))
-                        Text("Requesting root shell…", color = HyperionMuted)
+                        Text(
+                            "Requesting root shell…",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 !rooted -> {
@@ -163,9 +167,9 @@ private fun HyperionRootGate() {
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "Hyperion Manager requires root access via Magisk, KernelSU, or BakaSU to manage block devices, configfs USB HID gadgets, and kernel diagnostics.",
+                            text = "Hyperion Manager requires root access via Magisk, KernelSU, or BakaSU to manage drives, configfs USB HID gadgets, SAF roots, and kernel diagnostics.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = HyperionMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
                         Button(onClick = { checkRoot() }) {

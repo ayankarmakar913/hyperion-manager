@@ -14,24 +14,10 @@ object DrivesRepository {
     fun sanitizeName(raw: String): String =
         raw.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_')
 
-    suspend fun getAutoMountEnabled(): Boolean {
-        val res = RootShell.exec(
-            "if [ ! -f ${shQuote(STATE_JSON)} ]; then echo ON; " +
-                "elif grep -Eq '\"automount\"[[:space:]]*:[[:space:]]*false' ${shQuote(STATE_JSON)} 2>/dev/null; then echo OFF; " +
-                "else echo ON; fi"
-        )
-        return res.text != "OFF"
-    }
+    suspend fun getAutoMountEnabled(): Boolean = HyperionStateStore.getAutoMountEnabled()
 
-    suspend fun setAutoMountEnabled(enabled: Boolean): CmdResult {
-        val v = if (enabled) "true" else "false"
-        val dir = STATE_JSON.substringBeforeLast('/')
-        val script = """
-            mkdir -p ${shQuote(dir)}
-            printf '{\n  "automount": %s\n}\n' $v > ${shQuote("$STATE_JSON.tmp")} && mv -f ${shQuote("$STATE_JSON.tmp")} ${shQuote(STATE_JSON)}
-        """.trimIndent()
-        return RootShell.exec(script)
-    }
+    suspend fun setAutoMountEnabled(enabled: Boolean): CmdResult =
+        HyperionStateStore.setAutoMountEnabled(enabled)
 
     private suspend fun ensureExternalSymlink(mountPoint: String) {
         val clean = mountPoint.trimEnd('/')
@@ -149,6 +135,10 @@ object DrivesRepository {
         it.target.startsWith("/mnt/") ||
             it.target.startsWith("/storage/") ||
             it.fsType in NETWORK_OR_EXT_FS
+    }
+
+    suspend fun getNetworkMounts(): List<ExternalMount> = getAllMounts().filter {
+        it.fsType in setOf("cifs", "smbfs", "nfs", "nfs4")
     }
 
     suspend fun detectRemovableBlocks(): List<BlockDevice> {

@@ -1,44 +1,58 @@
 package io.github.ayankarmakar913.hyperion.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColorScheme
 
-val HyperionBg = Color(0xFF0D131A)
-val HyperionSurface = Color(0xFF151E28)
-val HyperionSurfaceHigh = Color(0xFF1D2936)
-val HyperionCyan = Color(0xFF00E5FF)
-val HyperionCyanDim = Color(0xFF0E4A56)
-val HyperionGreen = Color(0xFF38D399)
+// Accent & semantic colors
+val HyperionAccent = Color(0xFF0D84FF)
+val HyperionGreen = Color(0xFF22C55E)
 val HyperionAmber = Color(0xFFF59E0B)
 val HyperionRed = Color(0xFFEF4444)
-val HyperionText = Color(0xFFE6EDF3)
-val HyperionMuted = Color(0xFF8B9AB0)
 
-private val DarkColors = darkColorScheme(
-    primary = HyperionCyan,
-    onPrimary = Color(0xFF002026),
-    primaryContainer = HyperionCyanDim,
-    onPrimaryContainer = Color(0xFFB5F7FF),
-    secondary = HyperionGreen,
-    onSecondary = Color(0xFF002116),
-    background = HyperionBg,
-    onBackground = HyperionText,
-    surface = HyperionBg,
-    onSurface = HyperionText,
-    surfaceVariant = HyperionSurface,
-    onSurfaceVariant = HyperionMuted,
-    surfaceContainerHigh = HyperionSurfaceHigh,
+private val M3Dark = darkColorScheme(
+    primary = Color(0xFF3498FF),
+    onPrimary = Color.White,
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF2F2F7),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFF2F2F7),
+    surfaceVariant = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFF98989D),
+    surfaceContainerHigh = Color(0xFF2C2C2E),
+    outline = Color(0xFF38383A),
     error = HyperionRed,
-    onError = Color.White,
-    outline = Color(0xFF2B3948),
+)
+
+private val M3Light = lightColorScheme(
+    primary = HyperionAccent,
+    onPrimary = Color.White,
+    background = Color(0xFFF2F2F7),
+    onBackground = Color(0xFF111114),
+    surface = Color(0xFFF2F2F7),
+    onSurface = Color(0xFF111114),
+    surfaceVariant = Color(0xFFFFFFFF),
+    onSurfaceVariant = Color(0xFF6E6E73),
+    surfaceContainerHigh = Color(0xFFE5E5EA),
+    outline = Color(0xFFD1D1D6),
+    error = HyperionRed,
 )
 
 @Composable
 fun HyperionTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = DarkColors,
-        content = content,
-    )
+    val dark = isSystemInDarkTheme()
+    val miuixColors = if (dark) miuixDarkColorScheme() else miuixLightColorScheme()
+    val m3Colors = if (dark) M3Dark else M3Light
+    MiuixTheme(colors = miuixColors) {
+        MaterialTheme(
+            colorScheme = m3Colors,
+            content = content,
+        )
+    }
 }

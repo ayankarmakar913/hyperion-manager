@@ -11,24 +11,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Eject
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -58,41 +57,57 @@ import io.github.ayankarmakar913.hyperion.data.BlockDevice
 import io.github.ayankarmakar913.hyperion.data.DrivesRepository
 import io.github.ayankarmakar913.hyperion.data.ExternalMount
 import io.github.ayankarmakar913.hyperion.data.HelperStatus
-import io.github.ayankarmakar913.hyperion.ui.components.EmptyCard
+import io.github.ayankarmakar913.hyperion.data.HyperionStateStore
+import io.github.ayankarmakar913.hyperion.saf.HyperionDocumentsProvider
+import io.github.ayankarmakar913.hyperion.ui.components.CollapsibleMiuixCard
+import io.github.ayankarmakar913.hyperion.ui.components.InfoRow
+import io.github.ayankarmakar913.hyperion.ui.components.MiuixSectionCard
 import io.github.ayankarmakar913.hyperion.ui.components.ResultDialog
 import io.github.ayankarmakar913.hyperion.ui.components.SectionHeader
-import io.github.ayankarmakar913.hyperion.ui.components.StatusPill
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionAmber
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionCyan
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionGreen
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionMuted
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionSurface
 import kotlinx.coroutines.launch
 
 @Composable
 fun DrivesScreen() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf<List<BlockDevice>>(emptyList()) }
-    var mounts by remember { mutableStateOf<List<ExternalMount>>(emptyList()) }
+    var networkMounts by remember { mutableStateOf<List<ExternalMount>>(emptyList()) }
+    var allExternalMounts by remember { mutableStateOf<List<ExternalMount>>(emptyList()) }
+    var safRoots by remember { mutableStateOf<List<String>>(emptyList()) }
     var autoMountEnabled by remember { mutableStateOf(true) }
+    var helpers by remember { mutableStateOf<List<HelperStatus>>(emptyList()) }
+    val logs = remember { mutableStateListOf<String>() }
 
     var mountTarget by remember { mutableStateOf<BlockDevice?>(null) }
+    var detailTarget by remember { mutableStateOf<BlockDevice?>(null) }
     var formatTarget by remember { mutableStateOf<BlockDevice?>(null) }
-    var unmountTarget by remember { mutableStateOf<ExternalMount?>(null) }
+    var unmountTarget by remember { mutableStateOf<String?>(null) }
     var showCifsDialog by remember { mutableStateOf(false) }
     var showNfsDialog by remember { mutableStateOf(false) }
-    var helpersResult by remember { mutableStateOf<List<HelperStatus>?>(null) }
+    var showAddSafDialog by remember { mutableStateOf(false) }
     var dialogResult by remember { mutableStateOf<Triple<String, String, Color>?>(null) }
 
-    fun refresh() {
+    fun addLog(msg: String) {
+        logs.add(0, msg)
+        if (logs.size > 40) logs.removeAt(logs.lastIndex)
+    }
+
+    fun refresh(notifySaf: Boolean = false) {
         scope.launch {
             loading = true
             devices = DrivesRepository.detectRemovableBlocks()
-            mounts = DrivesRepository.getExternalMounts()
+            networkMounts = DrivesRepository.getNetworkMounts()
+            allExternalMounts = DrivesRepository.getExternalMounts()
+            safRoots = HyperionStateStore.getSafRoots()
             autoMountEnabled = DrivesRepository.getAutoMountEnabled()
             loading = false
+            if (notifySaf) {
+                HyperionDocumentsProvider.notifyRootsChanged(context)
+            }
         }
     }
 
@@ -112,31 +127,24 @@ fun DrivesScreen() {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Internal mmcblk0* / dm-* / zram* hard-blocked.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = HyperionMuted,
-                        modifier = Modifier.weight(1f),
-                    )
+                    SectionHeader("Settings")
                     IconButton(onClick = { refresh() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
                     }
                 }
             }
 
+            // 1. Settings Card: Hyperion Auto-Mount
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = HyperionSurface),
-                ) {
+                MiuixSectionCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -147,9 +155,9 @@ fun DrivesScreen() {
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Synced with /data/adb/hyperion-ctl/state.json",
+                                text = "Shared toggle (/data/adb/hyperion-ctl/state.json)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = HyperionMuted,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
@@ -158,8 +166,11 @@ fun DrivesScreen() {
                                 autoMountEnabled = next
                                 scope.launch {
                                     val res = DrivesRepository.setAutoMountEnabled(next)
-                                    if (!res.isSuccess) {
+                                    if (res.isSuccess) {
+                                        addLog("Auto-Mount set to ${if (next) "ON" else "OFF"}")
+                                    } else {
                                         autoMountEnabled = !next
+                                        addLog("Auto-Mount error: ${res.text}")
                                         dialogResult = Triple("Auto-Mount Error", res.text, HyperionRed)
                                     }
                                 }
@@ -169,77 +180,312 @@ fun DrivesScreen() {
                 }
             }
 
-            item { SectionHeader("External Block Devices (${devices.size})") }
-
-            if (devices.isEmpty()) {
-                item {
-                    EmptyCard("No SD card (mmcblk1*) or USB OTG (sd*) block devices detected.")
-                }
-            } else {
-                items(devices, key = { it.name }) { dev ->
-                    BlockDeviceCard(
-                        dev = dev,
-                        onMount = { mountTarget = dev },
-                        onFormat = { formatTarget = dev },
-                    )
-                }
-            }
-
-            item { SectionHeader("External & Network Mounts (${mounts.size})") }
-
-            if (mounts.isEmpty()) {
-                item { EmptyCard("No active /mnt/, /storage/, or network mounts.") }
-            } else {
-                items(mounts, key = { "${it.source}:${it.target}" }) { mnt ->
-                    MountCard(mnt = mnt, onUnmount = { unmountTarget = mnt })
-                }
-            }
-
-            item { SectionHeader("Network Shares & Tools") }
-
+            // 2. External Drives Card
+            item { SectionHeader("External Drives (${devices.size})") }
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { showCifsDialog = true },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Filled.Cloud, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("CIFS / SMB")
-                    }
-                    OutlinedButton(
-                        onClick = { showNfsDialog = true },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Filled.Cloud, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("NFS")
-                    }
-                }
-            }
-
-            item {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            loading = true
-                            helpersResult = DrivesRepository.checkHelpers()
-                            loading = false
+                MiuixSectionCard {
+                    if (devices.isEmpty()) {
+                        Text(
+                            text = "No SD card (mmcblk1*) or USB OTG (sd*) drives detected.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    } else {
+                        devices.forEachIndexed { idx, dev ->
+                            val isMounted = dev.mounts.isNotEmpty()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { detailTarget = dev }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${dev.label.ifBlank { dev.name }}  •  ${dev.sizeHuman}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = if (isMounted) {
+                                            dev.mounts.first()
+                                        } else {
+                                            "${dev.path}  •  ${dev.fsType}${if (dev.readOnly) " (RO)" else ""}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isMounted) HyperionGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                }
+                                Switch(
+                                    checked = isMounted,
+                                    onCheckedChange = { wantMount ->
+                                        if (wantMount) {
+                                            mountTarget = dev
+                                        } else {
+                                            val target = dev.mounts.firstOrNull()?.substringBefore(" (")
+                                            if (target != null) unmountTarget = target
+                                        }
+                                    },
+                                )
+                            }
+                            if (idx < devices.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                )
+                            }
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                    }
+                }
+            }
+
+            // 3. Network Shares Card
+            item { SectionHeader("Network Shares") }
+            item {
+                MiuixSectionCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCifsDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Add SMB / CIFS Share", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showNfsDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Add NFS Export", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    }
+                    if (networkMounts.isNotEmpty()) {
+                        networkMounts.forEach { mnt ->
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mnt.target,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                    Text(
+                                        text = "${mnt.source} [${mnt.fsType}]",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = true,
+                                    onCheckedChange = { if (!it) unmountTarget = mnt.target },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. SAF Directories Card
+            item { SectionHeader("SAF Directories (${safRoots.size})") }
+            item {
+                MiuixSectionCard {
+                    if (safRoots.isEmpty()) {
+                        Text(
+                            text = "No directories exposed to Android's system file picker yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else {
+                        safRoots.forEachIndexed { idx, rootPath ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rootPath.substringAfterLast('/').ifBlank { rootPath },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = rootPath,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                }
+                                Switch(
+                                    checked = true,
+                                    onCheckedChange = { enabled ->
+                                        if (!enabled) {
+                                            scope.launch {
+                                                val res = HyperionStateStore.removeSafRoot(rootPath)
+                                                if (res.isSuccess) {
+                                                    addLog("Removed SAF root: $rootPath")
+                                                    refresh(notifySaf = true)
+                                                } else {
+                                                    addLog("Failed to remove SAF root: ${res.text}")
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            if (idx < safRoots.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAddSafDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Add Directory to SAF",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            // 5. Collapsible Logs & Helpers Card (closed by default)
+            item {
+                CollapsibleMiuixCard(
+                    title = "Logs & Helpers",
+                    subtitle = "Filesystem tools & recent actions (${logs.size})",
+                    initiallyExpanded = false,
                 ) {
-                    Icon(Icons.Filled.Build, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Check Filesystem Helper Binaries")
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                loading = true
+                                helpers = DrivesRepository.checkHelpers()
+                                loading = false
+                                addLog("Checked ${helpers.size} filesystem helper binaries")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.Build, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Check Helper Binaries")
+                    }
+                    if (helpers.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        val missing = helpers.filterNot { it.installed }.map { it.termuxPkg }.distinct().sorted()
+                        helpers.forEach { h ->
+                            InfoRow(
+                                label = h.binary,
+                                value = if (h.installed) "OK" else "pkg: ${h.termuxPkg}",
+                                valueColor = if (h.installed) HyperionGreen else HyperionAmber,
+                            )
+                        }
+                        if (missing.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Termux (non-root): pkg install ${missing.joinToString(" ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = HyperionAmber,
+                            )
+                        }
+                    }
+                    if (logs.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        logs.forEach { line ->
+                            Text(
+                                text = "• $line",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
 
             item { Spacer(Modifier.height(16.dp)) }
         }
+    }
+
+    // Drive details & Format dialog
+    detailTarget?.let { dev ->
+        AlertDialog(
+            onDismissRequest = { detailTarget = null },
+            title = { Text(dev.name) },
+            text = {
+                Column {
+                    InfoRow("Path", dev.path)
+                    InfoRow("Size", dev.sizeHuman)
+                    InfoRow("Filesystem", dev.fsType)
+                    InfoRow("Label", dev.label.ifBlank { "(none)" })
+                    InfoRow("Read-only", if (dev.readOnly) "yes" else "no")
+                    InfoRow("Mounts", dev.mounts.joinToString(", ").ifBlank { "(not mounted)" })
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        detailTarget = null
+                        formatTarget = dev
+                    },
+                    enabled = dev.mounts.isEmpty() && !dev.readOnly && !DrivesRepository.isInternalBlock(dev.name),
+                    colors = ButtonDefaults.textButtonColors(contentColor = HyperionRed),
+                ) {
+                    Icon(Icons.Filled.DeleteForever, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Format")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { detailTarget = null }) { Text("Close") }
+            },
+        )
     }
 
     mountTarget?.let { dev ->
@@ -251,7 +497,8 @@ fun DrivesScreen() {
                 scope.launch {
                     loading = true
                     val res = DrivesRepository.mountDevice(dev, fs, mnt, ro)
-                    refresh()
+                    addLog(if (res.isSuccess) "Mounted ${dev.name} -> $mnt" else "Mount failed ${dev.name}: ${res.text}")
+                    refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
                         Triple("Mounted", "${dev.path}\n-> $mnt ($fs${if (ro) ", ro" else ""})", HyperionGreen)
                     } else {
@@ -271,9 +518,10 @@ fun DrivesScreen() {
                 scope.launch {
                     loading = true
                     val res = DrivesRepository.formatDevice(dev, fs)
-                    refresh()
+                    addLog(if (res.isSuccess) "Formatted ${dev.name} as $fs" else "Format failed ${dev.name}")
+                    refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
-                        Triple("Format Complete", "Formatted ${dev.path} as $fs.\n\n${res.text}", HyperionGreen)
+                        Triple("Format Complete", "Formatted ${dev.path} as $fs.", HyperionGreen)
                     } else {
                         Triple("Format Failed", res.text.ifBlank { "Exit code ${res.code}" }, HyperionRed)
                     }
@@ -282,14 +530,14 @@ fun DrivesScreen() {
         )
     }
 
-    unmountTarget?.let { mnt ->
-        var lazy by remember(mnt) { mutableStateOf(false) }
+    unmountTarget?.let { target ->
+        var lazy by remember(target) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { unmountTarget = null },
             title = { Text("Confirm Unmount") },
             text = {
                 Column {
-                    Text("Unmount:\n${mnt.target}\n(${mnt.source} [${mnt.fsType}])", style = MaterialTheme.typography.bodySmall)
+                    Text("Unmount $target?", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -300,25 +548,20 @@ fun DrivesScreen() {
                     }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { unmountTarget = null }) { Text("Cancel") }
-            },
+            dismissButton = { TextButton(onClick = { unmountTarget = null }) { Text("Cancel") } },
             confirmButton = {
                 Button(
                     onClick = {
                         unmountTarget = null
                         scope.launch {
                             loading = true
-                            val res = DrivesRepository.unmountPath(mnt.target, lazy)
-                            refresh()
+                            val res = DrivesRepository.unmountPath(target, lazy)
+                            addLog(if (res.isSuccess) "Unmounted $target" else "Unmount failed $target")
+                            refresh(notifySaf = true)
                             dialogResult = if (res.isSuccess) {
-                                Triple(
-                                    if (lazy) "Lazy Unmount Requested" else "Unmounted",
-                                    "${mnt.target} unmounted.",
-                                    if (lazy) HyperionAmber else HyperionGreen,
-                                )
+                                Triple(if (lazy) "Lazy Unmounted" else "Unmounted", target, if (lazy) HyperionAmber else HyperionGreen)
                             } else {
-                                Triple("Unmount Failed", res.text.ifBlank { "Device busy or error (exit ${res.code})." }, HyperionRed)
+                                Triple("Unmount Failed", res.text.ifBlank { "Device busy" }, HyperionRed)
                             }
                         }
                     },
@@ -335,7 +578,8 @@ fun DrivesScreen() {
                 scope.launch {
                     loading = true
                     val res = DrivesRepository.mountCifs(share, mnt, user, pass, vers)
-                    refresh()
+                    addLog(if (res.isSuccess) "CIFS mounted $mnt" else "CIFS failed: $share")
+                    refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
                         Triple("CIFS Mounted", "$share -> $mnt", HyperionGreen)
                     } else {
@@ -354,7 +598,8 @@ fun DrivesScreen() {
                 scope.launch {
                     loading = true
                     val res = DrivesRepository.mountNfs(exportPath, mnt, opts)
-                    refresh()
+                    addLog(if (res.isSuccess) "NFS mounted $mnt" else "NFS failed: $exportPath")
+                    refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
                         Triple("NFS Mounted", "$exportPath -> $mnt", HyperionGreen)
                     } else {
@@ -365,25 +610,63 @@ fun DrivesScreen() {
         )
     }
 
-    helpersResult?.let { list ->
-        val missingPkgs = list.filterNot { it.installed }.map { it.termuxPkg }.distinct().sorted()
-        val msg = buildString {
-            for (h in list) {
-                val tag = if (h.installed) "[OK]  " else "[MISS]"
-                appendLine("$tag ${h.binary.padEnd(13)} ${h.description}")
-                if (!h.installed) appendLine("       -> pkg: ${h.termuxPkg}")
-            }
-            if (missingPkgs.isNotEmpty()) {
-                appendLine()
-                appendLine("Install in non-root Termux:")
-                appendLine("pkg install ${missingPkgs.joinToString(" ")}")
-            }
-        }
-        ResultDialog(
-            title = "Filesystem Helpers",
-            message = msg,
-            accent = if (missingPkgs.isEmpty()) HyperionGreen else HyperionAmber,
-            onDismiss = { helpersResult = null },
+    if (showAddSafDialog) {
+        val quickPicks = allExternalMounts
+            .map { it.target }
+            .filter { it.startsWith("/mnt/media_rw/") && it !in safRoots }
+            .distinct()
+        var customPath by remember { mutableStateOf(quickPicks.firstOrNull() ?: "/mnt/media_rw/") }
+        AlertDialog(
+            onDismissRequest = { showAddSafDialog = false },
+            title = { Text("Add Directory to SAF") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value = customPath,
+                        onValueChange = { customPath = it },
+                        label = { Text("Directory path") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (quickPicks.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Quick picks (mounted /mnt/media_rw/*):",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        quickPicks.forEach { pick ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { customPath = pick },
+                            ) {
+                                RadioButton(selected = customPath == pick, onClick = { customPath = pick })
+                                Text(pick, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { showAddSafDialog = false }) { Text("Cancel") } },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val p = customPath.trim()
+                        showAddSafDialog = false
+                        scope.launch {
+                            val res = HyperionStateStore.addSafRoot(p)
+                            if (res.isSuccess) {
+                                addLog("Added SAF root: $p")
+                                refresh(notifySaf = true)
+                            } else {
+                                dialogResult = Triple("SAF Error", res.text, HyperionRed)
+                            }
+                        }
+                    },
+                ) { Text("Add") }
+            },
         )
     }
 
@@ -393,111 +676,13 @@ fun DrivesScreen() {
 }
 
 @Composable
-private fun BlockDeviceCard(dev: BlockDevice, onMount: () -> Unit, onFormat: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = HyperionSurface),
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${dev.name}  (${dev.sizeHuman})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                StatusPill(
-                    label = if (dev.mounts.isNotEmpty()) "MOUNTED" else dev.fsType.uppercase(),
-                    color = if (dev.mounts.isNotEmpty()) HyperionGreen else HyperionCyan,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = buildString {
-                    append(dev.path)
-                    append(if (dev.isPartition) " • Partition" else " • Whole disk")
-                    if (dev.readOnly) append(" • RO")
-                    if (dev.label.isNotBlank()) append(" • \"${dev.label}\"")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = HyperionMuted,
-                fontFamily = FontFamily.Monospace,
-            )
-            if (dev.mounts.isNotEmpty()) {
-                Text(
-                    text = "Mounted: ${dev.mounts.joinToString(", ")}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = HyperionGreen,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onMount, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Mount")
-                }
-                OutlinedButton(
-                    onClick = onFormat,
-                    modifier = Modifier.weight(1f),
-                    enabled = dev.mounts.isEmpty() && !dev.readOnly,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HyperionRed),
-                ) {
-                    Icon(Icons.Filled.DeleteForever, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Format")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MountCard(mnt: ExternalMount, onUnmount: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = HyperionSurface),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = mnt.target,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                )
-                Text(
-                    text = "${mnt.source} [${mnt.fsType}]",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = HyperionMuted,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            IconButton(onClick = onUnmount) {
-                Icon(Icons.Filled.Eject, contentDescription = "Unmount", tint = HyperionAmber)
-            }
-        }
-    }
-}
-
-@Composable
 private fun MountDeviceDialog(
     dev: BlockDevice,
     onDismiss: () -> Unit,
     onConfirm: (fs: String, mnt: String, ro: Boolean) -> Unit,
 ) {
+    val defaultName = remember(dev) { DrivesRepository.sanitizeName(dev.label).ifBlank { dev.name } }
     var selectedFs by remember { mutableStateOf("auto") }
-    val defaultName = remember(dev) {
-        DrivesRepository.sanitizeName(dev.label).ifBlank { dev.name }
-    }
     var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/$defaultName") }
     var ro by remember { mutableStateOf(dev.readOnly) }
 
@@ -525,8 +710,6 @@ private fun MountDeviceDialog(
                     )
                     Text("Read-only (-o ro)", style = MaterialTheme.typography.bodySmall)
                 }
-                Spacer(Modifier.height(4.dp))
-                Text("Filesystem:", style = MaterialTheme.typography.labelMedium, color = HyperionCyan)
                 for ((key, label) in DrivesRepository.MOUNT_FS_OPTIONS) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -541,9 +724,7 @@ private fun MountDeviceDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = {
-            Button(onClick = { onConfirm(selectedFs, mnt.trim(), ro) }) { Text("Mount") }
-        },
+        confirmButton = { Button(onClick = { onConfirm(selectedFs, mnt.trim(), ro) }) { Text("Mount") } },
     )
 }
 
@@ -555,7 +736,6 @@ private fun FormatDeviceDialog(
 ) {
     var selectedFs by remember { mutableStateOf("exfat") }
     var confirmWord by remember { mutableStateOf("") }
-
     val blockedReason = when {
         DrivesRepository.isInternalBlock(dev.name) -> "Internal/protected device is blocked."
         dev.mounts.isNotEmpty() -> "Device is mounted. Unmount it first."
@@ -568,21 +748,15 @@ private fun FormatDeviceDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (blockedReason != null) {
-                    Text(blockedReason, color = HyperionRed, style = MaterialTheme.typography.bodyMedium)
+                    Text(blockedReason, color = HyperionRed)
                 } else {
                     Text(
-                        "PERMANENT DATA LOSS WARNING\nDevice: ${dev.path} (${dev.sizeHuman})\nCurrent: ${dev.fsType}${if (dev.label.isNotBlank()) " \"${dev.label}\"" else ""}",
+                        "PERMANENT DATA LOSS WARNING\n${dev.path} (${dev.sizeHuman})",
                         style = MaterialTheme.typography.bodySmall,
                         color = HyperionAmber,
                         fontFamily = FontFamily.Monospace,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "ISO9660 and UDF are read-only optical formats (mount only).",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HyperionMuted,
-                    )
-                    Spacer(Modifier.height(4.dp))
                     for ((key, spec) in DrivesRepository.FORMAT_FS_OPTIONS) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -630,7 +804,7 @@ private fun CifsMountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mount CIFS / SMB Share") },
+        title = { Text("Add SMB / CIFS Share") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -660,9 +834,7 @@ private fun CifsMountDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = {
-            Button(onClick = { onConfirm(share, mnt, user, pass, vers) }) { Text("Mount") }
-        },
+        confirmButton = { Button(onClick = { onConfirm(share, mnt, user, pass, vers) }) { Text("Mount") } },
     )
 }
 
@@ -677,7 +849,7 @@ private fun NfsMountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mount NFS Export") },
+        title = { Text("Add NFS Export") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = exportPath, onValueChange = { exportPath = it }, label = { Text("Export (ip:/path)") }, singleLine = true)
@@ -686,8 +858,6 @@ private fun NfsMountDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = {
-            Button(onClick = { onConfirm(exportPath, mnt, opts) }) { Text("Mount") }
-        },
+        confirmButton = { Button(onClick = { onConfirm(exportPath, mnt, opts) }) { Text("Mount") } },
     )
 }
