@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.squircle.ContinuousRoundedRectangle
 
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier) {
@@ -54,9 +53,9 @@ fun MiuixSectionCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ContinuousRoundedRectangle(16.dp)),
+            .clip(RoundedCornerShape(16.dp)),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = ContinuousRoundedRectangle(16.dp),
+        shape = RoundedCornerShape(16.dp),
     ) {
         Column(
             modifier = Modifier

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "io.github.ayankarmakar913.hyperion"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.ayankarmakar913.hyperion"
@@ -86,5 +86,4 @@ dependencies {
     implementation(libs.libsu.core)
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
-    implementation(libs.miuix.squircle)
 }
