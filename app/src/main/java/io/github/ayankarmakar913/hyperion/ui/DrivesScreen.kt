@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +76,7 @@ fun DrivesScreen() {
     var loading by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf<List<BlockDevice>>(emptyList()) }
     var mounts by remember { mutableStateOf<List<ExternalMount>>(emptyList()) }
+    var autoMountEnabled by remember { mutableStateOf(true) }
 
     var mountTarget by remember { mutableStateOf<BlockDevice?>(null) }
     var formatTarget by remember { mutableStateOf<BlockDevice?>(null) }
@@ -89,6 +91,7 @@ fun DrivesScreen() {
             loading = true
             devices = DrivesRepository.detectRemovableBlocks()
             mounts = DrivesRepository.getExternalMounts()
+            autoMountEnabled = DrivesRepository.getAutoMountEnabled()
             loading = false
         }
     }
@@ -121,6 +124,47 @@ fun DrivesScreen() {
                     )
                     IconButton(onClick = { refresh() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = HyperionSurface),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hyperion Auto-Mount",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Synced with /data/adb/hyperion-ctl/state.json",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HyperionMuted,
+                            )
+                        }
+                        Switch(
+                            checked = autoMountEnabled,
+                            onCheckedChange = { next ->
+                                autoMountEnabled = next
+                                scope.launch {
+                                    val res = DrivesRepository.setAutoMountEnabled(next)
+                                    if (!res.isSuccess) {
+                                        autoMountEnabled = !next
+                                        dialogResult = Triple("Auto-Mount Error", res.text, HyperionRed)
+                                    }
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -451,7 +495,10 @@ private fun MountDeviceDialog(
     onConfirm: (fs: String, mnt: String, ro: Boolean) -> Unit,
 ) {
     var selectedFs by remember { mutableStateOf("auto") }
-    var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/${dev.name}") }
+    val defaultName = remember(dev) {
+        DrivesRepository.sanitizeName(dev.label).ifBlank { dev.name }
+    }
+    var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/$defaultName") }
     var ro by remember { mutableStateOf(dev.readOnly) }
 
     AlertDialog(

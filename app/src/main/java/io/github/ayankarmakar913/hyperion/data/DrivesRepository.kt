@@ -6,7 +6,69 @@ import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
 import java.util.Locale
 
 object DrivesRepository {
-    const val DEFAULT_MNT_ROOT = "/mnt/hyperion"
+    const val DEFAULT_MNT_ROOT = "/mnt/media_rw"
+    const val LINK_BASE = "/sdcard/External"
+    const val STATE_JSON = "/data/adb/hyperion-ctl/state.json"
+    const val AUTOMOUNT_STATE_DIR = "/data/local/tmp/hyperion-automount-state"
+
+    fun sanitizeName(raw: String): String =
+        raw.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_')
+
+    suspend fun getAutoMountEnabled(): Boolean {
+        val res = RootShell.exec(
+            "if [ ! -f ${shQuote(STATE_JSON)} ]; then echo ON; " +
+                "elif grep -Eq '\"automount\"[[:space:]]*:[[:space:]]*false' ${shQuote(STATE_JSON)} 2>/dev/null; then echo OFF; " +
+                "else echo ON; fi"
+        )
+        return res.text != "OFF"
+    }
+
+    suspend fun setAutoMountEnabled(enabled: Boolean): CmdResult {
+        val v = if (enabled) "true" else "false"
+        val dir = STATE_JSON.substringBeforeLast('/')
+        val script = """
+            mkdir -p ${shQuote(dir)}
+            printf '{\n  "automount": %s\n}\n' $v > ${shQuote("$STATE_JSON.tmp")} && mv -f ${shQuote("$STATE_JSON.tmp")} ${shQuote(STATE_JSON)}
+        """.trimIndent()
+        return RootShell.exec(script)
+    }
+
+    private suspend fun ensureExternalSymlink(mountPoint: String) {
+        val clean = mountPoint.trimEnd('/')
+        if (clean.startsWith("$DEFAULT_MNT_ROOT/")) {
+            val name = clean.substringAfterLast('/')
+            if (name.isNotBlank()) {
+                RootShell.exec(
+                    "mkdir -p ${shQuote(LINK_BASE)} && ln -sfn ${shQuote(clean)} ${shQuote("$LINK_BASE/$name")}"
+                )
+            }
+        }
+    }
+
+    private suspend fun cleanupMountArtifacts(target: String) {
+        val clean = target.trimEnd('/')
+        val script = """
+            TGT=${shQuote(clean)}
+            if [ -d ${shQuote(LINK_BASE)} ]; then
+              for l in ${shQuote(LINK_BASE)}/*; do
+                [ -L "${'$'}l" ] || continue
+                dest=$(readlink "${'$'}l" 2>/dev/null || true)
+                [ "${'$'}dest" = "${'$'}TGT" ] && rm -f "${'$'}l" 2>/dev/null || true
+              done
+            fi
+            case "${'$'}TGT" in
+              ${shQuote("$DEFAULT_MNT_ROOT/")}*) rmdir "${'$'}TGT" 2>/dev/null || true ;;
+            esac
+            if [ -d ${shQuote(AUTOMOUNT_STATE_DIR)} ]; then
+              for sf in ${shQuote(AUTOMOUNT_STATE_DIR)}/*; do
+                [ -f "${'$'}sf" ] || continue
+                mdir=$(cut -d'|' -f2 "${'$'}sf" 2>/dev/null || true)
+                [ "${'$'}mdir" = "${'$'}TGT" ] && rm -f "${'$'}sf" 2>/dev/null || true
+              done
+            fi
+        """.trimIndent()
+        RootShell.exec(script)
+    }
 
     private val INTERNAL_BLOCK_REGEX = Regex("^(mmcblk0|dm-|zram|ram|loop|nbd|mtd)")
     private val REMOVABLE_BLOCK_REGEX = Regex("^(mmcblk[1-9]\\d*(p\\d+)?|sd[a-z]+\\d*)$")
@@ -198,12 +260,20 @@ object DrivesRepository {
             val typeFlag = if (fsType != "auto") "-t ${shQuote(fsType)}" else ""
             "mount $typeFlag $roFlag ${shQuote(device.path)} ${shQuote(cleanMnt)}"
         }
-        return RootShell.exec("mkdir -p ${shQuote(cleanMnt)} && $mountCmd")
+        val res = RootShell.exec("mkdir -p ${shQuote(cleanMnt)} && $mountCmd")
+        if (res.isSuccess) {
+            ensureExternalSymlink(cleanMnt)
+        }
+        return res
     }
 
     suspend fun unmountPath(target: String, lazy: Boolean = false): CmdResult {
         val flag = if (lazy) "-l " else ""
-        return RootShell.exec("umount $flag${shQuote(target)}")
+        val res = RootShell.exec("umount $flag${shQuote(target)}")
+        if (res.isSuccess) {
+            cleanupMountArtifacts(target)
+        }
+        return res
     }
 
     suspend fun formatDevice(device: BlockDevice, fsType: String): CmdResult {
@@ -270,7 +340,9 @@ object DrivesRepository {
         val res = RootShell.exec(
             "mkdir -p ${shQuote(cleanMnt)} && mount -t cifs ${shQuote(cleanShare)} ${shQuote(cleanMnt)} -o ${shQuote(opts)}"
         )
-        if (!res.isSuccess && RootShell.which("mount.cifs") == null) {
+        if (res.isSuccess) {
+            ensureExternalSymlink(cleanMnt)
+        } else if (RootShell.which("mount.cifs") == null) {
             return CmdResult(
                 res.code,
                 res.out + listOf("", "Tip: install cifs-utils in non-root Termux if mount.cifs is missing."),
@@ -297,7 +369,9 @@ object DrivesRepository {
         val res = RootShell.exec(
             "mkdir -p ${shQuote(cleanMnt)} && mount -t nfs -o ${shQuote(opts)} ${shQuote(cleanExport)} ${shQuote(cleanMnt)}"
         )
-        if (!res.isSuccess) {
+        if (res.isSuccess) {
+            ensureExternalSymlink(cleanMnt)
+        } else {
             return CmdResult(
                 res.code,
                 res.out + listOf("", "Tip: Toybox/BusyBox mount may require nolock,vers=3 or nfs-utils."),
