@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "io.github.ayankarmakar913.hyperion"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.ayankarmakar913.hyperion"
