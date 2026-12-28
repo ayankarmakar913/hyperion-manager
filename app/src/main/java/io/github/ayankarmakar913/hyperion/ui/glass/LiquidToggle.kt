@@ -1,5 +1,8 @@
 package io.github.ayankarmakar913.hyperion.ui.glass
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +51,16 @@ import com.kyant.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
 
 // Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0)
+private fun performLightToggleHaptic(view: View, nextChecked: Boolean) {
+    val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (nextChecked) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
+    } else {
+        HapticFeedbackConstants.CLOCK_TICK
+    }
+    // Omit FLAG_IGNORE_* so Android automatically respects device vibration settings.
+    view.performHapticFeedback(constant)
+}
+
 @Composable
 fun LiquidToggle(
     checked: Boolean,
@@ -76,6 +90,7 @@ fun LiquidToggle(
 
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val view = LocalView.current
     val dragWidth = with(density) { 20.dp.toPx() }
     val animationScope = rememberCoroutineScope()
     var didDrag by remember { mutableStateOf(false) }
@@ -101,6 +116,9 @@ fun LiquidToggle(
                     !currentChecked
                 }
                 didDrag = false
+                if (desired != currentChecked) {
+                    performLightToggleHaptic(view, desired)
+                }
                 currentOnChange(desired)
                 // Always keep visual thumb synced to source-of-truth `checked`
                 val fallback = if (currentChecked) 1f else 0f
@@ -145,7 +163,11 @@ fun LiquidToggle(
                 interactionSource = null,
                 indication = null,
                 role = Role.Switch,
-                onClick = { onCheckedChange(!checked) },
+                onClick = {
+                    val next = !checked
+                    performLightToggleHaptic(view, next)
+                    onCheckedChange(next)
+                },
             ),
         contentAlignment = Alignment.CenterStart,
     ) {

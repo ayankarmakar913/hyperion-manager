@@ -315,10 +315,8 @@ def write_automount_enabled(enabled: bool) -> tuple[bool, str]:
     return write_state_json(data)
 
 
-def read_saf_roots() -> list[str]:
-    """Read shared SAF directory roots from state.json."""
-    data = read_state_json()
-    raw = data.get("saf_roots", [])
+def _read_path_list(data: dict, key: str) -> list[str]:
+    raw = data.get(key, [])
     if not isinstance(raw, list):
         return []
     seen: list[str] = []
@@ -331,23 +329,61 @@ def read_saf_roots() -> list[str]:
     return seen
 
 
+def read_saf_roots() -> list[str]:
+    """Read enabled shared SAF directory roots from state.json."""
+    return _read_path_list(read_state_json(), "saf_roots")
+
+
+def read_saf_entries() -> list[tuple[str, bool]]:
+    """Return sorted (path, enabled) pairs matching HyperionStateStore.getSafEntries()."""
+    data = read_state_json()
+    enabled = _read_path_list(data, "saf_roots")
+    enabled_set = set(enabled)
+    disabled = [p for p in _read_path_list(data, "saf_disabled_roots") if p not in enabled_set]
+    entries = [(p, True) for p in enabled] + [(p, False) for p in disabled]
+    entries.sort(key=lambda item: item[0].lower())
+    return entries
+
+
 def add_saf_root(path: str) -> tuple[bool, str]:
     clean = path.strip().rstrip("/")
     if not clean or not clean.startswith("/"):
         return False, "SAF directory must be an absolute path starting with /."
     data = read_state_json()
-    roots = read_saf_roots()
-    if clean not in roots:
-        roots.append(clean)
-    data["saf_roots"] = roots
+    enabled = _read_path_list(data, "saf_roots")
+    disabled = [p for p in _read_path_list(data, "saf_disabled_roots") if p != clean]
+    if clean not in enabled:
+        enabled.append(clean)
+    data["saf_roots"] = enabled
+    data["saf_disabled_roots"] = disabled
+    return write_state_json(data)
+
+
+def set_saf_root_enabled(path: str, is_enabled: bool) -> tuple[bool, str]:
+    clean = path.strip().rstrip("/")
+    if not clean or not clean.startswith("/"):
+        return False, "SAF directory must be an absolute path starting with /."
+    data = read_state_json()
+    enabled = _read_path_list(data, "saf_roots")
+    disabled = _read_path_list(data, "saf_disabled_roots")
+    if is_enabled:
+        if clean not in enabled:
+            enabled.append(clean)
+        disabled = [p for p in disabled if p != clean]
+    else:
+        enabled = [p for p in enabled if p != clean]
+        if clean not in disabled:
+            disabled.append(clean)
+    data["saf_roots"] = enabled
+    data["saf_disabled_roots"] = disabled
     return write_state_json(data)
 
 
 def remove_saf_root(path: str) -> tuple[bool, str]:
     clean = path.strip().rstrip("/")
     data = read_state_json()
-    roots = [r for r in read_saf_roots() if r != clean]
-    data["saf_roots"] = roots
+    data["saf_roots"] = [r for r in _read_path_list(data, "saf_roots") if r != clean]
+    data["saf_disabled_roots"] = [r for r in _read_path_list(data, "saf_disabled_roots") if r != clean]
     return write_state_json(data)
 
 
@@ -1069,16 +1105,24 @@ def fstrim_block_flow(ui: TUI, dev: dict) -> None:
 
 
 def menu_saf_roots(ui: TUI) -> None:
-    """Manage shared SAF roots ('saf_roots') in /data/adb/hyperion-ctl/state.json."""
+    """Manage shared SAF roots ('saf_roots' + 'saf_disabled_roots') in state.json."""
     while True:
-        roots = read_saf_roots()
+        entries = read_saf_entries()
+        known_paths = {p for p, _ in entries}
         mounts = get_mounts()
         items: list[tuple[str, str]] = []
-        for i, root_path in enumerate(roots):
+        for i, (root_path, is_enabled) in enumerate(entries):
             is_mnt, is_ro = is_path_readonly(root_path, mounts)
-            badge = "[RO] " if (is_mnt and is_ro) else "[RW] " if is_mnt else "[OFF]"
-            items.append((f"rm:{i}", f"{badge} {root_path}"))
-        if not roots:
+            if not is_enabled:
+                badge = "[DIS]"
+            elif is_mnt and is_ro:
+                badge = "[RO] "
+            elif is_mnt:
+                badge = "[RW] "
+            else:
+                badge = "[OFF]"
+            items.append((f"item:{i}", f"{badge} {root_path}"))
+        if not entries:
             items.append(("sep_empty", "No SAF directories configured"))
         items += [
             ("sep_act", "Actions"),
@@ -1096,7 +1140,7 @@ def menu_saf_roots(ui: TUI) -> None:
         if sel == "add":
             quick = sorted({
                 tgt for _src, tgt, _fs, _opts in mounts
-                if tgt.startswith(str(DEFAULT_MNT_ROOT) + "/") and tgt not in roots
+                if tgt.startswith(str(DEFAULT_MNT_ROOT) + "/") and tgt not in known_paths
             })
             if quick:
                 picks = [(p, f"[MNT] {p}") for p in quick] + [("__CUSTOM__", "+ Enter custom path")]
@@ -1121,14 +1165,32 @@ def menu_saf_roots(ui: TUI) -> None:
                 )
             else:
                 ui.message("SAF Error", f"[ERR] {err}", "err")
-        elif sel.startswith("rm:"):
-            target = roots[int(sel.split(":")[1])]
-            if ui.confirm("Remove SAF Root", f"Remove from Android SAF picker?\n  {target}\n\n(Files are NOT deleted.)"):
-                ok, err = remove_saf_root(target)
+        elif sel.startswith("item:"):
+            target, is_enabled = entries[int(sel.split(":")[1])]
+            toggle_label = "Disable (keep in list)" if is_enabled else "Enable in SAF picker"
+            act = ui.menu(
+                target.rsplit("/", 1)[-1] or target,
+                [
+                    ("toggle", toggle_label),
+                    ("delete", "Remove from list (files untouched)"),
+                ],
+                subtitle=f"{target}  [{'ON' if is_enabled else 'OFF'}]",
+                allow_refresh=False,
+            )
+            if act == "toggle":
+                ok, err = set_saf_root_enabled(target, not is_enabled)
                 if ok:
-                    ui.message("Removed", f"[OK] Removed SAF root:\n  {target}", "ok")
+                    state_txt = "Enabled" if not is_enabled else "Disabled"
+                    ui.message("Updated", f"[OK] {state_txt} SAF root:\n  {target}", "ok")
                 else:
                     ui.message("SAF Error", f"[ERR] {err}", "err")
+            elif act == "delete":
+                if ui.confirm("Remove SAF Root", f"Remove from list and Android SAF picker?\n  {target}\n\n(Files are NOT deleted.)"):
+                    ok, err = remove_saf_root(target)
+                    if ok:
+                        ui.message("Removed", f"[OK] Removed SAF root:\n  {target}", "ok")
+                    else:
+                        ui.message("SAF Error", f"[ERR] {err}", "err")
 
 
 def show_automount_log(ui: TUI) -> None:
@@ -1717,12 +1779,13 @@ def menu_drives(ui: TUI) -> None:
             lbl = f" '{d['label']}'" if d["label"] else ""
             items.append((f"dev:{i}", f"{bpad}{d['name']:<9} {d['size']:>8} [{d['fstype']}]{lbl}"))
         am_on = read_automount_enabled()
-        saf_count = len(read_saf_roots())
+        saf_entries = read_saf_entries()
+        saf_active = sum(1 for _, en in saf_entries if en)
         items += [
             ("sep_sync", "Auto-Mount, LUKS2 & SAF"),
             ("automount", f"Auto-Mount: [{'ON' if am_on else 'OFF'}] (state.json)"),
             ("luks", f"Encrypted (LUKS2) Drives ({len(luks_states)} open)"),
-            ("saf", f"SAF Directories ({saf_count} exposed)"),
+            ("saf", f"SAF Directories ({saf_active}/{len(saf_entries)} enabled)"),
             ("amlog", "View Auto-Mount log"),
             ("sep_net", "Network & Tools"),
             ("cifs", "Mount CIFS / SMB share"),
@@ -2196,7 +2259,8 @@ def build_diag_report() -> str:
         "",
         "── Shared State (/data/adb/hyperion-ctl/state.json) ──",
         f"  automount : {'ON' if read_automount_enabled() else 'OFF'}",
-        f"  saf_roots : {', '.join(read_saf_roots()) or '(none)'}",
+        f"  saf_roots          : {', '.join(read_saf_roots()) or '(none)'}",
+        f"  saf_disabled_roots : {', '.join(p for p, en in read_saf_entries() if not en) or '(none)'}",
         "",
         "── External & Network Mounts ──",
     ]

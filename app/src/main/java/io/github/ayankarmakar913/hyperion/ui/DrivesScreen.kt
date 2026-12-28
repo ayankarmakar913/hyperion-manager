@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -50,6 +51,7 @@ import io.github.ayankarmakar913.hyperion.data.DrivesRepository
 import io.github.ayankarmakar913.hyperion.data.ExternalMount
 import io.github.ayankarmakar913.hyperion.data.HelperStatus
 import io.github.ayankarmakar913.hyperion.data.HyperionStateStore
+import io.github.ayankarmakar913.hyperion.data.SafRootEntry
 import io.github.ayankarmakar913.hyperion.luks.LuksNotifications
 import io.github.ayankarmakar913.hyperion.luks.LuksRepository
 import io.github.ayankarmakar913.hyperion.luks.UnlockLuksActivity
@@ -86,7 +88,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
     var devices by remember { mutableStateOf<List<BlockDevice>>(emptyList()) }
     var networkMounts by remember { mutableStateOf<List<ExternalMount>>(emptyList()) }
     var allExternalMounts by remember { mutableStateOf<List<ExternalMount>>(emptyList()) }
-    var safRoots by remember { mutableStateOf<List<String>>(emptyList()) }
+    var safEntries by remember { mutableStateOf<List<SafRootEntry>>(emptyList()) }
     var autoMountEnabled by remember { mutableStateOf(true) }
     var helpers by remember { mutableStateOf<List<HelperStatus>>(emptyList()) }
     val logs = remember { mutableStateListOf<String>() }
@@ -111,7 +113,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
             devices = DrivesRepository.detectRemovableBlocks()
             networkMounts = DrivesRepository.getNetworkMounts()
             allExternalMounts = DrivesRepository.getExternalMounts()
-            safRoots = HyperionStateStore.getSafRoots()
+            safEntries = HyperionStateStore.getSafEntries()
             autoMountEnabled = DrivesRepository.getAutoMountEnabled()
             loading = false
             if (notifySaf) {
@@ -422,17 +424,23 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
             }
 
             // 4. SAF Directories Card
-            item { LiquidSectionTitle("SAF Directories (${safRoots.size})") }
+            item {
+                val activeCount = safEntries.count { it.enabled }
+                val title = if (safEntries.isEmpty()) "SAF Directories (0)"
+                else "SAF Directories ($activeCount/${safEntries.size})"
+                LiquidSectionTitle(title)
+            }
             item {
                 LiquidGlassCard {
-                    if (safRoots.isEmpty()) {
+                    if (safEntries.isEmpty()) {
                         BasicText(
                             text = "No directories exposed to Android's system file picker yet.",
                             style = TextStyle(color = colors.contentSecondary, fontSize = 13.sp),
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                         )
                     } else {
-                        safRoots.forEachIndexed { idx, rootPath ->
+                        safEntries.forEachIndexed { idx, entry ->
+                            val rootPath = entry.path
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -440,44 +448,78 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                                     BasicText(
                                         text = rootPath.substringAfterLast('/').ifBlank { rootPath },
                                         style = TextStyle(
-                                            color = colors.content,
+                                            color = if (entry.enabled) colors.content else colors.contentSecondary,
                                             fontSize = 14.5.sp,
                                             fontWeight = FontWeight.Medium,
                                         ),
                                     )
                                     BasicText(
-                                        text = rootPath,
+                                        text = if (entry.enabled) rootPath else "$rootPath (disabled)",
                                         style = TextStyle(
-                                            color = colors.contentSecondary,
+                                            color = colors.contentSecondary.copy(alpha = if (entry.enabled) 1f else 0.72f),
                                             fontSize = 11.5.sp,
                                             fontFamily = FontFamily.Monospace,
                                         ),
                                     )
                                 }
-                                LiquidToggle(
-                                    checked = true,
-                                    backdrop = backdrop,
-                                    accentColor = colors.green,
-                                    onCheckedChange = { enabled ->
-                                        if (!enabled) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    LiquidToggle(
+                                        checked = entry.enabled,
+                                        backdrop = backdrop,
+                                        accentColor = colors.green,
+                                        onCheckedChange = { enabled ->
+                                            val prev = safEntries
+                                            safEntries = safEntries.map {
+                                                if (it.path == rootPath) it.copy(enabled = enabled) else it
+                                            }
+                                            scope.launch {
+                                                val res = HyperionStateStore.setSafRootEnabled(rootPath, enabled)
+                                                if (res.isSuccess) {
+                                                    addLog("${if (enabled) "Enabled" else "Disabled"} SAF root: $rootPath")
+                                                    HyperionDocumentsProvider.notifyRootsChanged(context)
+                                                } else {
+                                                    safEntries = prev
+                                                    addLog("Failed to update SAF root: ${res.text}")
+                                                    dialogResult = Triple("SAF Error", res.text, colors.red)
+                                                }
+                                            }
+                                        },
+                                    )
+                                    LiquidIconButton(
+                                        size = 34.dp,
+                                        onClick = {
+                                            val prev = safEntries
+                                            safEntries = safEntries.filterNot { it.path == rootPath }
                                             scope.launch {
                                                 val res = HyperionStateStore.removeSafRoot(rootPath)
                                                 if (res.isSuccess) {
                                                     addLog("Removed SAF root: $rootPath")
-                                                    refresh(notifySaf = true)
+                                                    HyperionDocumentsProvider.notifyRootsChanged(context)
                                                 } else {
+                                                    safEntries = prev
                                                     addLog("Failed to remove SAF root: ${res.text}")
+                                                    dialogResult = Triple("SAF Error", res.text, colors.red)
                                                 }
                                             }
-                                        }
-                                    },
-                                )
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteOutline,
+                                            contentDescription = "Remove SAF directory",
+                                            tint = colors.red,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
-                            if (idx < safRoots.lastIndex) LiquidDivider()
+                            if (idx < safEntries.lastIndex) LiquidDivider()
                         }
                     }
                     LiquidDivider()
@@ -787,9 +829,10 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
     }
 
     if (showAddSafDialog) {
+        val knownPaths = safEntries.map { it.path }.toSet()
         val quickPicks = allExternalMounts
             .map { it.target }
-            .filter { it.startsWith("/mnt/media_rw/") && it !in safRoots }
+            .filter { it.startsWith("/mnt/media_rw/") && it !in knownPaths }
             .distinct()
         var customPath by remember { mutableStateOf(quickPicks.firstOrNull() ?: "/mnt/media_rw/") }
         LiquidDialog(

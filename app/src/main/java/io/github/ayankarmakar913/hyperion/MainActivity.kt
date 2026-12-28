@@ -262,19 +262,19 @@ private fun HyperionRootGate() {
                                 shape = { Capsule() },
                                 effects = {
                                     vibrancy()
-                                    blur(22.dp.toPx())
-                                    lens(14.dp.toPx(), 22.dp.toPx())
+                                    blur(12.dp.toPx())
+                                    lens(16.dp.toPx(), 28.dp.toPx(), depthEffect = true)
                                 },
                                 highlight = { Highlight.Default },
                                 shadow = {
                                     Shadow(
-                                        radius = 14.dp,
-                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
+                                        radius = 18.dp,
+                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.42f),
                                     )
                                 },
                                 onDrawSurface = { drawRect(colors.chromeSurface) },
                             )
-                            .border(0.85.dp, colors.chromeBorder, Capsule())
+                            .border(0.5.dp, colors.chromeBorder, Capsule())
                             .padding(horizontal = 20.dp, vertical = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
