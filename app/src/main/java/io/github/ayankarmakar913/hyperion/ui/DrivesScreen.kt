@@ -36,6 +36,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +81,7 @@ import io.github.ayankarmakar913.hyperion.ui.theme.HyperionGreen
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DrivesScreen() {
     val context = LocalContext.current
@@ -135,9 +138,11 @@ fun DrivesScreen() {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (loading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+        PullToRefreshBox(
+            isRefreshing = loading,
+            onRefresh = { refresh() },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -511,6 +516,7 @@ fun DrivesScreen() {
             }
 
             item { Spacer(Modifier.height(16.dp)) }
+        }
         }
     }
 

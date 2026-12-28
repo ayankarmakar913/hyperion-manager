@@ -16,6 +16,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -60,10 +61,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.ui.DiagnosticsScreen
 import io.github.ayankarmakar913.hyperion.ui.DrivesScreen
@@ -316,14 +320,52 @@ private fun LiquidGlassFloatingBar(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val tabWidth = maxWidth / tabs.size
+            val density = LocalDensity.current
+            val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
+            var isDragging by remember { mutableStateOf(false) }
+            var dragOffsetPx by remember { mutableStateOf(0f) }
+            val maxDragPx = tabWidthPx * (tabs.size - 1)
+
             val indicatorOffset by animateDpAsState(
-                targetValue = tabWidth * selectedIndex,
+                targetValue = if (isDragging) {
+                    with(density) { dragOffsetPx.toDp() }
+                } else {
+                    tabWidth * selectedIndex
+                },
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
+                    stiffness = if (isDragging) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
                 ),
                 label = "liquid_pill_offset",
             )
+
+            var lastHovered by remember { mutableIntStateOf(selectedIndex) }
+            val dragModifier = Modifier.pointerInput(tabs.size, tabWidthPx) {
+                detectHorizontalDragGestures(
+                    onDragStart = { startOffset ->
+                        isDragging = true
+                        dragOffsetPx = (startOffset.x - tabWidthPx / 2f).coerceIn(0f, maxDragPx)
+                        lastHovered = (dragOffsetPx / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                    },
+                    onDragEnd = {
+                        val target = (dragOffsetPx / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                        isDragging = false
+                        onSelect(target)
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, maxDragPx)
+                        val hovered = (dragOffsetPx / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                        if (hovered != lastHovered) {
+                            lastHovered = hovered
+                            onSelect(hovered)
+                        }
+                    },
+                )
+            }
 
             // Sliding refractive active pill
             Box(
@@ -340,7 +382,7 @@ private fun LiquidGlassFloatingBar(
                     ),
             )
 
-            Row(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize().then(dragModifier)) {
                 tabs.forEachIndexed { index, tab ->
                     val selected = index == selectedIndex
                     val tint by animateColorAsState(
