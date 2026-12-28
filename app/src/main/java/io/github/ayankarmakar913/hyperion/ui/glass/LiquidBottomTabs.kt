@@ -63,8 +63,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
 
-// Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0) with frosted glass tuning
+// Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0) — narrow bar with uniform drag-pill expansion
 internal val LocalLiquidBottomTabScale = staticCompositionLocalOf { { 1f } }
+
+private const val DRAG_SCALE_MARKER = 1.32f
 
 @Composable
 fun RowScope.LiquidBottomTab(
@@ -142,7 +144,7 @@ fun LiquidBottomTabs(
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 58f / 44f,
+                pressedScale = DRAG_SCALE_MARKER,
                 onDragStarted = {},
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
@@ -190,6 +192,9 @@ fun LiquidBottomTabs(
                         size.height / 2f,
                     )
                 },
+                ambientWashAlpha = 0f,
+                glowAlpha = if (isLightTheme) 0.14f else 0.10f,
+                glowRadiusFactor = 0.85f,
             )
         }
 
@@ -214,7 +219,7 @@ fun LiquidBottomTabs(
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
-                        val s = lerp(1f, 1f + 14.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                        val s = lerp(1f, 1f + 6.dp.toPx() / size.width.coerceAtLeast(1f), progress)
                         scaleX = s
                         scaleY = s
                     },
@@ -231,7 +236,7 @@ fun LiquidBottomTabs(
         // Hidden tinted tabs layer refracted through the sliding lens pill
         CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
-                lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                lerp(1f, 1.12f, dampedDragAnimation.pressProgress)
             }
         ) {
             Row(
@@ -306,11 +311,18 @@ fun LiquidBottomTabs(
                         )
                     },
                     layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
+                        // Expand by equal dp on ALL 4 sides (11.dp/side => 7.dp outside the 52.dp bar edges)
+                        val springRange = DRAG_SCALE_MARKER - 1f
+                        val factorX = (dampedDragAnimation.scaleX - 1f) / springRange
+                        val factorY = (dampedDragAnimation.scaleY - 1f) / springRange
+                        val expandTotalPx = 22.dp.toPx()
+                        val w = size.width.coerceAtLeast(1f)
+                        val h = size.height.coerceAtLeast(1f)
                         val vel = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (vel * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (vel * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                        scaleX = ((w + expandTotalPx * factorX) / w) /
+                            (1f - (vel * 0.45f).fastCoerceIn(-0.08f, 0.08f))
+                        scaleY = ((h + expandTotalPx * factorY) / h) *
+                            (1f - (vel * 0.18f).fastCoerceIn(-0.06f, 0.06f))
                     },
                     onDrawSurface = {
                         val progress = dampedDragAnimation.pressProgress

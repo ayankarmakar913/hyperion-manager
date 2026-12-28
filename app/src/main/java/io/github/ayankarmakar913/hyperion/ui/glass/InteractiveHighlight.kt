@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.toArgb
@@ -19,10 +20,13 @@ import androidx.compose.ui.util.fastCoerceIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0) for Android (AGSL API 33+ with graceful fallback)
+// Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0) for Android (AGSL API 33+ with radial fallback)
 class InteractiveHighlight(
     val animationScope: CoroutineScope,
     val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
+    private val ambientWashAlpha: Float = 0.08f,
+    private val glowAlpha: Float = 0.15f,
+    private val glowRadiusFactor: Float = 1.5f,
 ) {
     private val pressProgressAnimationSpec = spring(0.5f, 300f, 0.001f)
     private val positionAnimationSpec = spring(0.5f, 300f, Offset.VisibilityThreshold)
@@ -46,7 +50,7 @@ class InteractiveHighlight(
 
                     half4 main(float2 coord) {
                         float dist = distance(coord, position);
-                        float intensity = smoothstep(radius, radius * 0.5, dist);
+                        float intensity = smoothstep(radius, radius * 0.18, dist);
                         return color * intensity;
                     }
                     """.trimIndent()
@@ -59,27 +63,38 @@ class InteractiveHighlight(
     val modifier: Modifier = Modifier.drawWithContent {
         val progress = pressProgressAnimation.value
         if (progress > 0f) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader is RuntimeShader) {
+            if (ambientWashAlpha > 0f) {
                 drawRect(
-                    color = Color.White.copy(alpha = 0.08f * progress),
+                    color = Color.White.copy(alpha = ambientWashAlpha * progress),
                     blendMode = BlendMode.Plus,
                 )
-                val pos = position(size, positionAnimation.value)
+            }
+            val pos = position(size, positionAnimation.value)
+            val clampedX = pos.x.fastCoerceIn(0f, size.width)
+            val clampedY = pos.y.fastCoerceIn(0f, size.height)
+            val radius = (size.minDimension * glowRadiusFactor).coerceAtLeast(1f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader is RuntimeShader) {
                 shader.setFloatUniform("size", size.width, size.height)
-                shader.setColorUniform("color", Color.White.copy(alpha = 0.15f * progress).toArgb())
-                shader.setFloatUniform("radius", size.minDimension * 1.5f)
-                shader.setFloatUniform(
-                    "position",
-                    pos.x.fastCoerceIn(0f, size.width),
-                    pos.y.fastCoerceIn(0f, size.height),
-                )
+                shader.setColorUniform("color", Color.White.copy(alpha = glowAlpha * progress).toArgb())
+                shader.setFloatUniform("radius", radius)
+                shader.setFloatUniform("position", clampedX, clampedY)
                 drawRect(
                     brush = ShaderBrush(shader),
                     blendMode = BlendMode.Plus,
                 )
             } else {
-                drawRect(
-                    color = Color.White.copy(alpha = 0.2f * progress),
+                val center = Offset(clampedX, clampedY)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = glowAlpha * progress),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = center,
                     blendMode = BlendMode.Plus,
                 )
             }
