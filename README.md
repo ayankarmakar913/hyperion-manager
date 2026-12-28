@@ -35,11 +35,13 @@ Every GitHub Actions run (and `v*` release) builds **all 3 artifacts at once** s
 - Detects `crypto_LUKS` dynamically by `blkid` `TYPE` / `UUID` (never hardcoded to `/dev/block/sdd3`). Prompts Hyperion Manager when installed, or posts a fallback notification in standalone mode.
 - Runs automatic hot-unplug cleanup (`sync`, `umount -l`, symlink/dir removal, `cryptsetup close`).
 
-### `cryptsetup` Note (for LUKS2)
+### `cryptsetup` Bundled (No Termux Required)
 
-Both the module and app resolve `cryptsetup` in order:
-1. `/data/adb/modules/hyperion-automount/bin/cryptsetup` (optional static `arm64-v8a` binary)
-2. `/data/data/com.termux/files/usr/bin/cryptsetup` (`pkg install cryptsetup` in Termux)
+Both Magisk module zips (**Standalone** and **Bundled**) include a self-contained **`arm64-v8a` `cryptsetup 2.8.6`** binary and its 11 shared libraries (`magisk-module/bin/` + `magisk-module/lib/`), so LUKS2 unlocking works out of the box even without Termux installed.
+
+Resolution order:
+1. `/data/adb/modules/hyperion-automount/bin/cryptsetup` (bundled with the module)
+2. `/data/data/com.termux/files/usr/bin/cryptsetup` (fallback if using app without module)
 3. `cryptsetup` in `PATH`
 
 ### Termux TUI (`tui/`)

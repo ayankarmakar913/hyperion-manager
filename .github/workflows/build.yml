@@ -21,6 +21,7 @@ jobs:
           sh -n magisk-module/customize.sh
           sh -n magisk-module/service.sh
           sh -n magisk-module/uninstall.sh
+          sh -n magisk-module/bin/cryptsetup
           python3 -m py_compile tui/hyperion_ctl.py
           bash -n tui/install-tui.sh
 
@@ -86,6 +87,8 @@ jobs:
           rm -rf "$MOD_STAGE" && mkdir -p "$MOD_STAGE"
           cp -r magisk-module/* "$MOD_STAGE/"
           chmod 0755 "$MOD_STAGE/customize.sh" "$MOD_STAGE/service.sh" "$MOD_STAGE/uninstall.sh"
+          [ -d "$MOD_STAGE/bin" ] && chmod 0755 "$MOD_STAGE/bin/"*
+          [ -d "$MOD_STAGE/lib" ] && chmod 0644 "$MOD_STAGE/lib/"*
           STANDALONE_ZIP="hyperion-automount-${REF_TAG}.zip"
           (cd "$MOD_STAGE" && zip -q -r "$GITHUB_WORKSPACE/dist/module-standalone/$STANDALONE_ZIP" .)
           (cd dist/module-standalone && sha256sum "$STANDALONE_ZIP" > "$STANDALONE_ZIP.sha256")
@@ -96,6 +99,8 @@ jobs:
           cp -r magisk-module/* "$BUNDLE_STAGE/"
           cp "$APK_SRC" "$BUNDLE_STAGE/apk/HyperionManager.apk"
           chmod 0755 "$BUNDLE_STAGE/customize.sh" "$BUNDLE_STAGE/service.sh" "$BUNDLE_STAGE/uninstall.sh"
+          [ -d "$BUNDLE_STAGE/bin" ] && chmod 0755 "$BUNDLE_STAGE/bin/"*
+          [ -d "$BUNDLE_STAGE/lib" ] && chmod 0644 "$BUNDLE_STAGE/lib/"*
           BUNDLED_ZIP="hyperion-automount-bundled-${REF_TAG}.zip"
           (cd "$BUNDLE_STAGE" && zip -q -r "$GITHUB_WORKSPACE/dist/module-bundled/$BUNDLED_ZIP" .)
           (cd dist/module-bundled && sha256sum "$BUNDLED_ZIP" > "$BUNDLED_ZIP.sha256")

@@ -63,6 +63,9 @@ set_perm "$MODPATH/uninstall.sh" 0 0 0755
 if [ -d "$MODPATH/bin" ]; then
   set_perm_recursive "$MODPATH/bin" 0 0 0755 0755
 fi
+if [ -d "$MODPATH/lib" ]; then
+  set_perm_recursive "$MODPATH/lib" 0 0 0755 0644
+fi
 
 ui_print ""
 ui_print "- Log file: /data/local/tmp/hyperion-automount.log"
