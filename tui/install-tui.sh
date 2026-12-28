@@ -38,20 +38,29 @@ trap - EXIT
 
 python3 -m py_compile "$TARGET"
 
-PREFIX_BIN="${PREFIX:-/data/data/com.termux/files/usr}/bin"
+PREFIX_ROOT="${PREFIX:-/data/data/com.termux/files/usr}"
+PREFIX_BIN="$PREFIX_ROOT/bin"
 WRAPPER="$PREFIX_BIN/hyperion-ctl"
 CMD_INSTALLED=""
 
 if [ -d "$PREFIX_BIN" ] && [ -w "$PREFIX_BIN" ]; then
     cat > "$WRAPPER" <<EOF
-#!/usr/bin/env bash
-exec su -c "python3 \"$TARGET\""
+#!$PREFIX_ROOT/bin/bash
+TERMUX_PREFIX="\${PREFIX:-$PREFIX_ROOT}"
+TERMUX_HOME="\${HOME:-$HOME}"
+TERM_VAL="\${TERM:-xterm-256color}"
+EXTRA_ARGS=""
+for arg in "\$@"; do
+    printf -v esc '%q' "\$arg"
+    EXTRA_ARGS="\$EXTRA_ARGS \$esc"
+done
+exec su -c "export PATH='\$TERMUX_PREFIX/bin:/system/bin:/system/xbin:/sbin:/vendor/bin' PREFIX='\$TERMUX_PREFIX' LD_LIBRARY_PATH='\$TERMUX_PREFIX/lib' TERMINFO='\$TERMUX_PREFIX/share/terminfo' HOME='\$TERMUX_HOME' TERM='\$TERM_VAL'; exec '\$TERMUX_PREFIX/bin/python3' '$TARGET'\$EXTRA_ARGS"
 EOF
-    chmod +x "$WRAPPER"
+    chmod 700 "$WRAPPER"
     CMD_INSTALLED="launcher ($WRAPPER)"
 else
     BASHRC="$HOME/.bashrc"
-    ALIAS_LINE="alias hyperion-ctl='su -c \"python3 $TARGET\"'"
+    ALIAS_LINE="alias hyperion-ctl='su -c \"export PATH='\''$PREFIX_ROOT/bin:/system/bin:/system/xbin:/sbin:/vendor/bin'\'' PREFIX='\''$PREFIX_ROOT'\'' LD_LIBRARY_PATH='\''$PREFIX_ROOT/lib'\'' TERMINFO='\''$PREFIX_ROOT/share/terminfo'\'' HOME='\''$HOME'\'' TERM='\''\${TERM:-xterm-256color}'\''; exec '\''$PREFIX_ROOT/bin/python3'\'' '\''$TARGET'\''\"'"
     touch "$BASHRC"
     if ! grep -Fq "alias hyperion-ctl=" "$BASHRC"; then
         printf '\n# Hyperion Kernel Termux TUI\n%s\n' "$ALIAS_LINE" >> "$BASHRC"
@@ -67,7 +76,7 @@ echo ""
 echo "Run it with:"
 echo "  hyperion-ctl"
 echo "or directly:"
-echo "  su -c \"python3 ~/hyperion-ctl/hyperion_ctl.py\""
+echo "  su -c \"export PATH='$PREFIX_ROOT/bin:/system/bin:/system/xbin' PREFIX='$PREFIX_ROOT' LD_LIBRARY_PATH='$PREFIX_ROOT/lib' TERMINFO='$PREFIX_ROOT/share/terminfo' HOME='$HOME' TERM='\${TERM:-xterm-256color}'; exec '$PREFIX_ROOT/bin/python3' '$TARGET'\""
 
 MISSING_PKGS=""
 check_helper() {
