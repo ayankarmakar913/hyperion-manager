@@ -1287,7 +1287,7 @@ def luks_unlock_and_mount(ui: TUI, dev: dict) -> None:
     try:
         if not os.path.exists(mapped_path):
             proc = subprocess.Popen(
-                [cs_bin, "open", "--key-file", "-", dev["path"], mapper],
+                [cs_bin, "--disable-locks", "open", "--key-file", "-", dev["path"], mapper],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -1346,7 +1346,7 @@ def luks_unlock_and_mount(ui: TUI, dev: dict) -> None:
             Path(mnt_dir).rmdir()
         except OSError:
             pass
-        run_cmd([cs_bin, "close", mapper], timeout=20)
+        run_cmd([cs_bin, "--disable-locks", "close", mapper], timeout=20)
         ui.message("Mount Failed", f"Unlocked, but mount failed:\n{err or f'exit {rc}'}", "err")
         return
 
@@ -1416,7 +1416,7 @@ def luks_lock_and_eject(ui: TUI, entry: dict) -> None:
             return
 
     proc = subprocess.run(
-        [cs_bin, "close", mapper],
+        [cs_bin, "--disable-locks", "close", mapper],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

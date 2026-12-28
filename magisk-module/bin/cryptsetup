@@ -1,4 +1,12 @@
 #!/system/bin/sh
 BIN_DIR="${0%/*}"
 LIB_DIR="$BIN_DIR/../lib"
-LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$BIN_DIR/cryptsetup.bin" "$@"
+export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+case "${1:-}" in
+  --version|-V|--help|-h|""|--disable-locks)
+    exec "$BIN_DIR/cryptsetup.bin" "$@"
+    ;;
+  *)
+    exec "$BIN_DIR/cryptsetup.bin" --disable-locks "$@"
+    ;;
+esac

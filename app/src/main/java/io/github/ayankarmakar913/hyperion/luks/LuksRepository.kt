@@ -129,7 +129,7 @@ run_cryptsetup() {
                 append("export PATH=\"/data/data/com.termux/files/usr/bin:/system/xbin:/system/bin:/sbin:/vendor/bin:\$PATH\"; ")
                 append(CRYPTSETUP_SHELL_FN)
                 append("if [ -e /dev/mapper/${shQuote(tempMapper)} ]; then echo 'MAPPER_EXISTS'; exit 0; fi; ")
-                append("run_cryptsetup open --key-file - ${shQuote(cleanDev)} ${shQuote(tempMapper)}")
+                append("run_cryptsetup --disable-locks open --key-file - ${shQuote(cleanDev)} ${shQuote(tempMapper)}")
             }
 
             val proc = ProcessBuilder("su", "-mm", "-c", openScript)
@@ -193,7 +193,7 @@ run_cryptsetup() {
                     """
                     $CRYPTSETUP_SHELL_FN
                     rmdir ${shQuote(mntDir)} 2>/dev/null || true
-                    run_cryptsetup close ${shQuote(tempMapper)} 2>/dev/null || true
+                    run_cryptsetup --disable-locks close ${shQuote(tempMapper)} 2>/dev/null || true
                     """.trimIndent()
                 )
                 return@withContext Result.failure(
@@ -241,7 +241,7 @@ run_cryptsetup() {
             if [ -n ${shQuote(cleanMnt)} ] && grep -q " ${shQuote(cleanMnt)} " /proc/mounts 2>/dev/null; then
               umount ${shQuote(cleanMnt)} || exit ${'$'}?
             fi
-            run_cryptsetup close ${shQuote(mapper)} || exit ${'$'}?
+            run_cryptsetup --disable-locks close ${shQuote(mapper)} || exit ${'$'}?
             if [ -n ${shQuote(linkPath)} ] && [ -L ${shQuote(linkPath)} ]; then
               rm -f ${shQuote(linkPath)} 2>/dev/null || true
             fi
