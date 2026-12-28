@@ -263,7 +263,7 @@ run_cryptsetup() {
         val script = """
             $CRYPTSETUP_SHELL_FN
             sync
-            if [ -n ${shQuote(cleanMnt)} ] && grep -q " ${shQuote(cleanMnt)} " /proc/mounts 2>/dev/null; then
+            if [ -n ${shQuote(cleanMnt)} ] && grep -Fq ${shQuote(" $cleanMnt ")} /proc/mounts 2>/dev/null; then
               umount ${shQuote(cleanMnt)} || exit ${'$'}?
             fi
             run_cryptsetup --disable-locks close ${shQuote(mapper)} || exit ${'$'}?
