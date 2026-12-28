@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.ayankarmakar913.hyperion.ui.theme.HyperionAmber
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
 import kotlinx.coroutines.launch
@@ -54,12 +56,26 @@ class UnlockLuksActivity : ComponentActivity() {
                 var passphrase by remember { mutableStateOf("") }
                 var showPassword by remember { mutableStateOf(false) }
                 var busy by remember { mutableStateOf(false) }
+                var checkingTool by remember { mutableStateOf(true) }
+                var csStatus by remember { mutableStateOf<CryptsetupStatus?>(null) }
                 var error by remember { mutableStateOf<String?>(null) }
+
+                fun checkTool() {
+                    scope.launch {
+                        checkingTool = true
+                        csStatus = LuksRepository.checkCryptsetupStatus()
+                        checkingTool = false
+                    }
+                }
+
+                LaunchedEffect(Unit) { checkTool() }
 
                 fun clearAndFinish() {
                     passphrase = ""
                     finish()
                 }
+
+                val toolReady = csStatus?.usable == true
 
                 AlertDialog(
                     onDismissRequest = { if (!busy) clearAndFinish() },
@@ -86,32 +102,54 @@ class UnlockLuksActivity : ComponentActivity() {
                                 )
                             }
                             Spacer(Modifier.height(2.dp))
-                            OutlinedTextField(
-                                value = passphrase,
-                                onValueChange = {
-                                    passphrase = it
-                                    error = null
-                                },
-                                label = { Text("LUKS2 Passphrase") },
-                                singleLine = true,
-                                enabled = !busy,
-                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                trailingIcon = {
-                                    IconButton(onClick = { showPassword = !showPassword }) {
-                                        Icon(
-                                            if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                            contentDescription = "Toggle passphrase visibility",
+                            when {
+                                checkingTool -> {
+                                    Text(
+                                        text = "Checking cryptsetup availability…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                !toolReady -> {
+                                    Text(
+                                        text = csStatus?.detail
+                                            ?: "cryptsetup is unavailable. Install it in Termux (pkg install cryptsetup).",
+                                        color = HyperionAmber,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    TextButton(onClick = { checkTool() }) {
+                                        Text("Re-check cryptsetup")
+                                    }
+                                }
+                                else -> {
+                                    OutlinedTextField(
+                                        value = passphrase,
+                                        onValueChange = {
+                                            passphrase = it
+                                            error = null
+                                        },
+                                        label = { Text("LUKS2 Passphrase") },
+                                        singleLine = true,
+                                        enabled = !busy,
+                                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailingIcon = {
+                                            IconButton(onClick = { showPassword = !showPassword }) {
+                                                Icon(
+                                                    if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                    contentDescription = "Toggle passphrase visibility",
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    if (error != null) {
+                                        Text(
+                                            text = error!!,
+                                            color = HyperionRed,
+                                            style = MaterialTheme.typography.bodySmall,
                                         )
                                     }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (error != null) {
-                                Text(
-                                    text = error!!,
-                                    color = HyperionRed,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
+                                }
                             }
                         }
                     },
@@ -125,7 +163,7 @@ class UnlockLuksActivity : ComponentActivity() {
                     },
                     confirmButton = {
                         Button(
-                            enabled = !busy && passphrase.isNotEmpty(),
+                            enabled = !checkingTool && toolReady && !busy && passphrase.isNotEmpty(),
                             onClick = {
                                 val bytes = passphrase.toByteArray(StandardCharsets.UTF_8)
                                 passphrase = ""

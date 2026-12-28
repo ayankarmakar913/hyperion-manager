@@ -1,32 +1,47 @@
-# Hyperion Manager
+# Hyperion Manager & Hyperion AutoMount
 
-A lightweight, root-only Android companion app written from scratch for **Hyperion Kernel** on Xiaomi Redmi 7 / Y3 (`onclite` / `onc`, SDM632).
+A lightweight, root-only Android companion app (**Hyperion Manager**) and systemless Magisk/KernelSU/BakaSU auto-mount module (**Hyperion AutoMount**) for **Hyperion Kernel** on Xiaomi Redmi 7 / Y3 (`onclite` / `onc`, SDM632).
 
-Focused strictly on **3 tabs** for kernel capabilities that Android Settings and standard kernel managers (SmartPack / FKM / EXKM) do not cover:
+## Choose How You Want to Run It
+
+Every GitHub Actions run (and `v*` release) builds **all 3 artifacts at once** so you can use them together or independently:
+
+| Artifact | Includes | Best For |
+| :--- | :--- | :--- |
+| **`HyperionManager-APK`** | Standalone Android app | Using the app without any Magisk module |
+| **`HyperionAutoMount-Standalone`** | Magisk module only (no APK) | Headless auto-mount + hot-unplug cleanup (works with `hyperion-ctl` or Termux) |
+| **`HyperionAutoMount-Bundled`** | Magisk module + Hyperion Manager APK | One-flash setup (auto-installs the app during flash or on first boot) |
+
+## Hyperion Manager (3 Tabs)
 
 1. **Drives & Filesystems (bypass Android `vold`)**
-   - Auto-detect external SD cards (`mmcblk1*`) and USB OTG disks (`sd*`)
-   - Hard-block internal/protected devices (`mmcblk0*`, `dm-*`, `zram*`, `ram*`, `loop*`, `nbd*`, `mtd*`)
-   - Mount / unmount (with confirmation + optional lazy `umount -l`) / format (`exFAT`, `NTFS`/`ntfs-3g`, `ext4`, `F2FS`, `BTRFS`, `HFS`/`HFS+`, `ISO9660`, `UDF`, `vfat`)
-   - Safety guard: formatting refuses internal/mounted devices and requires typing `FORMAT`
-   - Network shares: `CIFS`/`SMB` (masked password) and `NFS` mount/unmount
-   - Helper binary checker (`ntfs-3g`, `mkfs.exfat`, `mount.cifs`, `blkid`, etc.) with Termux install guidance
+   - Auto-detect external SD cards (`mmcblk1*`) and USB OTG disks (`sd*`); hard-block internal devices (`mmcblk0*`, `dm-*`, `zram*`, `ram*`, `loop*`, `nbd*`, `mtd*`)
+   - Mount / unmount (with confirmation + optional lazy `umount -l`) / format (`FORMAT` typed confirmation)
+   - **LUKS2 Encrypted Drives:** secure stdin passphrase pop-up (`su -mm` → `cryptsetup open --key-file -`), pre-flight `cryptsetup` check, persistent **Lock & Eject** notification
+   - Network shares: `CIFS`/`SMB` (masked password) and `NFS`
+   - Built-in **SAF `DocumentsProvider`** synced via `/data/adb/hyperion-ctl/state.json` (`"saf_roots"`)
+   - Shared **Hyperion Auto-Mount** switch synced via `/data/adb/hyperion-ctl/state.json` (`"automount"`)
 2. **USB HID Gadget (`configfs`)**
-   - Status view for `configfs`, `UDC`, active gadget, and `/dev/hidg0` / `/dev/hidg1`
-   - Clean enable/disable for virtual USB keyboard (`hid.usb0`, 63B boot descriptor) and mouse (`hid.usb1`, 52B boot descriptor)
+   - Clean toggle rows for virtual keyboard (`hid.usb0`, 63B boot descriptor) and mouse (`hid.usb1`, 52B boot descriptor)
 3. **Diagnostics**
-   - Read-only `/proc/config.gz` check for Hyperion features (BakaSU, SuSFS, NoMount, DroidSpaces, WireGuard, filesystems, USB/input, TCP congestion algos) + live runtime nodes
-   - Scan USB devices, unbound interfaces, network interfaces (Ethernet/Wi-Fi/WWAN), `/dev/ttyACM*`, `/dev/input/js*`, and recent `dmesg` firmware warnings
+   - Collapsible `/proc/config.gz`, USB/network, ACM/gamepads, and firmware warning cards
 
 > Deliberately excludes CPU/GPU clocks, governors, I/O schedulers, zRAM, VM/sysctl, TCP congestion editing, KCAL, Backlight Dimmer, Sound Control, Adreno Idler, Boeffla Wakelock Blocker, and WireGuard tunnel setup.
 
-## Tech Stack
+## Hyperion AutoMount (`magisk-module/`)
 
-- Kotlin + Jetpack Compose + Material 3 (dark theme, `minSdk 26`, `targetSdk 35`)
-- [`topjohnwu/libsu`](https://github.com/topjohnwu/libsu) (`6.0.0`) for persistent root shell execution (`FLAG_MOUNT_MASTER`, works with Magisk / KernelSU / BakaSU)
-- Built exclusively via GitHub Actions (`.github/workflows/build.yml`) with Gradle caching
+- Auto-mounts `ntfs`, `ext4`, `f2fs`, `btrfs`, `hfs`, `hfsplus`, `iso9660`, `udf`, and `squashfs` to `/mnt/media_rw/<label_or_dev>` with `/sdcard/External/<label_or_dev>` symlinks.
+- Leaves `vfat` and `exfat` untouched so Android `vold` handles them normally.
+- Detects `crypto_LUKS` dynamically by `blkid` `TYPE` / `UUID` (never hardcoded to `/dev/block/sdd3`). Prompts Hyperion Manager when installed, or posts a fallback notification in standalone mode.
+- Runs automatic hot-unplug cleanup (`sync`, `umount -l`, symlink/dir removal, `cryptsetup close`).
 
-## Building & Downloads
+### `cryptsetup` Note (for LUKS2)
 
-- Download built APKs from the **Actions** tab artifacts (or **Releases** on version tags `v*`).
-- Optional release signing uses repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Without those secrets, CI builds an installable debug APK.
+Both the module and app resolve `cryptsetup` in order:
+1. `/data/adb/modules/hyperion-automount/bin/cryptsetup` (optional static `arm64-v8a` binary)
+2. `/data/data/com.termux/files/usr/bin/cryptsetup` (`pkg install cryptsetup` in Termux)
+3. `cryptsetup` in `PATH`
+
+## Signing & Builds
+
+Built exclusively via GitHub Actions (`.github/workflows/build.yml`) with a persistent release signing keystore stored in repository secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).

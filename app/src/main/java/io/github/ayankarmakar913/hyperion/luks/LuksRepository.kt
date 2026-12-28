@@ -21,6 +21,12 @@ data class LuksVolumeInfo(
     val fsType: String,
 )
 
+data class CryptsetupStatus(
+    val path: String?,
+    val usable: Boolean,
+    val detail: String,
+)
+
 object LuksRepository {
     const val LUKS_STATE_DIR = "/data/local/tmp/hyperion-luks-state"
     const val LUKS_PROMPTED_DIR = "/data/local/tmp/hyperion-luks-prompted"
@@ -58,6 +64,34 @@ run_cryptsetup() {
             """.trimIndent()
         )
         return res.out.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    suspend fun checkCryptsetupStatus(): CryptsetupStatus = withContext(Dispatchers.IO) {
+        val found = findCryptsetup()
+            ?: return@withContext CryptsetupStatus(
+                path = null,
+                usable = false,
+                detail = "cryptsetup not found. Install it in Termux (pkg install cryptsetup) or place a static arm64 binary at $MODULE_CRYPTSETUP.",
+            )
+        val probe = RootShell.exec(
+            """
+            $CRYPTSETUP_SHELL_FN
+            run_cryptsetup --version 2>&1
+            """.trimIndent()
+        )
+        if (probe.isSuccess) {
+            CryptsetupStatus(
+                path = found,
+                usable = true,
+                detail = probe.out.firstOrNull()?.trim().orEmpty().ifBlank { found },
+            )
+        } else {
+            CryptsetupStatus(
+                path = found,
+                usable = false,
+                detail = "Found $found, but it failed to run: ${probe.text.ifBlank { "exit ${probe.code}" }}",
+            )
+        }
     }
 
     /**

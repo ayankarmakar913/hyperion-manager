@@ -1,0 +1,6 @@
+id=hyperion-automount
+name=Hyperion AutoMount
+version=v1.2.0
+versionCode=120
+author=ayankarmakar913
+description=Systemless auto-mount for SD/OTG drives (NTFS, ext4, F2FS, BTRFS, HFS/HFS+, ISO9660, UDF, SquashFS) + LUKS2 hotplug detection & hot-unplug cleanup. Works standalone or paired with Hyperion Manager.
