@@ -42,6 +42,20 @@ Both the module and app resolve `cryptsetup` in order:
 2. `/data/data/com.termux/files/usr/bin/cryptsetup` (`pkg install cryptsetup` in Termux)
 3. `cryptsetup` in `PATH`
 
+### Termux TUI (`tui/`)
+
+Kept in sync with **Hyperion Manager** in this same repository (`tui/hyperion_ctl.py`). Install as your regular non-root Termux user:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ayankarmakar913/hyperion-manager/main/tui/install-tui.sh | bash
+```
+
+Run with:
+
+```bash
+hyperion-ctl
+```
+
 ## Signing & Builds
 
 Built exclusively via GitHub Actions (`.github/workflows/build.yml`) with a persistent release signing keystore stored in repository secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).

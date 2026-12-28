@@ -16,6 +16,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Validate Magisk module & TUI scripts
+        run: |
+          sh -n magisk-module/customize.sh
+          sh -n magisk-module/service.sh
+          sh -n magisk-module/uninstall.sh
+          python3 -m py_compile tui/hyperion_ctl.py
+          bash -n tui/install-tui.sh
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
