@@ -2,40 +2,45 @@ package io.github.ayankarmakar913.hyperion.luks
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionAmber
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
+import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidButton
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDialogCard
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSpinner
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidTextField
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
@@ -52,9 +57,11 @@ class UnlockLuksActivity : ComponentActivity() {
 
         setContent {
             HyperionTheme {
+                val colors = LocalHyperionColors.current
                 val scope = rememberCoroutineScope()
+                val dialogBackdrop = rememberLayerBackdrop()
+
                 var passphrase by remember { mutableStateOf("") }
-                var showPassword by remember { mutableStateOf(false) }
                 var busy by remember { mutableStateOf(false) }
                 var checkingTool by remember { mutableStateOf(true) }
                 var csStatus by remember { mutableStateOf<CryptsetupStatus?>(null) }
@@ -77,127 +84,184 @@ class UnlockLuksActivity : ComponentActivity() {
 
                 val toolReady = csStatus?.usable == true
 
-                AlertDialog(
-                    onDismissRequest = { if (!busy) clearAndFinish() },
-                    icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                    title = {
-                        Text(
-                            text = "Unlock Encrypted Drive",
-                            fontWeight = FontWeight.SemiBold,
+                BackHandler(enabled = !busy) { clearAndFinish() }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { if (!busy) clearAndFinish() },
                         )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Device: $device",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
+                        .imePadding()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Subtle translucent ambient glass sheen for lens refraction over the translucent system window
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(dialogBackdrop),
+                    ) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF339DFF).copy(alpha = if (colors.isLight) 0.22f else 0.18f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.25f, size.height * 0.35f),
+                                radius = size.width * 0.7f,
+                            ),
+                            radius = size.width * 0.7f,
+                            center = Offset(size.width * 0.25f, size.height * 0.35f),
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF6B3FFF).copy(alpha = if (colors.isLight) 0.16f else 0.16f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.8f, size.height * 0.65f),
+                                radius = size.width * 0.65f,
+                            ),
+                            radius = size.width * 0.65f,
+                            center = Offset(size.width * 0.8f, size.height * 0.65f),
+                        )
+                    }
+
+                    LiquidDialogCard(
+                        title = "Unlock Encrypted Drive",
+                        backdrop = dialogBackdrop,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(21.dp),
                             )
-                            if (uuid.isNotBlank()) {
-                                Text(
-                                    text = "UUID: $uuid",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        },
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                        actions = { dlgBackdrop ->
+                            LiquidButton(
+                                onClick = { clearAndFinish() },
+                                backdrop = dlgBackdrop,
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                BasicText(
+                                    text = "Cancel",
+                                    style = TextStyle(colors.content, 14.sp, FontWeight.Medium),
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            when {
-                                checkingTool -> {
-                                    Text(
-                                        text = "Checking cryptsetup availability…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                !toolReady -> {
-                                    Text(
-                                        text = csStatus?.detail
-                                            ?: "cryptsetup is unavailable. Install it in Termux (pkg install cryptsetup).",
-                                        color = HyperionAmber,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                    TextButton(onClick = { checkTool() }) {
-                                        Text("Re-check cryptsetup")
-                                    }
-                                }
-                                else -> {
-                                    OutlinedTextField(
-                                        value = passphrase,
-                                        onValueChange = {
-                                            passphrase = it
-                                            error = null
-                                        },
-                                        label = { Text("LUKS2 Passphrase") },
-                                        singleLine = true,
-                                        enabled = !busy,
-                                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                        trailingIcon = {
-                                            IconButton(onClick = { showPassword = !showPassword }) {
-                                                Icon(
-                                                    if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                                    contentDescription = "Toggle passphrase visibility",
-                                                )
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    if (error != null) {
-                                        Text(
-                                            text = error!!,
-                                            color = HyperionRed,
-                                            style = MaterialTheme.typography.bodySmall,
+                            LiquidButton(
+                                enabled = !checkingTool && toolReady && !busy && passphrase.isNotEmpty(),
+                                backdrop = dlgBackdrop,
+                                tint = colors.accent,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val bytes = passphrase.toByteArray(StandardCharsets.UTF_8)
+                                    passphrase = ""
+                                    busy = true
+                                    error = null
+                                    scope.launch {
+                                        val result = LuksRepository.unlockAndMount(
+                                            context = applicationContext,
+                                            device = device,
+                                            uuid = uuid,
+                                            passphraseBytes = bytes,
                                         )
+                                        busy = false
+                                        result.onSuccess { info ->
+                                            LuksNotifications.cancelUnlockPrompt(applicationContext, uuid, device)
+                                            LuksNotifications.showMounted(applicationContext, info)
+                                            finish()
+                                        }.onFailure { exc ->
+                                            error = exc.message ?: "Failed to unlock LUKS2 partition."
+                                        }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { clearAndFinish() },
-                            enabled = !busy,
-                        ) {
-                            Text("Cancel")
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            enabled = !checkingTool && toolReady && !busy && passphrase.isNotEmpty(),
-                            onClick = {
-                                val bytes = passphrase.toByteArray(StandardCharsets.UTF_8)
-                                passphrase = ""
-                                busy = true
-                                error = null
-                                scope.launch {
-                                    val result = LuksRepository.unlockAndMount(
-                                        context = applicationContext,
-                                        device = device,
-                                        uuid = uuid,
-                                        passphraseBytes = bytes,
+                                },
+                            ) {
+                                if (busy) {
+                                    LiquidSpinner(size = 16.dp, strokeWidth = 2.dp, color = Color.White)
+                                } else {
+                                    BasicText(
+                                        text = "Unlock & Mount",
+                                        style = TextStyle(Color.White, 13.5.sp, FontWeight.SemiBold),
                                     )
-                                    busy = false
-                                    result.onSuccess { info ->
-                                        LuksNotifications.cancelUnlockPrompt(applicationContext, uuid, device)
-                                        LuksNotifications.showMounted(applicationContext, info)
-                                        finish()
-                                    }.onFailure { exc ->
-                                        error = exc.message ?: "Failed to unlock LUKS2 partition."
-                                    }
                                 }
-                            },
-                        ) {
-                            if (busy) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp),
+                            }
+                        },
+                    ) {
+                        BasicText(
+                            text = "Device: $device",
+                            style = TextStyle(
+                                color = colors.content,
+                                fontSize = 12.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                        if (uuid.isNotBlank()) {
+                            BasicText(
+                                text = "UUID: $uuid",
+                                style = TextStyle(
+                                    color = colors.contentSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                ),
+                            )
+                        }
+                        when {
+                            checkingTool -> {
+                                BasicText(
+                                    text = "Checking cryptsetup availability…",
+                                    style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
                                 )
-                            } else {
-                                Text("Unlock & Mount")
+                            }
+                            !toolReady -> {
+                                BasicText(
+                                    text = csStatus?.detail
+                                        ?: "cryptsetup is unavailable. Install it in Termux (pkg install cryptsetup).",
+                                    style = TextStyle(color = colors.amber, fontSize = 12.5.sp),
+                                )
+                                LiquidButton(
+                                    onClick = { checkTool() },
+                                    backdrop = dialogBackdrop,
+                                    height = 40.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    BasicText(
+                                        text = "Re-check cryptsetup",
+                                        style = TextStyle(colors.content, 13.5.sp, FontWeight.Medium),
+                                    )
+                                }
+                            }
+                            else -> {
+                                LiquidTextField(
+                                    value = passphrase,
+                                    onValueChange = {
+                                        passphrase = it
+                                        error = null
+                                    },
+                                    placeholder = "LUKS2 Passphrase",
+                                    enabled = !busy,
+                                    isPassword = true,
+                                    monospace = true,
+                                )
+                                if (error != null) {
+                                    BasicText(
+                                        text = error!!,
+                                        style = TextStyle(color = colors.red, fontSize = 12.sp),
+                                    )
+                                }
                             }
                         }
-                    },
-                )
+                    }
+                }
             }
         }
     }

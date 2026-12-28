@@ -8,17 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,23 +27,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.HidGadgetRepository
 import io.github.ayankarmakar913.hyperion.data.HidStatus
-import io.github.ayankarmakar913.hyperion.ui.components.CollapsibleMiuixCard
-import io.github.ayankarmakar913.hyperion.ui.components.InfoRow
-import io.github.ayankarmakar913.hyperion.ui.components.MiuixSectionCard
-import io.github.ayankarmakar913.hyperion.ui.components.ResultDialog
-import io.github.ayankarmakar913.hyperion.ui.components.SectionHeader
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionGreen
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDivider
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassCard
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidResultDialog
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HidGadgetScreen() {
     val scope = rememberCoroutineScope()
+    val colors = LocalHyperionColors.current
+    val backdrop = LocalAppBackdrop.current
+
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<HidStatus?>(null) }
     var dialogResult by remember { mutableStateOf<Triple<String, String, Color>?>(null) }
@@ -70,7 +75,7 @@ fun HidGadgetScreen() {
             }
             refresh()
             if (!res.isSuccess) {
-                dialogResult = Triple("USB HID Error", res.text.ifBlank { "Exit ${res.code}" }, HyperionRed)
+                dialogResult = Triple("USB HID Error", res.text.ifBlank { "Exit ${res.code}" }, colors.red)
             }
         }
     }
@@ -80,131 +85,151 @@ fun HidGadgetScreen() {
     val kbdOn = status?.hidg0Present == true || (status?.functions?.contains("hid.usb0") == true)
     val mouseOn = status?.hidg1Present == true || (status?.functions?.contains("hid.usb1") == true)
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = loading,
-            onRefresh = { refresh() },
-            modifier = Modifier.fillMaxSize(),
-        ) {
+    PullToRefreshBox(
+        isRefreshing = loading,
+        onRefresh = { refresh() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SectionHeader("Virtual USB HID")
-                IconButton(onClick = { refresh() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                LiquidSectionTitle("Virtual USB HID")
+                LiquidIconButton(onClick = { refresh() }) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Refresh",
+                        tint = colors.content,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 
-            MiuixSectionCard {
+            LiquidGlassCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        BasicText(
                             text = "Keyboard (hid.usb0)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(
+                                color = colors.content,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         )
-                        Text(
+                        Spacer(Modifier.height(2.dp))
+                        BasicText(
                             text = "Standard 63-byte USB HID boot descriptor",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = TextStyle(
+                                color = colors.contentSecondary,
+                                fontSize = 12.sp,
+                            ),
                         )
                     }
-                    Switch(
+                    LiquidToggle(
                         checked = kbdOn,
                         onCheckedChange = { applyToggle(it, mouseOn) },
+                        backdrop = backdrop,
+                        accentColor = colors.accent,
                     )
                 }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                )
+                LiquidDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        BasicText(
                             text = "Mouse (hid.usb1)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(
+                                color = colors.content,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         )
-                        Text(
+                        Spacer(Modifier.height(2.dp))
+                        BasicText(
                             text = "Standard 52-byte USB HID boot descriptor",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = TextStyle(
+                                color = colors.contentSecondary,
+                                fontSize = 12.sp,
+                            ),
                         )
                     }
-                    Switch(
+                    LiquidToggle(
                         checked = mouseOn,
                         onCheckedChange = { applyToggle(kbdOn, it) },
+                        backdrop = backdrop,
+                        accentColor = colors.accent,
                     )
                 }
             }
 
-            CollapsibleMiuixCard(
+            LiquidCollapsibleCard(
                 title = "Status & Details",
                 subtitle = "configfs, UDC & /dev/hidg* nodes",
                 initiallyExpanded = false,
             ) {
                 val s = status
                 if (s == null) {
-                    Text("Loading status…", style = MaterialTheme.typography.bodySmall)
+                    BasicText(
+                        text = "Loading status…",
+                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
+                    )
                 } else {
-                    InfoRow(
+                    LiquidInfoRow(
                         "configfs (/config)",
                         if (s.configfsMounted) "mounted" else "not mounted",
-                        if (s.configfsMounted) HyperionGreen else HyperionRed,
+                        if (s.configfsMounted) colors.green else colors.red,
                     )
-                    InfoRow("Available UDC", s.availableUdc.ifBlank { "(none)" })
-                    InfoRow(
+                    LiquidInfoRow("Available UDC", s.availableUdc.ifBlank { "(none)" })
+                    LiquidInfoRow(
                         "Active gadget",
                         if (s.activeGadget.isBlank()) "(none)"
                         else "${s.activeGadget.substringAfterLast('/')} [${if (s.isStandalone) "standalone" else "Android"}]",
                     )
-                    InfoRow("Bound UDC", s.boundUdc.ifBlank { "(unbound)" })
-                    InfoRow(
+                    LiquidInfoRow("Bound UDC", s.boundUdc.ifBlank { "(unbound)" })
+                    LiquidInfoRow(
                         "Functions",
                         if (s.functions.isEmpty()) "(none)" else s.functions.joinToString(", "),
                     )
-                    InfoRow(
+                    LiquidInfoRow(
                         "/dev/hidg0 (keyboard)",
                         if (s.hidg0Present) "present" else "absent",
-                        if (s.hidg0Present) HyperionGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (s.hidg0Present) colors.green else colors.contentSecondary,
                     )
-                    InfoRow(
+                    LiquidInfoRow(
                         "/dev/hidg1 (mouse)",
                         if (s.hidg1Present) "present" else "absent",
-                        if (s.hidg1Present) HyperionGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (s.hidg1Present) colors.green else colors.contentSecondary,
                     )
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-        }
         }
     }
 
     dialogResult?.let { (title, message, color) ->
-        ResultDialog(title = title, message = message, accent = color, onDismiss = { dialogResult = null })
+        LiquidResultDialog(
+            title = title,
+            message = message,
+            accent = color,
+            onDismiss = { dialogResult = null },
+        )
     }
 }

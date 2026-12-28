@@ -8,15 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,24 +26,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.DiagnosticsRepository
 import io.github.ayankarmakar913.hyperion.data.HardwareDiagnostics
 import io.github.ayankarmakar913.hyperion.data.KernelDiagnostics
-import io.github.ayankarmakar913.hyperion.ui.components.CollapsibleMiuixCard
-import io.github.ayankarmakar913.hyperion.ui.components.InfoRow
-import io.github.ayankarmakar913.hyperion.ui.components.SectionHeader
-import io.github.ayankarmakar913.hyperion.ui.components.StatusPill
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionAmber
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionGreen
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiagnosticsScreen() {
     val scope = rememberCoroutineScope()
+    val colors = LocalHyperionColors.current
+
     var loading by remember { mutableStateOf(false) }
     var kernelDiag by remember { mutableStateOf<KernelDiagnostics?>(null) }
     var hwDiag by remember { mutableStateOf<HardwareDiagnostics?>(null) }
@@ -60,34 +62,39 @@ fun DiagnosticsScreen() {
 
     LaunchedEffect(Unit) { refresh() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = loading,
-            onRefresh = { refresh() },
-            modifier = Modifier.fillMaxSize(),
-        ) {
+    PullToRefreshBox(
+        isRefreshing = loading,
+        onRefresh = { refresh() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SectionHeader("Kernel: ${kernelDiag?.uname ?: "loading…"}")
-                IconButton(onClick = { refresh() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                LiquidSectionTitle(
+                    title = "Kernel: ${kernelDiag?.uname ?: "loading…"}",
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                LiquidIconButton(onClick = { refresh() }) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Refresh",
+                        tint = colors.content,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 
             // 1. Kernel Features (/proc/config.gz)
-            CollapsibleMiuixCard(
+            LiquidCollapsibleCard(
                 title = "Kernel Features (/proc/config.gz)",
                 subtitle = kernelDiag?.let {
                     if (it.configError != null) it.configError
@@ -97,39 +104,49 @@ fun DiagnosticsScreen() {
             ) {
                 val kd = kernelDiag
                 if (kd == null) {
-                    Text("Loading…", style = MaterialTheme.typography.bodySmall)
+                    BasicText(
+                        text = "Loading…",
+                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
+                    )
                 } else {
                     kd.runtimeChecks.forEach { chk ->
-                        InfoRow(
+                        LiquidInfoRow(
                             label = chk.label,
                             value = chk.detail,
-                            valueColor = if (chk.ok) HyperionGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            valueColor = if (chk.ok) colors.green else colors.contentSecondary,
                         )
                     }
                     if (kd.configError != null) {
                         Spacer(Modifier.height(6.dp))
-                        Text(kd.configError, color = HyperionRed, style = MaterialTheme.typography.bodySmall)
+                        BasicText(
+                            text = kd.configError,
+                            style = TextStyle(color = colors.red, fontSize = 12.sp),
+                        )
                     } else {
+                        Spacer(Modifier.height(6.dp))
                         kd.configEntries.forEach { entry ->
                             val c = when (entry.status) {
-                                "ON" -> HyperionGreen
-                                "MOD" -> HyperionAmber
-                                else -> HyperionRed
+                                "ON" -> colors.green
+                                "MOD" -> colors.amber
+                                else -> colors.red
                             }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 2.dp),
+                                    .padding(vertical = 3.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
+                                BasicText(
                                     text = entry.key,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(
+                                        color = colors.content,
+                                        fontSize = 11.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    ),
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                                 )
-                                StatusPill(label = "${entry.status}=${entry.value}", color = c)
+                                LiquidBadge(label = "${entry.status}=${entry.value}", color = c)
                             }
                         }
                     }
@@ -137,63 +154,78 @@ fun DiagnosticsScreen() {
             }
 
             // 2. USB & Network Devices
-            CollapsibleMiuixCard(
+            LiquidCollapsibleCard(
                 title = "USB & Network Devices",
                 subtitle = hwDiag?.let { "${it.usbDevices.size} USB • ${it.netInterfaces.size} net" } ?: "Tap to inspect",
                 initiallyExpanded = false,
             ) {
                 val hw = hwDiag
                 if (hw == null) {
-                    Text("Loading…", style = MaterialTheme.typography.bodySmall)
+                    BasicText(
+                        text = "Loading…",
+                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
+                    )
                 } else {
                     if (hw.usbDevices.isEmpty()) {
-                        Text("No USB devices.", style = MaterialTheme.typography.bodySmall)
+                        BasicText(
+                            text = "No USB devices.",
+                            style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
+                        )
                     } else {
                         hw.usbDevices.forEach { dev ->
-                            InfoRow(
+                            LiquidInfoRow(
                                 label = "${dev.busId}  ${dev.name}",
                                 value = dev.vidPid,
-                                valueColor = if (dev.hasUnbound) HyperionAmber else MaterialTheme.colorScheme.primary,
+                                valueColor = if (dev.hasUnbound) colors.amber else colors.accent,
                             )
                         }
                     }
                     Spacer(Modifier.height(6.dp))
                     hw.netInterfaces.forEach { ni ->
-                        InfoRow(
+                        LiquidInfoRow(
                             label = "${ni.name}${if (ni.isWifi) " [WIFI]" else ""}",
                             value = "${ni.state} (${ni.driver})",
-                            valueColor = if (ni.isWifi) HyperionGreen else MaterialTheme.colorScheme.onSurface,
+                            valueColor = if (ni.isWifi) colors.green else colors.content,
                         )
                     }
                 }
             }
 
             // 3. ACM / Gamepads
-            CollapsibleMiuixCard(
+            LiquidCollapsibleCard(
                 title = "ACM / Gamepads",
                 subtitle = hwDiag?.let { "${it.acmDevices.size} ACM • ${it.gamepads.size} js*" } ?: "Tap to inspect",
                 initiallyExpanded = false,
             ) {
                 val hw = hwDiag
                 if (hw == null) {
-                    Text("Loading…", style = MaterialTheme.typography.bodySmall)
+                    BasicText(
+                        text = "Loading…",
+                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
+                    )
                 } else {
-                    Text(
+                    BasicText(
                         text = if (hw.acmDevices.isEmpty()) "ACM serial: (none)" else "ACM: ${hw.acmDevices.joinToString(", ")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        style = TextStyle(
+                            color = colors.content,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        ),
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
+                    BasicText(
                         text = if (hw.gamepads.isEmpty()) "Gamepads: (none)" else "Gamepads: ${hw.gamepads.joinToString(", ")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        style = TextStyle(
+                            color = colors.content,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        ),
                     )
                 }
             }
 
             // 4. Firmware Warnings
-            CollapsibleMiuixCard(
+            LiquidCollapsibleCard(
                 title = "Firmware Warnings",
                 subtitle = hwDiag?.let {
                     val wc = it.firmwareMessages.count { m -> m.isWarning } + it.unboundWarnings.size
@@ -203,26 +235,40 @@ fun DiagnosticsScreen() {
             ) {
                 val hw = hwDiag
                 if (hw == null) {
-                    Text("Loading…", style = MaterialTheme.typography.bodySmall)
+                    BasicText(
+                        text = "Loading…",
+                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
+                    )
                 } else if (hw.unboundWarnings.isEmpty() && hw.firmwareMessages.isEmpty()) {
-                    Text("No firmware or unbound USB warnings.", style = MaterialTheme.typography.bodySmall, color = HyperionGreen)
+                    BasicText(
+                        text = "No firmware or unbound USB warnings.",
+                        style = TextStyle(color = colors.green, fontSize = 12.5.sp),
+                    )
                 } else {
                     hw.unboundWarnings.forEach { w ->
-                        Text("Unbound: $w", color = HyperionAmber, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        BasicText(
+                            text = "Unbound: $w",
+                            style = TextStyle(
+                                color = colors.amber,
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
                     }
                     hw.firmwareMessages.forEach { fm ->
-                        Text(
-                            fm.line,
-                            color = if (fm.isWarning) HyperionAmber else HyperionGreen,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                        BasicText(
+                            text = fm.line,
+                            style = TextStyle(
+                                color = if (fm.isWarning) colors.amber else colors.green,
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                            modifier = Modifier.padding(vertical = 2.dp),
                         )
                     }
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-        }
         }
     }
 }

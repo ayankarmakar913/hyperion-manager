@@ -1,49 +1,32 @@
 package io.github.ayankarmakar913.hyperion.ui
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,31 +37,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.ayankarmakar913.hyperion.data.BlockDevice
 import io.github.ayankarmakar913.hyperion.data.DrivesRepository
 import io.github.ayankarmakar913.hyperion.data.ExternalMount
 import io.github.ayankarmakar913.hyperion.data.HelperStatus
 import io.github.ayankarmakar913.hyperion.data.HyperionStateStore
-import android.content.Intent
 import io.github.ayankarmakar913.hyperion.luks.LuksNotifications
 import io.github.ayankarmakar913.hyperion.luks.LuksRepository
 import io.github.ayankarmakar913.hyperion.luks.UnlockLuksActivity
 import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
 import io.github.ayankarmakar913.hyperion.saf.HyperionDocumentsProvider
-import io.github.ayankarmakar913.hyperion.ui.components.CollapsibleMiuixCard
-import io.github.ayankarmakar913.hyperion.ui.components.InfoRow
-import io.github.ayankarmakar913.hyperion.ui.components.MiuixSectionCard
-import io.github.ayankarmakar913.hyperion.ui.components.ResultDialog
-import io.github.ayankarmakar913.hyperion.ui.components.SectionHeader
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionAmber
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionGreen
-import io.github.ayankarmakar913.hyperion.ui.theme.HyperionRed
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidButton
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCheckboxRow
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDialog
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDivider
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassCard
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidRadioRow
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidResultDialog
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidTextField
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,6 +79,9 @@ import kotlinx.coroutines.launch
 fun DrivesScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val colors = LocalHyperionColors.current
+    val backdrop = LocalAppBackdrop.current
+
     var loading by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf<List<BlockDevice>>(emptyList()) }
     var networkMounts by remember { mutableStateOf<List<ExternalMount>>(emptyList()) }
@@ -137,56 +133,64 @@ fun DrivesScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = loading,
-            onRefresh = { refresh() },
-            modifier = Modifier.fillMaxSize(),
-        ) {
+    PullToRefreshBox(
+        isRefreshing = loading,
+        onRefresh = { refresh() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionHeader("Settings")
-                    IconButton(onClick = { refresh() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                    LiquidSectionTitle("Settings")
+                    LiquidIconButton(onClick = { refresh() }) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh",
+                            tint = colors.content,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
 
             // 1. Settings Card: Hyperion Auto-Mount
             item {
-                MiuixSectionCard {
+                LiquidGlassCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            BasicText(
                                 text = "Hyperion Auto-Mount",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(
+                                    color = colors.content,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                             )
-                            Text(
+                            Spacer(Modifier.height(2.dp))
+                            BasicText(
                                 text = "Shared toggle (/data/adb/hyperion-ctl/state.json)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TextStyle(
+                                    color = colors.contentSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                ),
                             )
                         }
-                        Switch(
+                        LiquidToggle(
                             checked = autoMountEnabled,
                             onCheckedChange = { next ->
                                 autoMountEnabled = next
@@ -197,61 +201,81 @@ fun DrivesScreen() {
                                     } else {
                                         autoMountEnabled = !next
                                         addLog("Auto-Mount error: ${res.text}")
-                                        dialogResult = Triple("Auto-Mount Error", res.text, HyperionRed)
+                                        dialogResult = Triple("Auto-Mount Error", res.text, colors.red)
                                     }
                                 }
                             },
+                            backdrop = backdrop,
+                            accentColor = colors.accent,
                         )
                     }
                 }
             }
 
             // 2. External Drives Card
-            item { SectionHeader("External Drives (${devices.size})") }
+            item { LiquidSectionTitle("External Drives (${devices.size})") }
             item {
-                MiuixSectionCard {
+                LiquidGlassCard {
                     if (devices.isEmpty()) {
-                        Text(
+                        BasicText(
                             text = "No SD card (mmcblk1*) or USB OTG (sd*) drives detected.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
+                            style = TextStyle(color = colors.contentSecondary, fontSize = 13.sp),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                         )
                     } else {
                         devices.forEachIndexed { idx, dev ->
                             val isMounted = dev.mounts.isNotEmpty()
+                            val isLuks = dev.fsType.equals("crypto_LUKS", ignoreCase = true) ||
+                                dev.fsType.equals("crypt_LUKS", ignoreCase = true)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { detailTarget = dev }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 18.dp, vertical = 13.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${dev.label.ifBlank { dev.name }}  •  ${dev.sizeHuman}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        BasicText(
+                                            text = "${dev.label.ifBlank { dev.name }} • ${dev.sizeHuman}",
+                                            style = TextStyle(
+                                                color = colors.content,
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        )
+                                        if (isLuks) {
+                                            LiquidBadge(
+                                                label = "LUKS2",
+                                                color = if (isMounted) colors.green else colors.amber,
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                    BasicText(
                                         text = if (isMounted) {
                                             dev.mounts.first()
                                         } else {
-                                            "${dev.path}  •  ${dev.fsType}${if (dev.readOnly) " (RO)" else ""}"
+                                            "${dev.path} • ${dev.fsType}${if (dev.readOnly) " (RO)" else ""}"
                                         },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isMounted) HyperionGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontFamily = FontFamily.Monospace,
+                                        style = TextStyle(
+                                            color = if (isMounted) colors.green else colors.contentSecondary,
+                                            fontSize = 11.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                        ),
                                     )
                                 }
-                                Switch(
+                                LiquidToggle(
                                     checked = isMounted,
+                                    backdrop = backdrop,
+                                    accentColor = colors.green,
                                     onCheckedChange = { wantMount ->
                                         if (wantMount) {
-                                            if (dev.fsType.equals("crypto_LUKS", ignoreCase = true) ||
-                                                dev.fsType.equals("crypt_LUKS", ignoreCase = true)
-                                            ) {
+                                            if (isLuks) {
                                                 scope.launch {
                                                     val uRes = RootShell.exec(
                                                         "blkid -s UUID -o value ${shQuote(dev.path)} 2>/dev/null | head -n 1"
@@ -268,9 +292,7 @@ fun DrivesScreen() {
                                                 mountTarget = dev
                                             }
                                         } else {
-                                            if (dev.fsType.equals("crypto_LUKS", ignoreCase = true) ||
-                                                dev.fsType.equals("crypt_LUKS", ignoreCase = true)
-                                            ) {
+                                            if (isLuks) {
                                                 scope.launch {
                                                     loading = true
                                                     val uRes = RootShell.exec(
@@ -285,7 +307,11 @@ fun DrivesScreen() {
                                                         LuksNotifications.cancelUnlockPrompt(context, uuid, device = dev.path)
                                                         addLog("Locked & ejected ${dev.name} ($mapper)")
                                                     } else {
-                                                        dialogResult = Triple("Lock Failed", res.text.ifBlank { "Exit ${res.code}" }, HyperionRed)
+                                                        dialogResult = Triple(
+                                                            "Lock Failed",
+                                                            res.text.ifBlank { "Exit ${res.code}" },
+                                                            colors.red,
+                                                        )
                                                     }
                                                     refresh(notifySaf = true)
                                                 }
@@ -297,74 +323,95 @@ fun DrivesScreen() {
                                     },
                                 )
                             }
-                            if (idx < devices.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                                )
-                            }
+                            if (idx < devices.lastIndex) LiquidDivider()
                         }
                     }
                 }
             }
 
             // 3. Network Shares Card
-            item { SectionHeader("Network Shares") }
+            item { LiquidSectionTitle("Network Shares") }
             item {
-                MiuixSectionCard {
+                LiquidGlassCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showCifsDialog = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            imageVector = Icons.Filled.Cloud,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(19.dp),
+                        )
                         Spacer(Modifier.width(12.dp))
-                        Text("Add SMB / CIFS Share", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        BasicText(
+                            text = "Add SMB / CIFS Share",
+                            style = TextStyle(
+                                color = colors.content,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                    )
+                    LiquidDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showNfsDialog = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            imageVector = Icons.Filled.Cloud,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(19.dp),
+                        )
                         Spacer(Modifier.width(12.dp))
-                        Text("Add NFS Export", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        BasicText(
+                            text = "Add NFS Export",
+                            style = TextStyle(
+                                color = colors.content,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
                     }
                     if (networkMounts.isNotEmpty()) {
                         networkMounts.forEach { mnt ->
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                            )
+                            LiquidDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = 18.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    BasicText(
                                         text = mnt.target,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontFamily = FontFamily.Monospace,
+                                        style = TextStyle(
+                                            color = colors.content,
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
                                     )
-                                    Text(
+                                    BasicText(
                                         text = "${mnt.source} [${mnt.fsType}]",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = TextStyle(
+                                            color = colors.contentSecondary,
+                                            fontSize = 11.5.sp,
+                                        ),
                                     )
                                 }
-                                Switch(
+                                LiquidToggle(
                                     checked = true,
+                                    backdrop = backdrop,
+                                    accentColor = colors.green,
                                     onCheckedChange = { if (!it) unmountTarget = mnt.target },
                                 )
                             }
@@ -374,40 +421,46 @@ fun DrivesScreen() {
             }
 
             // 4. SAF Directories Card
-            item { SectionHeader("SAF Directories (${safRoots.size})") }
+            item { LiquidSectionTitle("SAF Directories (${safRoots.size})") }
             item {
-                MiuixSectionCard {
+                LiquidGlassCard {
                     if (safRoots.isEmpty()) {
-                        Text(
+                        BasicText(
                             text = "No directories exposed to Android's system file picker yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = TextStyle(color = colors.contentSecondary, fontSize = 13.sp),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                         )
                     } else {
                         safRoots.forEachIndexed { idx, rootPath ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = 18.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    BasicText(
                                         text = rootPath.substringAfterLast('/').ifBlank { rootPath },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        style = TextStyle(
+                                            color = colors.content,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
                                     )
-                                    Text(
+                                    BasicText(
                                         text = rootPath,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontFamily = FontFamily.Monospace,
+                                        style = TextStyle(
+                                            color = colors.contentSecondary,
+                                            fontSize = 11.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                        ),
                                     )
                                 }
-                                Switch(
+                                LiquidToggle(
                                     checked = true,
+                                    backdrop = backdrop,
+                                    accentColor = colors.accent,
                                     onCheckedChange = { enabled ->
                                         if (!enabled) {
                                             scope.launch {
@@ -423,50 +476,49 @@ fun DrivesScreen() {
                                     },
                                 )
                             }
-                            if (idx < safRoots.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                                )
-                            }
+                            if (idx < safRoots.lastIndex) LiquidDivider()
                         }
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                    )
-                    Row(
+                    LiquidDivider()
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showAddSafDialog = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Add Directory to SAF",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        LiquidButton(
+                            onClick = { showAddSafDialog = true },
+                            backdrop = backdrop,
+                            tint = colors.accent,
+                            height = 42.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            BasicText(
+                                text = "Add Directory to SAF",
+                                style = TextStyle(
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            )
+                        }
                     }
                 }
             }
 
             // 5. Collapsible Logs & Helpers Card (closed by default)
             item {
-                CollapsibleMiuixCard(
+                LiquidCollapsibleCard(
                     title = "Logs & Helpers",
                     subtitle = "Filesystem tools & recent actions (${logs.size})",
                     initiallyExpanded = false,
                 ) {
-                    OutlinedButton(
+                    LiquidButton(
                         onClick = {
                             scope.launch {
                                 loading = true
@@ -475,84 +527,128 @@ fun DrivesScreen() {
                                 addLog("Checked ${helpers.size} filesystem helper binaries")
                             }
                         },
+                        backdrop = backdrop,
+                        height = 42.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Filled.Build, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Check Helper Binaries")
+                        Icon(
+                            imageVector = Icons.Filled.Build,
+                            contentDescription = null,
+                            tint = colors.content,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        BasicText(
+                            text = "Check Helper Binaries",
+                            style = TextStyle(
+                                color = colors.content,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
                     }
                     if (helpers.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         val missing = helpers.filterNot { it.installed }.map { it.termuxPkg }.distinct().sorted()
                         helpers.forEach { h ->
-                            InfoRow(
-                                label = h.binary,
-                                value = if (h.installed) "OK" else "pkg: ${h.termuxPkg}",
-                                valueColor = if (h.installed) HyperionGreen else HyperionAmber,
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    text = h.binary,
+                                    style = TextStyle(
+                                        color = colors.content,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    ),
+                                )
+                                LiquidBadge(
+                                    label = if (h.installed) "OK" else "pkg: ${h.termuxPkg}",
+                                    color = if (h.installed) colors.green else colors.amber,
+                                )
+                            }
                         }
                         if (missing.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
+                            Spacer(Modifier.height(6.dp))
+                            BasicText(
                                 text = "Termux (non-root): pkg install ${missing.joinToString(" ")}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = HyperionAmber,
+                                style = TextStyle(
+                                    color = colors.amber,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                ),
                             )
                         }
                     }
                     if (logs.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         logs.forEach { line ->
-                            Text(
+                            BasicText(
                                 text = "• $line",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TextStyle(
+                                    color = colors.contentSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                ),
+                                modifier = Modifier.padding(vertical = 1.dp),
                             )
                         }
                     }
                 }
             }
-
-            item { Spacer(Modifier.height(16.dp)) }
-        }
         }
     }
 
     // Drive details & Format dialog
     detailTarget?.let { dev ->
-        AlertDialog(
+        val canFormat = dev.mounts.isEmpty() && !dev.readOnly && !DrivesRepository.isInternalBlock(dev.name)
+        LiquidDialog(
+            title = dev.name,
             onDismissRequest = { detailTarget = null },
-            title = { Text(dev.name) },
-            text = {
-                Column {
-                    InfoRow("Path", dev.path)
-                    InfoRow("Size", dev.sizeHuman)
-                    InfoRow("Filesystem", dev.fsType)
-                    InfoRow("Label", dev.label.ifBlank { "(none)" })
-                    InfoRow("Read-only", if (dev.readOnly) "yes" else "no")
-                    InfoRow("Mounts", dev.mounts.joinToString(", ").ifBlank { "(not mounted)" })
-                }
-            },
-            dismissButton = {
-                TextButton(
+            actions = { dlgBackdrop ->
+                LiquidButton(
                     onClick = {
                         detailTarget = null
                         formatTarget = dev
                     },
-                    enabled = dev.mounts.isEmpty() && !dev.readOnly && !DrivesRepository.isInternalBlock(dev.name),
-                    colors = ButtonDefaults.textButtonColors(contentColor = HyperionRed),
+                    backdrop = dlgBackdrop,
+                    enabled = canFormat,
+                    tint = colors.red,
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Filled.DeleteForever, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Format")
+                    Icon(
+                        imageVector = Icons.Filled.DeleteForever,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    BasicText(
+                        text = "Format",
+                        style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold),
+                    )
+                }
+                LiquidButton(
+                    onClick = { detailTarget = null },
+                    backdrop = dlgBackdrop,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    BasicText(
+                        text = "Close",
+                        style = TextStyle(colors.content, 14.sp, FontWeight.Medium),
+                    )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { detailTarget = null }) { Text("Close") }
-            },
-        )
+        ) {
+            LiquidInfoRow("Path", dev.path)
+            LiquidInfoRow("Size", dev.sizeHuman)
+            LiquidInfoRow("Filesystem", dev.fsType)
+            LiquidInfoRow("Label", dev.label.ifBlank { "(none)" })
+            LiquidInfoRow("Read-only", if (dev.readOnly) "yes" else "no")
+            LiquidInfoRow("Mounts", dev.mounts.joinToString(", ").ifBlank { "(not mounted)" })
+        }
     }
 
     mountTarget?.let { dev ->
@@ -567,9 +663,9 @@ fun DrivesScreen() {
                     addLog(if (res.isSuccess) "Mounted ${dev.name} -> $mnt" else "Mount failed ${dev.name}: ${res.text}")
                     refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
-                        Triple("Mounted", "${dev.path}\n-> $mnt ($fs${if (ro) ", ro" else ""})", HyperionGreen)
+                        Triple("Mounted", "${dev.path}\n-> $mnt ($fs${if (ro) ", ro" else ""})", colors.green)
                     } else {
-                        Triple("Mount Failed", res.text.ifBlank { "Exit code ${res.code}" }, HyperionRed)
+                        Triple("Mount Failed", res.text.ifBlank { "Exit code ${res.code}" }, colors.red)
                     }
                 }
             },
@@ -588,9 +684,9 @@ fun DrivesScreen() {
                     addLog(if (res.isSuccess) "Formatted ${dev.name} as $fs" else "Format failed ${dev.name}")
                     refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
-                        Triple("Format Complete", "Formatted ${dev.path} as $fs.", HyperionGreen)
+                        Triple("Format Complete", "Formatted ${dev.path} as $fs.", colors.green)
                     } else {
-                        Triple("Format Failed", res.text.ifBlank { "Exit code ${res.code}" }, HyperionRed)
+                        Triple("Format Failed", res.text.ifBlank { "Exit code ${res.code}" }, colors.red)
                     }
                 }
             },
@@ -599,25 +695,18 @@ fun DrivesScreen() {
 
     unmountTarget?.let { target ->
         var lazy by remember(target) { mutableStateOf(false) }
-        AlertDialog(
+        LiquidDialog(
+            title = "Confirm Unmount",
             onDismissRequest = { unmountTarget = null },
-            title = { Text("Confirm Unmount") },
-            text = {
-                Column {
-                    Text("Unmount $target?", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { lazy = !lazy },
-                    ) {
-                        Checkbox(checked = lazy, onCheckedChange = { lazy = it })
-                        Text("Lazy unmount (umount -l)", style = MaterialTheme.typography.bodySmall)
-                    }
+            actions = { dlgBackdrop ->
+                LiquidButton(
+                    onClick = { unmountTarget = null },
+                    backdrop = dlgBackdrop,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
                 }
-            },
-            dismissButton = { TextButton(onClick = { unmountTarget = null }) { Text("Cancel") } },
-            confirmButton = {
-                Button(
+                LiquidButton(
                     onClick = {
                         unmountTarget = null
                         scope.launch {
@@ -626,15 +715,34 @@ fun DrivesScreen() {
                             addLog(if (res.isSuccess) "Unmounted $target" else "Unmount failed $target")
                             refresh(notifySaf = true)
                             dialogResult = if (res.isSuccess) {
-                                Triple(if (lazy) "Lazy Unmounted" else "Unmounted", target, if (lazy) HyperionAmber else HyperionGreen)
+                                Triple(
+                                    if (lazy) "Lazy Unmounted" else "Unmounted",
+                                    target,
+                                    if (lazy) colors.amber else colors.green,
+                                )
                             } else {
-                                Triple("Unmount Failed", res.text.ifBlank { "Device busy" }, HyperionRed)
+                                Triple("Unmount Failed", res.text.ifBlank { "Device busy" }, colors.red)
                             }
                         }
                     },
-                ) { Text("Unmount") }
+                    backdrop = dlgBackdrop,
+                    tint = colors.accent,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    BasicText("Unmount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                }
             },
-        )
+        ) {
+            BasicText(
+                text = "Unmount $target?",
+                style = TextStyle(color = colors.content, fontSize = 13.5.sp, fontFamily = FontFamily.Monospace),
+            )
+            LiquidCheckboxRow(
+                checked = lazy,
+                label = "Lazy unmount (umount -l)",
+                onCheckedChange = { lazy = it },
+            )
+        }
     }
 
     if (showCifsDialog) {
@@ -648,9 +756,9 @@ fun DrivesScreen() {
                     addLog(if (res.isSuccess) "CIFS mounted $mnt" else "CIFS failed: $share")
                     refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
-                        Triple("CIFS Mounted", "$share -> $mnt", HyperionGreen)
+                        Triple("CIFS Mounted", "$share -> $mnt", colors.green)
                     } else {
-                        Triple("CIFS Mount Failed", res.text.ifBlank { "Exit code ${res.code}" }, HyperionRed)
+                        Triple("CIFS Mount Failed", res.text.ifBlank { "Exit code ${res.code}" }, colors.red)
                     }
                 }
             },
@@ -668,9 +776,9 @@ fun DrivesScreen() {
                     addLog(if (res.isSuccess) "NFS mounted $mnt" else "NFS failed: $exportPath")
                     refresh(notifySaf = true)
                     dialogResult = if (res.isSuccess) {
-                        Triple("NFS Mounted", "$exportPath -> $mnt", HyperionGreen)
+                        Triple("NFS Mounted", "$exportPath -> $mnt", colors.green)
                     } else {
-                        Triple("NFS Mount Failed", res.text.ifBlank { "Exit code ${res.code}" }, HyperionRed)
+                        Triple("NFS Mount Failed", res.text.ifBlank { "Exit code ${res.code}" }, colors.red)
                     }
                 }
             },
@@ -683,42 +791,18 @@ fun DrivesScreen() {
             .filter { it.startsWith("/mnt/media_rw/") && it !in safRoots }
             .distinct()
         var customPath by remember { mutableStateOf(quickPicks.firstOrNull() ?: "/mnt/media_rw/") }
-        AlertDialog(
+        LiquidDialog(
+            title = "Add Directory to SAF",
             onDismissRequest = { showAddSafDialog = false },
-            title = { Text("Add Directory to SAF") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    OutlinedTextField(
-                        value = customPath,
-                        onValueChange = { customPath = it },
-                        label = { Text("Directory path") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (quickPicks.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Quick picks (mounted /mnt/media_rw/*):",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        quickPicks.forEach { pick ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { customPath = pick },
-                            ) {
-                                RadioButton(selected = customPath == pick, onClick = { customPath = pick })
-                                Text(pick, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                            }
-                        }
-                    }
+            actions = { dlgBackdrop ->
+                LiquidButton(
+                    onClick = { showAddSafDialog = false },
+                    backdrop = dlgBackdrop,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
                 }
-            },
-            dismissButton = { TextButton(onClick = { showAddSafDialog = false }) { Text("Cancel") } },
-            confirmButton = {
-                Button(
+                LiquidButton(
                     onClick = {
                         val p = customPath.trim()
                         showAddSafDialog = false
@@ -728,17 +812,54 @@ fun DrivesScreen() {
                                 addLog("Added SAF root: $p")
                                 refresh(notifySaf = true)
                             } else {
-                                dialogResult = Triple("SAF Error", res.text, HyperionRed)
+                                dialogResult = Triple("SAF Error", res.text, colors.red)
                             }
                         }
                     },
-                ) { Text("Add") }
+                    backdrop = dlgBackdrop,
+                    tint = colors.accent,
+                    enabled = customPath.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    BasicText("Add", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                }
             },
-        )
+        ) {
+            LiquidTextField(
+                value = customPath,
+                onValueChange = { customPath = it },
+                placeholder = "/mnt/media_rw/...",
+                monospace = true,
+            )
+            if (quickPicks.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                BasicText(
+                    text = "Quick picks (mounted /mnt/media_rw/*):",
+                    style = TextStyle(
+                        color = colors.accent,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                quickPicks.forEach { pick ->
+                    LiquidRadioRow(
+                        selected = customPath == pick,
+                        label = pick,
+                        onClick = { customPath = pick },
+                        monospace = true,
+                    )
+                }
+            }
+        }
     }
 
     dialogResult?.let { (title, message, color) ->
-        ResultDialog(title = title, message = message, accent = color, onDismiss = { dialogResult = null })
+        LiquidResultDialog(
+            title = title,
+            message = message,
+            accent = color,
+            onDismiss = { dialogResult = null },
+        )
     }
 }
 
@@ -748,51 +869,53 @@ private fun MountDeviceDialog(
     onDismiss: () -> Unit,
     onConfirm: (fs: String, mnt: String, ro: Boolean) -> Unit,
 ) {
+    val colors = LocalHyperionColors.current
     val defaultName = remember(dev) { DrivesRepository.sanitizeName(dev.label).ifBlank { dev.name } }
     var selectedFs by remember { mutableStateOf("auto") }
     var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/$defaultName") }
     var ro by remember { mutableStateOf(dev.readOnly) }
 
-    AlertDialog(
+    LiquidDialog(
+        title = "Mount ${dev.name}",
         onDismissRequest = onDismiss,
-        title = { Text("Mount ${dev.name}") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = mnt,
-                    onValueChange = { mnt = it },
-                    label = { Text("Mountpoint") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { ro = !ro },
-                ) {
-                    Checkbox(
-                        checked = ro || selectedFs == "iso9660" || selectedFs == "udf",
-                        onCheckedChange = { ro = it },
-                        enabled = selectedFs != "iso9660" && selectedFs != "udf",
-                    )
-                    Text("Read-only (-o ro)", style = MaterialTheme.typography.bodySmall)
-                }
-                for ((key, label) in DrivesRepository.MOUNT_FS_OPTIONS) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedFs = key },
-                    ) {
-                        RadioButton(selected = selectedFs == key, onClick = { selectedFs = key })
-                        Text(label, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+        actions = { dlgBackdrop ->
+            LiquidButton(
+                onClick = onDismiss,
+                backdrop = dlgBackdrop,
+                modifier = Modifier.weight(1f),
+            ) {
+                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+            }
+            LiquidButton(
+                onClick = { onConfirm(selectedFs, mnt.trim(), ro) },
+                backdrop = dlgBackdrop,
+                tint = colors.accent,
+                modifier = Modifier.weight(1f),
+            ) {
+                BasicText("Mount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = { Button(onClick = { onConfirm(selectedFs, mnt.trim(), ro) }) { Text("Mount") } },
-    )
+    ) {
+        LiquidTextField(
+            value = mnt,
+            onValueChange = { mnt = it },
+            placeholder = "Mountpoint",
+            monospace = true,
+        )
+        LiquidCheckboxRow(
+            checked = ro || selectedFs == "iso9660" || selectedFs == "udf",
+            label = "Read-only (-o ro)",
+            onCheckedChange = { ro = it },
+            enabled = selectedFs != "iso9660" && selectedFs != "udf",
+        )
+        for ((key, label) in DrivesRepository.MOUNT_FS_OPTIONS) {
+            LiquidRadioRow(
+                selected = selectedFs == key,
+                label = label,
+                onClick = { selectedFs = key },
+            )
+        }
+    }
 }
 
 @Composable
@@ -801,6 +924,7 @@ private fun FormatDeviceDialog(
     onDismiss: () -> Unit,
     onConfirm: (fs: String) -> Unit,
 ) {
+    val colors = LocalHyperionColors.current
     var selectedFs by remember { mutableStateOf("exfat") }
     var confirmWord by remember { mutableStateOf("") }
     val blockedReason = when {
@@ -809,52 +933,58 @@ private fun FormatDeviceDialog(
         else -> null
     }
 
-    AlertDialog(
+    LiquidDialog(
+        title = "FORMAT ${dev.name}",
+        titleColor = colors.red,
         onDismissRequest = onDismiss,
-        title = { Text("FORMAT ${dev.name}", color = HyperionRed, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                if (blockedReason != null) {
-                    Text(blockedReason, color = HyperionRed)
-                } else {
-                    Text(
-                        "PERMANENT DATA LOSS WARNING\n${dev.path} (${dev.sizeHuman})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = HyperionAmber,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    for ((key, spec) in DrivesRepository.FORMAT_FS_OPTIONS) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedFs = key },
-                        ) {
-                            RadioButton(selected = selectedFs == key, onClick = { selectedFs = key })
-                            Text(spec.third, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = confirmWord,
-                        onValueChange = { confirmWord = it },
-                        label = { Text("Type FORMAT to confirm") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        actions = { dlgBackdrop ->
+            LiquidButton(
+                onClick = onDismiss,
+                backdrop = dlgBackdrop,
+                modifier = Modifier.weight(1f),
+            ) {
+                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+            }
+            LiquidButton(
+                onClick = { onConfirm(selectedFs) },
+                backdrop = dlgBackdrop,
+                tint = colors.red,
+                enabled = blockedReason == null && confirmWord == "FORMAT",
+                modifier = Modifier.weight(1f),
+            ) {
+                BasicText("Format", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(selectedFs) },
-                enabled = blockedReason == null && confirmWord == "FORMAT",
-                colors = ButtonDefaults.buttonColors(containerColor = HyperionRed),
-            ) { Text("Format") }
-        },
-    )
+    ) {
+        if (blockedReason != null) {
+            BasicText(
+                text = blockedReason,
+                style = TextStyle(color = colors.red, fontSize = 13.5.sp),
+            )
+        } else {
+            BasicText(
+                text = "PERMANENT DATA LOSS WARNING\n${dev.path} (${dev.sizeHuman})",
+                style = TextStyle(
+                    color = colors.amber,
+                    fontSize = 12.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                ),
+            )
+            for ((key, spec) in DrivesRepository.FORMAT_FS_OPTIONS) {
+                LiquidRadioRow(
+                    selected = selectedFs == key,
+                    label = spec.third,
+                    onClick = { selectedFs = key },
+                )
+            }
+            LiquidTextField(
+                value = confirmWord,
+                onValueChange = { confirmWord = it },
+                placeholder = "Type FORMAT to confirm",
+                monospace = true,
+            )
+        }
+    }
 }
 
 @Composable
@@ -862,47 +992,66 @@ private fun CifsMountDialog(
     onDismiss: () -> Unit,
     onConfirm: (share: String, mnt: String, user: String, pass: String, vers: String) -> Unit,
 ) {
+    val colors = LocalHyperionColors.current
     var share by remember { mutableStateOf("//") }
     var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/smb") }
     var user by remember { mutableStateOf("guest") }
     var pass by remember { mutableStateOf("") }
-    var showPass by remember { mutableStateOf(false) }
     var vers by remember { mutableStateOf("3.0") }
 
-    AlertDialog(
+    LiquidDialog(
+        title = "Add SMB / CIFS Share",
         onDismissRequest = onDismiss,
-        title = { Text("Add SMB / CIFS Share") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        actions = { dlgBackdrop ->
+            LiquidButton(
+                onClick = onDismiss,
+                backdrop = dlgBackdrop,
+                modifier = Modifier.weight(1f),
             ) {
-                OutlinedTextField(value = share, onValueChange = { share = it }, label = { Text("Share (//ip/Share)") }, singleLine = true)
-                OutlinedTextField(value = mnt, onValueChange = { mnt = it }, label = { Text("Mountpoint") }, singleLine = true)
-                OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text("Username (or guest)") }, singleLine = true)
-                if (user.isNotBlank() && !user.equals("guest", ignoreCase = true)) {
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showPass = !showPass }) {
-                                Icon(
-                                    if (showPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = "Toggle password",
-                                )
-                            }
-                        },
-                    )
-                }
-                OutlinedTextField(value = vers, onValueChange = { vers = it }, label = { Text("SMB Version (3.0, 2.1, or empty)") }, singleLine = true)
+                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+            }
+            LiquidButton(
+                onClick = { onConfirm(share, mnt, user, pass, vers) },
+                backdrop = dlgBackdrop,
+                tint = colors.accent,
+                modifier = Modifier.weight(1f),
+            ) {
+                BasicText("Mount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = { Button(onClick = { onConfirm(share, mnt, user, pass, vers) }) { Text("Mount") } },
-    )
+    ) {
+        LiquidTextField(
+            value = share,
+            onValueChange = { share = it },
+            placeholder = "Share (//ip/Share)",
+            monospace = true,
+        )
+        LiquidTextField(
+            value = mnt,
+            onValueChange = { mnt = it },
+            placeholder = "Mountpoint",
+            monospace = true,
+        )
+        LiquidTextField(
+            value = user,
+            onValueChange = { user = it },
+            placeholder = "Username (or guest)",
+        )
+        if (user.isNotBlank() && !user.equals("guest", ignoreCase = true)) {
+            LiquidTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                placeholder = "Password",
+                isPassword = true,
+            )
+        }
+        LiquidTextField(
+            value = vers,
+            onValueChange = { vers = it },
+            placeholder = "SMB Version (3.0, 2.1, or empty)",
+            monospace = true,
+        )
+    }
 }
 
 @Composable
@@ -910,21 +1059,49 @@ private fun NfsMountDialog(
     onDismiss: () -> Unit,
     onConfirm: (exportPath: String, mnt: String, opts: String) -> Unit,
 ) {
+    val colors = LocalHyperionColors.current
     var exportPath by remember { mutableStateOf("") }
     var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/nfs") }
     var opts by remember { mutableStateOf("nolock,vers=3") }
 
-    AlertDialog(
+    LiquidDialog(
+        title = "Add NFS Export",
         onDismissRequest = onDismiss,
-        title = { Text("Add NFS Export") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = exportPath, onValueChange = { exportPath = it }, label = { Text("Export (ip:/path)") }, singleLine = true)
-                OutlinedTextField(value = mnt, onValueChange = { mnt = it }, label = { Text("Mountpoint") }, singleLine = true)
-                OutlinedTextField(value = opts, onValueChange = { opts = it }, label = { Text("Options") }, singleLine = true)
+        actions = { dlgBackdrop ->
+            LiquidButton(
+                onClick = onDismiss,
+                backdrop = dlgBackdrop,
+                modifier = Modifier.weight(1f),
+            ) {
+                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+            }
+            LiquidButton(
+                onClick = { onConfirm(exportPath, mnt, opts) },
+                backdrop = dlgBackdrop,
+                tint = colors.accent,
+                modifier = Modifier.weight(1f),
+            ) {
+                BasicText("Mount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = { Button(onClick = { onConfirm(exportPath, mnt, opts) }) { Text("Mount") } },
-    )
+    ) {
+        LiquidTextField(
+            value = exportPath,
+            onValueChange = { exportPath = it },
+            placeholder = "Export (ip:/path)",
+            monospace = true,
+        )
+        LiquidTextField(
+            value = mnt,
+            onValueChange = { mnt = it },
+            placeholder = "Mountpoint",
+            monospace = true,
+        )
+        LiquidTextField(
+            value = opts,
+            onValueChange = { opts = it },
+            placeholder = "Options (nolock,vers=3)",
+            monospace = true,
+        )
+    }
 }

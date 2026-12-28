@@ -69,11 +69,11 @@ jobs:
 
           # 1. Build Standalone APK
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            gradle assembleRelease -x checkReleaseAarMetadata $EXTRA_ARGS --stacktrace
+            gradle assembleRelease $EXTRA_ARGS --stacktrace
             APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
             APK_NAME="HyperionManager-${REF_TAG}-release.apk"
           else
-            gradle assembleDebug -x checkDebugAarMetadata $EXTRA_ARGS --stacktrace
+            gradle assembleDebug $EXTRA_ARGS --stacktrace
             APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
             APK_NAME="HyperionManager-${REF_TAG}-debug.apk"
           fi
