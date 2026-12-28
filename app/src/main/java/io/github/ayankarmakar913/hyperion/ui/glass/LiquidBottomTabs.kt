@@ -193,7 +193,7 @@ fun LiquidBottomTabs(
             )
         }
 
-        // Base liquid glass capsule holding all tabs with frosted blur
+        // Base liquid glass capsule matching LiquidButton optics (2.dp slight blur)
         Row(
             Modifier
                 .graphicsLayer { translationX = panelOffset }
@@ -202,14 +202,14 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(12.dp.toPx())
-                        lens(20.dp.toPx(), 28.dp.toPx(), depthEffect = true)
+                        blur(2.dp.toPx())
+                        lens(12.dp.toPx(), 24.dp.toPx())
                     },
                     highlight = { Highlight.Default },
                     shadow = {
                         Shadow(
-                            radius = 20.dp,
-                            color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.46f),
+                            radius = 16.dp,
+                            color = Color.Black.copy(alpha = if (isLightTheme) 0.12f else 0.40f),
                         )
                     },
                     layerBlock = {
@@ -220,7 +220,6 @@ fun LiquidBottomTabs(
                     },
                     onDrawSurface = { drawRect(containerColor) },
                 )
-                .border(0.5.dp, colors.chromeBorder, Capsule())
                 .then(interactiveHighlight.modifier)
                 .height(64.dp)
                 .fillMaxWidth()
@@ -247,8 +246,8 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             vibrancy()
-                            blur(18.dp.toPx())
-                            lens(20.dp.toPx() * progress, 24.dp.toPx() * progress)
+                            blur(2.dp.toPx())
+                            lens(12.dp.toPx() * progress, 24.dp.toPx() * progress)
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress

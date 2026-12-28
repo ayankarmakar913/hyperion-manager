@@ -10,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -262,19 +261,18 @@ private fun HyperionRootGate() {
                                 shape = { Capsule() },
                                 effects = {
                                     vibrancy()
-                                    blur(12.dp.toPx())
-                                    lens(16.dp.toPx(), 28.dp.toPx(), depthEffect = true)
+                                    blur(2.dp.toPx())
+                                    lens(12.dp.toPx(), 24.dp.toPx())
                                 },
                                 highlight = { Highlight.Default },
                                 shadow = {
                                     Shadow(
-                                        radius = 18.dp,
-                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.42f),
+                                        radius = 16.dp,
+                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
                                     )
                                 },
                                 onDrawSurface = { drawRect(colors.chromeSurface) },
                             )
-                            .border(0.5.dp, colors.chromeBorder, Capsule())
                             .padding(horizontal = 20.dp, vertical = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
