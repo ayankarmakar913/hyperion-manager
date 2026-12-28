@@ -60,6 +60,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionRadioRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSegmentedControl
@@ -85,6 +86,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
     var exportingReport by remember { mutableStateOf(false) }
     var pendingRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
     var dialogResult by remember { mutableStateOf<Triple<String, String, Color>?>(null) }
 
     fun openUrl(url: String) {
@@ -194,22 +196,35 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
         // 2. Language & Behavior
         HyperionSectionTitle(s.sectionLanguageBehavior)
         HyperionCard {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .clickable { showLanguageDialog = true }
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(
-                    text = s.language,
-                    style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
-                )
-                val languages = AppLanguage.entries
-                HyperionSegmentedControl(
-                    options = languages.map { it.nativeName },
-                    selectedIndex = languages.indexOf(settings.language).coerceAtLeast(0),
-                    onSelected = { AppPreferences.setLanguage(languages[it]) },
-                    accent = colors.accent,
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    BasicText(
+                        text = s.language,
+                        style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val curLang = settings.language
+                    val subtitle = if (curLang.nativeName == curLang.englishName) {
+                        curLang.nativeName
+                    } else {
+                        "${curLang.nativeName} (${curLang.englishName})"
+                    }
+                    BasicText(
+                        text = subtitle,
+                        style = TextStyle(colors.contentSecondary, 12.sp),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = colors.contentSecondary,
+                    modifier = Modifier.size(18.dp),
                 )
             }
             HyperionDivider()
@@ -340,6 +355,38 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             },
             onDismiss = { pendingRelease = null },
         )
+    }
+
+    if (showLanguageDialog) {
+        HyperionDialog(
+            title = s.language,
+            onDismissRequest = { showLanguageDialog = false },
+            actions = { dlgBackdrop ->
+                HyperionButton(
+                    onClick = { showLanguageDialog = false },
+                    backdrop = dlgBackdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BasicText(s.close, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+                }
+            },
+        ) {
+            AppLanguage.entries.forEach { lang ->
+                val label = if (lang.nativeName == lang.englishName) {
+                    lang.nativeName
+                } else {
+                    "${lang.nativeName}  (${lang.englishName})"
+                }
+                HyperionRadioRow(
+                    selected = settings.language == lang,
+                    label = label,
+                    onClick = {
+                        AppPreferences.setLanguage(lang)
+                        showLanguageDialog = false
+                    },
+                )
+            }
+        }
     }
 
     if (showResetConfirm) {

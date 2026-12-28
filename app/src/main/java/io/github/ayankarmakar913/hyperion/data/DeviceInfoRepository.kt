@@ -86,18 +86,6 @@ object DeviceInfoRepository {
             [ -L /config/usb_gadget/g1/configs/b.1/hid.usb1 ] && h_links="${'$'}h_links${'$'}{h_links:+, }mouse"
             [ -z "${'$'}h_links" ] && h_links="off"
             echo "HID_SUM=${'$'}h_links"
-            if [ -r /proc/config.gz ]; then
-              cfg=$(gzip -dc /proc/config.gz 2>/dev/null || zcat /proc/config.gz 2>/dev/null)
-              for k in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_NOMOUNT CONFIG_WIREGUARD CONFIG_DM_CRYPT CONFIG_NAMESPACES CONFIG_PID_NS CONFIG_NET_NS CONFIG_USER_NS CONFIG_UTS_NS CONFIG_IPC_NS CONFIG_SYSVIPC CONFIG_OVERLAY_FS CONFIG_CGROUP_DEVICE CONFIG_MEMCG CONFIG_SECCOMP_FILTER; do
-                val=$(printf '%s\n' "${'$'}cfg" | grep -E "^(# )?${'$'}k(=| is not set)" | head -n 1)
-                case "${'$'}val" in
-                  *=y) echo "CFG_${'$'}k=y" ;;
-                  *=m) echo "CFG_${'$'}k=m" ;;
-                  *"is not set"*) echo "CFG_${'$'}k=n" ;;
-                  *) echo "CFG_${'$'}k=miss" ;;
-                esac
-              done
-            fi
         """.trimIndent()
 
         val res = RootShell.exec(script)
@@ -105,6 +93,26 @@ object DeviceInfoRepository {
             val i = line.indexOf('=')
             if (i > 0) line.substring(0, i) to line.substring(i + 1).trim() else null
         }.toMap()
+
+        // Parse /proc/config.gz directly in Kotlin to avoid Android toybox sh/printf ARG_MAX limits (~138 KB config)
+        val cfgMap = mutableMapOf<String, String>()
+        val cfgRes = RootShell.exec("gzip -dc /proc/config.gz 2>/dev/null || zcat /proc/config.gz 2>/dev/null")
+        if (cfgRes.isSuccess) {
+            for (raw in cfgRes.out) {
+                val line = raw.trim()
+                when {
+                    line.startsWith("# CONFIG_") && line.endsWith(" is not set") -> {
+                        val key = line.removePrefix("# ").substringBefore(' ')
+                        cfgMap[key] = "n"
+                    }
+                    line.startsWith("CONFIG_") && '=' in line -> {
+                        val key = line.substringBefore('=')
+                        val value = line.substringAfter('=')
+                        cfgMap[key] = value
+                    }
+                }
+            }
+        }
 
         val procVer = map["PROC_VER"].orEmpty()
         val compiler = Regex("""\(([^)]*clang[^)]*|[^)]*gcc[^)]*)\)""", RegexOption.IGNORE_CASE)
@@ -132,13 +140,13 @@ object DeviceInfoRepository {
             "CONFIG_UTS_NS", "CONFIG_IPC_NS", "CONFIG_SYSVIPC", "CONFIG_OVERLAY_FS",
             "CONFIG_CGROUP_DEVICE", "CONFIG_MEMCG", "CONFIG_SECCOMP_FILTER",
         )
-        val nsOn = nsKeys.count { map["CFG_$it"] == "y" || map["CFG_$it"] == "m" }
+        val nsOn = nsKeys.count { cfgMap[it] == "y" || cfgMap[it] == "m" }
 
         val mountsCount = DrivesRepository.getExternalMounts().size
         val safCount = HyperionStateStore.getSafRoots().size
         val amEnabled = HyperionStateStore.getAutoMountEnabled()
 
-        fun badgeVal(key: String): String = when (map["CFG_$key"]) {
+        fun badgeVal(key: String): String = when (cfgMap[key]) {
             "y" -> "ON"
             "m" -> "MOD"
             "n" -> "OFF"

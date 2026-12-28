@@ -17,10 +17,22 @@ enum class ThemeMode(val key: String) {
     }
 }
 
-enum class AppLanguage(val code: String, val nativeName: String) {
-    EN("en", "English"),
-    HI("hi", "हिन्दी"),
-    BN("bn", "বাংলা");
+enum class AppLanguage(val code: String, val nativeName: String, val englishName: String) {
+    EN("en", "English", "English"),
+    HI("hi", "हिन्दी", "Hindi"),
+    BN("bn", "বাংলা", "Bengali"),
+    ZH("zh", "简体中文", "Chinese (Simplified)"),
+    ES("es", "Español", "Spanish"),
+    AR("ar", "العربية", "Arabic"),
+    FR("fr", "Français", "French"),
+    PT("pt", "Português", "Portuguese"),
+    RU("ru", "Русский", "Russian"),
+    JA("ja", "日本語", "Japanese"),
+    DE("de", "Deutsch", "German"),
+    KO("ko", "한국어", "Korean"),
+    IT("it", "Italiano", "Italian"),
+    TR("tr", "Türkçe", "Turkish"),
+    ID("id", "Bahasa Indonesia", "Indonesian");
 
     companion object {
         fun fromCode(code: String?): AppLanguage = entries.firstOrNull { it.code == code } ?: EN

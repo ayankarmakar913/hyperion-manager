@@ -1,8 +1,13 @@
 package io.github.ayankarmakar913.hyperion.ui.design
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,10 +24,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -30,8 +40,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,8 +54,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
@@ -51,8 +74,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.kyant.backdrop.Backdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
@@ -73,6 +100,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
@@ -85,7 +113,6 @@ import top.yukonga.miuix.kmp.basic.CheckboxDefaults as MiuixCheckboxDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator as MiuixInfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.PullToRefresh as MiuixPullToRefresh
 import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
 import top.yukonga.miuix.kmp.basic.RadioButtonDefaults as MiuixRadioButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
@@ -94,8 +121,6 @@ import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
 import top.yukonga.miuix.kmp.basic.TabRow as MiuixTabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults as MiuixTabRowDefaults
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.window.WindowDialog as MiuixWindowDialog
 
 /**
  * Dual-engine UI primitives:
@@ -583,19 +608,103 @@ fun HyperionPullToRefresh(
             content = content,
         )
     } else {
+        // Non-blocking Miuix-styled pull-to-refresh:
+        // Uses Miuix InfiniteProgressIndicator & NEVER blocks scrolling, tapping, or tab switching while refreshing.
         val colors = LocalHyperionColors.current
-        val pullState = rememberPullToRefreshState()
-        MiuixPullToRefresh(
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            modifier = modifier.fillMaxSize(),
-            pullToRefreshState = pullState,
-            contentPadding = PaddingValues(top = topInset),
-            color = colors.accent,
-            content = {
-                Box(modifier = Modifier.fillMaxSize(), content = content)
-            },
-        )
+        val density = LocalDensity.current
+        val scope = rememberCoroutineScope()
+        val curRefreshing by rememberUpdatedState(isRefreshing)
+        val curOnRefresh by rememberUpdatedState(onRefresh)
+
+        val triggerPx = with(density) { 68.dp.toPx() }
+        val restingPx = with(density) { 52.dp.toPx() }
+        val maxDragPx = with(density) { 108.dp.toPx() }
+        val pullOffset = remember { Animatable(0f) }
+
+        LaunchedEffect(isRefreshing) {
+            if (isRefreshing) {
+                pullOffset.animateTo(restingPx, spring(stiffness = Spring.StiffnessMediumLow))
+            } else {
+                pullOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+            }
+        }
+
+        val nestedScroll = remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    // Only collapse pull offset when scrolling back up; NEVER lock scrolling while refreshing
+                    if (source == NestedScrollSource.UserInput && available.y < 0f && !curRefreshing && pullOffset.value > 0f) {
+                        val consumed = available.y.coerceAtLeast(-pullOffset.value)
+                        scope.launch { pullOffset.snapTo((pullOffset.value + consumed).coerceAtLeast(0f)) }
+                        return Offset(0f, consumed)
+                    }
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source == NestedScrollSource.UserInput && available.y > 0f && !curRefreshing) {
+                        val next = (pullOffset.value + available.y * 0.52f).coerceIn(0f, maxDragPx)
+                        scope.launch { pullOffset.snapTo(next) }
+                        return Offset(0f, available.y)
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (!curRefreshing) {
+                        if (pullOffset.value >= triggerPx) {
+                            curOnRefresh()
+                            pullOffset.animateTo(restingPx, spring(stiffness = Spring.StiffnessMediumLow))
+                        } else if (pullOffset.value > 0f) {
+                            pullOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
+                    }
+                    return Velocity.Zero
+                }
+            }
+        }
+
+        val progress = (pullOffset.value / triggerPx).coerceIn(0f, 1f)
+        val showIndicator = pullOffset.value > 1f || isRefreshing
+
+        Box(modifier = modifier.fillMaxSize().nestedScroll(nestedScroll)) {
+            content()
+            if (showIndicator) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topInset + 10.dp)
+                        .offset { IntOffset(0, ((pullOffset.value - restingPx) * 0.45f).roundToInt().coerceAtLeast(0)) }
+                        .size(36.dp)
+                        .shadow(4.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(if (colors.isLight) Color.White else Color(0xFF232326)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isRefreshing) {
+                        MiuixInfiniteProgressIndicator(
+                            color = colors.accent,
+                            size = 20.dp,
+                            strokeWidth = 2.4.dp,
+                        )
+                    } else {
+                        Canvas(modifier = Modifier.size(20.dp)) {
+                            drawArc(
+                                color = colors.accent.copy(alpha = 0.25f + 0.75f * progress),
+                                startAngle = -90f,
+                                sweepAngle = 300f * progress,
+                                useCenter = false,
+                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -615,7 +724,7 @@ fun HyperionSegmentedControl(
         ) {
             options.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
-                val shape = RoundedCornerShape(12.dp)
+                val shape = RoundedCornerShape(50)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -647,7 +756,9 @@ fun HyperionSegmentedControl(
             tabs = options,
             selectedTabIndex = selectedIndex,
             onTabSelected = onSelected,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(19.dp)),
             colors = MiuixTabRowDefaults.tabRowColors(
                 backgroundColor = colors.fieldSurface,
                 contentColor = colors.content,
@@ -655,7 +766,7 @@ fun HyperionSegmentedControl(
                 selectedContentColor = Color.White,
             ),
             height = 38.dp,
-            cornerRadius = 10.dp,
+            cornerRadius = 19.dp,
         )
     }
 }
@@ -681,44 +792,91 @@ fun HyperionDialog(
             content = content,
         )
     } else {
-        val colors = LocalHyperionColors.current
+        // Same-window native-styled Miuix dialog (avoids Miuix 0.9.0 WindowDialog crash requiring LocalNavigationEventDispatcherOwner)
+        val overlay = LocalLiquidOverlay.current
         val backdrop = LocalAppBackdrop.current
-        val effectiveTitle = if (titleColor.isSpecified) titleColor else colors.content
-        MiuixWindowDialog(
-            show = true,
-            title = title,
-            titleColor = effectiveTitle,
-            backgroundColor = if (colors.isLight) Color.White else Color(0xFF1C1C1E),
-            enableWindowDim = true,
-            onDismissRequest = { if (dismissOnBackdropClick) onDismissRequest() },
-            defaultWindowInsetsPadding = true,
-        ) {
-            if (icon != null) {
-                Row(
+        val key = remember { Any() }
+
+        val curTitle by rememberUpdatedState(title)
+        val curTitleColor by rememberUpdatedState(titleColor)
+        val curIcon by rememberUpdatedState(icon)
+        val curDismiss by rememberUpdatedState(onDismissRequest)
+        val curBackdropDismiss by rememberUpdatedState(dismissOnBackdropClick)
+        val curActions by rememberUpdatedState(actions)
+        val curContent by rememberUpdatedState(content)
+
+        val modalContent: @Composable () -> Unit = remember(key) {
+            {
+                val c = LocalHyperionColors.current
+                val tColor = if (curTitleColor.isSpecified) curTitleColor else c.content
+                BackHandler(onBack = { if (curBackdropDismiss) curDismiss() })
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
+                        .fillMaxSize()
+                        .background(c.dimColor)
+                        .clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClick = { if (curBackdropDismiss) curDismiss() },
+                        )
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 20.dp, vertical = 28.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    icon()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(if (c.isLight) Color(0xFFFFFFFF) else Color(0xFF1C1C1E))
+                            .clickable(interactionSource = null, indication = null, onClick = {})
+                            .padding(24.dp),
+                    ) {
+                        curIcon?.let { ic ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { ic() }
+                        }
+                        BasicText(
+                            text = curTitle,
+                            style = TextStyle(
+                                color = tColor,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            content = curContent,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            curActions(backdrop)
+                        }
+                    }
                 }
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                content = content,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                actions(backdrop)
+        }
+        if (overlay != null) {
+            DisposableEffect(overlay, key) {
+                overlay.show(key, modalContent)
+                onDispose { overlay.dismiss(key) }
             }
+        } else {
+            modalContent()
         }
     }
 }
