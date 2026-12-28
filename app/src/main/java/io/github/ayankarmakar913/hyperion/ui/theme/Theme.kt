@@ -55,12 +55,12 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         cardSurface = if (settings.liquidGlassEnabled) {
             base.cardSurface
         } else {
-            if (isDark) Color(0xFF1C1C1E) else Color(0xFFF4F4F8)
+            if (isDark) Color(0xFF1A1A1C) else Color(0xFFFFFFFF)
         },
         background = if (settings.liquidGlassEnabled) {
             base.background
         } else {
-            if (isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
+            if (isDark) Color(0xFF000000) else Color(0xFFF7F7F7)
         },
     )
 

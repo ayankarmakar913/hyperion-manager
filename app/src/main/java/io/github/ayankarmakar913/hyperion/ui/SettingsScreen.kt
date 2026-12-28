@@ -62,6 +62,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSegmentedControl
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionTextField
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
@@ -143,24 +144,17 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                     text = s.themeMode,
                     style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(
-                        ThemeMode.SYSTEM to s.themeSystem,
-                        ThemeMode.LIGHT to s.themeLight,
-                        ThemeMode.DARK to s.themeDark,
-                    ).forEach { (mode, label) ->
-                        SegmentedOptionPill(
-                            label = label,
-                            selected = settings.themeMode == mode,
-                            accent = colors.accent,
-                            onClick = { AppPreferences.setThemeMode(mode) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                val themeModes = listOf(
+                    ThemeMode.SYSTEM to s.themeSystem,
+                    ThemeMode.LIGHT to s.themeLight,
+                    ThemeMode.DARK to s.themeDark,
+                )
+                HyperionSegmentedControl(
+                    options = themeModes.map { it.second },
+                    selectedIndex = themeModes.indexOfFirst { it.first == settings.themeMode }.coerceAtLeast(0),
+                    onSelected = { AppPreferences.setThemeMode(themeModes[it].first) },
+                    accent = colors.accent,
+                )
             }
             HyperionDivider()
 
@@ -210,20 +204,13 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                     text = s.language,
                     style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppLanguage.entries.forEach { lang ->
-                        SegmentedOptionPill(
-                            label = lang.nativeName,
-                            selected = settings.language == lang,
-                            accent = colors.accent,
-                            onClick = { AppPreferences.setLanguage(lang) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                val languages = AppLanguage.entries
+                HyperionSegmentedControl(
+                    options = languages.map { it.nativeName },
+                    selectedIndex = languages.indexOf(settings.language).coerceAtLeast(0),
+                    onSelected = { AppPreferences.setLanguage(languages[it]) },
+                    accent = colors.accent,
+                )
             }
             HyperionDivider()
             Row(
@@ -394,41 +381,6 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             message = message,
             accent = color,
             onDismiss = { dialogResult = null },
-        )
-    }
-}
-
-@Composable
-private fun SegmentedOptionPill(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalHyperionColors.current
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(if (selected) accent else colors.fieldSurface, shape)
-            .border(
-                width = 0.75.dp,
-                color = if (selected) accent else colors.cardBorder,
-                shape = shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(vertical = 9.dp, horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            maxLines = 1,
-            style = TextStyle(
-                color = if (selected) Color.White else colors.content,
-                fontSize = 12.5.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
         )
     }
 }
