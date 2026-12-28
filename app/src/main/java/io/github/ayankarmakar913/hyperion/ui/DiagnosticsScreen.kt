@@ -32,21 +32,23 @@ import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.DiagnosticsRepository
 import io.github.ayankarmakar913.hyperion.data.HardwareDiagnostics
 import io.github.ayankarmakar913.hyperion.data.KernelDiagnostics
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionBadge
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import kotlinx.coroutines.launch
 
 @Composable
 fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
+    val s = LocalHyperionStrings.current
     val backdrop = LocalAppBackdrop.current
 
     var loading by remember { mutableStateOf(false) }
@@ -65,7 +67,7 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
 
     LaunchedEffect(Unit) { refresh() }
 
-    LiquidApplePullToRefresh(
+    HyperionPullToRefresh(
         isRefreshing = loading,
         onRefresh = { refresh() },
         topInset = topClearance,
@@ -83,14 +85,14 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LiquidSectionTitle(
-                    title = "Kernel: ${kernelDiag?.uname ?: "loading…"}",
+                HyperionSectionTitle(
+                    title = "${s.kernelLabel}: ${kernelDiag?.uname ?: s.loading}",
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
-                LiquidIconButton(onClick = { refresh() }) {
+                HyperionIconButton(onClick = { refresh() }) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Refresh",
+                        contentDescription = s.refresh,
                         tint = colors.content,
                         modifier = Modifier.size(18.dp),
                     )
@@ -98,8 +100,8 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
             }
 
             // 1. Kernel Features (/proc/config.gz)
-            LiquidCollapsibleCard(
-                title = "Kernel Features (/proc/config.gz)",
+            HyperionCollapsibleCard(
+                title = s.kernelFeaturesTitle,
                 subtitle = kernelDiag?.let {
                     if (it.configError != null) it.configError
                     else {
@@ -107,18 +109,18 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                         val missCount = it.configEntries.count { e -> e.status == "OFF" }
                         "$onCount ON • $missCount missing/off (${it.configEntries.size} total)"
                     }
-                } ?: "Tap to inspect",
+                } ?: s.tapToInspect,
                 initiallyExpanded = false,
             ) {
                 val kd = kernelDiag
                 if (kd == null) {
                     BasicText(
-                        text = "Loading…",
+                        text = s.loading,
                         style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
                     )
                 } else {
                     kd.runtimeChecks.forEach { chk ->
-                        LiquidInfoRow(
+                        HyperionInfoRow(
                             label = chk.label,
                             value = chk.detail,
                             valueColor = if (chk.ok) colors.green else colors.contentSecondary,
@@ -138,17 +140,14 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             BasicText(
-                                text = "Show missing / off only",
-                                style = TextStyle(
-                                    color = colors.content,
-                                    fontSize = 13.sp,
-                                ),
+                                text = s.showMissingOnly,
+                                style = TextStyle(color = colors.content, fontSize = 13.sp),
                             )
-                            LiquidToggle(
+                            HyperionToggle(
                                 checked = missingOnly,
                                 onCheckedChange = { missingOnly = it },
                                 backdrop = backdrop,
-                                accentColor = colors.green,
+                                accentColor = colors.toggle,
                             )
                         }
                         val filtered = if (missingOnly) {
@@ -158,12 +157,12 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                         }
                         if (filtered.isEmpty()) {
                             BasicText(
-                                text = "All checked kernel features are enabled.",
+                                text = s.allFeaturesEnabled,
                                 style = TextStyle(color = colors.green, fontSize = 12.5.sp),
                             )
                         } else {
                             filtered.groupBy { it.group }.forEach { (groupName, groupEntries) ->
-                                LiquidSectionTitle(
+                                HyperionSectionTitle(
                                     title = "$groupName (${groupEntries.size})",
                                     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                                 )
@@ -193,7 +192,7 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                                             ),
                                             modifier = Modifier.weight(1f).padding(end = 8.dp),
                                         )
-                                        LiquidBadge(label = badgeText, color = c)
+                                        HyperionBadge(label = badgeText, color = c)
                                     }
                                 }
                             }
@@ -203,26 +202,20 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
             }
 
             // 2. USB & Network Devices
-            LiquidCollapsibleCard(
-                title = "USB & Network Devices",
-                subtitle = hwDiag?.let { "${it.usbDevices.size} USB • ${it.netInterfaces.size} net" } ?: "Tap to inspect",
+            HyperionCollapsibleCard(
+                title = s.usbNetDevicesTitle,
+                subtitle = hwDiag?.let { "${it.usbDevices.size} USB • ${it.netInterfaces.size} net" } ?: s.tapToInspect,
                 initiallyExpanded = false,
             ) {
                 val hw = hwDiag
                 if (hw == null) {
-                    BasicText(
-                        text = "Loading…",
-                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
-                    )
+                    BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
                 } else {
                     if (hw.usbDevices.isEmpty()) {
-                        BasicText(
-                            text = "No USB devices.",
-                            style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
-                        )
+                        BasicText(s.noUsbDevices, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
                     } else {
                         hw.usbDevices.forEach { dev ->
-                            LiquidInfoRow(
+                            HyperionInfoRow(
                                 label = "${dev.busId}  ${dev.name}",
                                 value = dev.vidPid,
                                 valueColor = if (dev.hasUnbound) colors.amber else colors.accent,
@@ -231,7 +224,7 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                     }
                     Spacer(Modifier.height(6.dp))
                     hw.netInterfaces.forEach { ni ->
-                        LiquidInfoRow(
+                        HyperionInfoRow(
                             label = "${ni.name}${if (ni.isWifi) " [WIFI]" else ""}",
                             value = "${ni.state} (${ni.driver})",
                             valueColor = if (ni.isWifi) colors.green else colors.content,
@@ -241,67 +234,46 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
             }
 
             // 3. ACM / Gamepads
-            LiquidCollapsibleCard(
-                title = "ACM / Gamepads",
-                subtitle = hwDiag?.let { "${it.acmDevices.size} ACM • ${it.gamepads.size} js*" } ?: "Tap to inspect",
+            HyperionCollapsibleCard(
+                title = s.acmGamepadsTitle,
+                subtitle = hwDiag?.let { "${it.acmDevices.size} ACM • ${it.gamepads.size} js*" } ?: s.tapToInspect,
                 initiallyExpanded = false,
             ) {
                 val hw = hwDiag
                 if (hw == null) {
-                    BasicText(
-                        text = "Loading…",
-                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
-                    )
+                    BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
                 } else {
                     BasicText(
                         text = if (hw.acmDevices.isEmpty()) "ACM serial: (none)" else "ACM: ${hw.acmDevices.joinToString(", ")}",
-                        style = TextStyle(
-                            color = colors.content,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                        ),
+                        style = TextStyle(color = colors.content, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
                     )
                     Spacer(Modifier.height(4.dp))
                     BasicText(
                         text = if (hw.gamepads.isEmpty()) "Gamepads: (none)" else "Gamepads: ${hw.gamepads.joinToString(", ")}",
-                        style = TextStyle(
-                            color = colors.content,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                        ),
+                        style = TextStyle(color = colors.content, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
                     )
                 }
             }
 
             // 4. Firmware Warnings
-            LiquidCollapsibleCard(
-                title = "Firmware Warnings",
+            HyperionCollapsibleCard(
+                title = s.firmwareWarningsTitle,
                 subtitle = hwDiag?.let {
                     val wc = it.firmwareMessages.count { m -> m.isWarning } + it.unboundWarnings.size
                     "$wc warning(s)"
-                } ?: "Tap to inspect",
+                } ?: s.tapToInspect,
                 initiallyExpanded = false,
             ) {
                 val hw = hwDiag
                 if (hw == null) {
-                    BasicText(
-                        text = "Loading…",
-                        style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
-                    )
+                    BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
                 } else if (hw.unboundWarnings.isEmpty() && hw.firmwareMessages.isEmpty()) {
-                    BasicText(
-                        text = "No firmware or unbound USB warnings.",
-                        style = TextStyle(color = colors.green, fontSize = 12.5.sp),
-                    )
+                    BasicText(s.noFirmwareWarnings, style = TextStyle(color = colors.green, fontSize = 12.5.sp))
                 } else {
                     hw.unboundWarnings.forEach { w ->
                         BasicText(
                             text = "Unbound: $w",
-                            style = TextStyle(
-                                color = colors.amber,
-                                fontSize = 11.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                            ),
+                            style = TextStyle(color = colors.amber, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace),
                             modifier = Modifier.padding(vertical = 2.dp),
                         )
                     }

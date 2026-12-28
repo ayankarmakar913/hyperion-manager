@@ -58,23 +58,24 @@ import io.github.ayankarmakar913.hyperion.luks.UnlockLuksActivity
 import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
 import io.github.ayankarmakar913.hyperion.saf.HyperionDocumentsProvider
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidButton
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCheckboxRow
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDialog
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDivider
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassCard
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidRadioRow
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidResultDialog
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidTextField
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionBadge
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCheckboxRow
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionRadioRow
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionTextField
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,6 +83,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
+    val strings = LocalHyperionStrings.current
     val backdrop = LocalAppBackdrop.current
 
     var loading by remember { mutableStateOf(false) }
@@ -135,7 +137,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LiquidApplePullToRefresh(
+    HyperionPullToRefresh(
         isRefreshing = loading,
         onRefresh = { refresh() },
         topInset = topClearance,
@@ -152,11 +154,11 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LiquidSectionTitle("Settings")
-                    LiquidIconButton(onClick = { refresh() }) {
+                    HyperionSectionTitle(strings.sectionSettings)
+                    HyperionIconButton(onClick = { refresh() }) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh",
+                            contentDescription = strings.refresh,
                             tint = colors.content,
                             modifier = Modifier.size(18.dp),
                         )
@@ -166,7 +168,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
 
             // 1. Settings Card: Hyperion Auto-Mount
             item {
-                LiquidGlassCard {
+                HyperionCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -176,7 +178,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             BasicText(
-                                text = "Hyperion Auto-Mount",
+                                text = strings.hyperionAutoMount,
                                 style = TextStyle(
                                     color = colors.content,
                                     fontSize = 15.sp,
@@ -185,7 +187,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             )
                             Spacer(Modifier.height(2.dp))
                             BasicText(
-                                text = "Shared toggle (/data/adb/hyperion-ctl/state.json)",
+                                text = strings.sharedToggleSub,
                                 style = TextStyle(
                                     color = colors.contentSecondary,
                                     fontSize = 11.5.sp,
@@ -193,7 +195,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                 ),
                             )
                         }
-                        LiquidToggle(
+                        HyperionToggle(
                             checked = autoMountEnabled,
                             onCheckedChange = { next ->
                                 autoMountEnabled = next
@@ -209,19 +211,18 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                 }
                             },
                             backdrop = backdrop,
-                            accentColor = colors.green,
                         )
                     }
                 }
             }
 
             // 2. External Drives Card
-            item { LiquidSectionTitle("External Drives (${devices.size})") }
+            item { HyperionSectionTitle("${strings.sectionExternalDrives} (${devices.size})") }
             item {
-                LiquidGlassCard {
+                HyperionCard {
                     if (devices.isEmpty()) {
                         BasicText(
-                            text = "No SD card (mmcblk1*) or USB OTG (sd*) drives detected.",
+                            text = strings.noDrivesDetected,
                             style = TextStyle(color = colors.contentSecondary, fontSize = 13.sp),
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                         )
@@ -252,7 +253,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                             ),
                                         )
                                         if (isLuks) {
-                                            LiquidBadge(
+                                            HyperionBadge(
                                                 label = "LUKS2",
                                                 color = if (isMounted) colors.green else colors.amber,
                                             )
@@ -272,10 +273,9 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                         ),
                                     )
                                 }
-                                LiquidToggle(
+                                HyperionToggle(
                                     checked = isMounted,
                                     backdrop = backdrop,
-                                    accentColor = colors.green,
                                     onCheckedChange = { wantMount ->
                                         if (wantMount) {
                                             if (isLuks) {
@@ -326,16 +326,16 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                     },
                                 )
                             }
-                            if (idx < devices.lastIndex) LiquidDivider()
+                            if (idx < devices.lastIndex) HyperionDivider()
                         }
                     }
                 }
             }
 
             // 3. Network Shares Card
-            item { LiquidSectionTitle("Network Shares") }
+            item { HyperionSectionTitle(strings.sectionNetworkShares) }
             item {
-                LiquidGlassCard {
+                HyperionCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -351,7 +351,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         )
                         Spacer(Modifier.width(12.dp))
                         BasicText(
-                            text = "Add SMB / CIFS Share",
+                            text = strings.addSmbShare,
                             style = TextStyle(
                                 color = colors.content,
                                 fontSize = 14.5.sp,
@@ -359,7 +359,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             ),
                         )
                     }
-                    LiquidDivider()
+                    HyperionDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -375,7 +375,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         )
                         Spacer(Modifier.width(12.dp))
                         BasicText(
-                            text = "Add NFS Export",
+                            text = strings.addNfsExport,
                             style = TextStyle(
                                 color = colors.content,
                                 fontSize = 14.5.sp,
@@ -385,7 +385,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     }
                     if (networkMounts.isNotEmpty()) {
                         networkMounts.forEach { mnt ->
-                            LiquidDivider()
+                            HyperionDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -411,10 +411,9 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                         ),
                                     )
                                 }
-                                LiquidToggle(
+                                HyperionToggle(
                                     checked = true,
                                     backdrop = backdrop,
-                                    accentColor = colors.green,
                                     onCheckedChange = { if (!it) unmountTarget = mnt.target },
                                 )
                             }
@@ -426,15 +425,15 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
             // 4. SAF Directories Card
             item {
                 val activeCount = safEntries.count { it.enabled }
-                val title = if (safEntries.isEmpty()) "SAF Directories (0)"
-                else "SAF Directories ($activeCount/${safEntries.size})"
-                LiquidSectionTitle(title)
+                val title = if (safEntries.isEmpty()) "${strings.sectionSafDirectories} (0)"
+                else "${strings.sectionSafDirectories} ($activeCount/${safEntries.size})"
+                HyperionSectionTitle(title)
             }
             item {
-                LiquidGlassCard {
+                HyperionCard {
                     if (safEntries.isEmpty()) {
                         BasicText(
-                            text = "No directories exposed to Android's system file picker yet.",
+                            text = strings.noSafDirs,
                             style = TextStyle(color = colors.contentSecondary, fontSize = 13.sp),
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                         )
@@ -458,7 +457,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                         ),
                                     )
                                     BasicText(
-                                        text = if (entry.enabled) rootPath else "$rootPath (disabled)",
+                                        text = if (entry.enabled) rootPath else "$rootPath ${strings.disabledSuffix}",
                                         style = TextStyle(
                                             color = colors.contentSecondary.copy(alpha = if (entry.enabled) 1f else 0.72f),
                                             fontSize = 11.5.sp,
@@ -470,10 +469,9 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    LiquidToggle(
+                                    HyperionToggle(
                                         checked = entry.enabled,
                                         backdrop = backdrop,
-                                        accentColor = colors.green,
                                         onCheckedChange = { enabled ->
                                             val prev = safEntries
                                             safEntries = safEntries.map {
@@ -492,7 +490,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                             }
                                         },
                                     )
-                                    LiquidIconButton(
+                                    HyperionIconButton(
                                         size = 34.dp,
                                         onClick = {
                                             val prev = safEntries
@@ -512,23 +510,23 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.DeleteOutline,
-                                            contentDescription = "Remove SAF directory",
+                                            contentDescription = strings.removeSafDir,
                                             tint = colors.red,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
                             }
-                            if (idx < safEntries.lastIndex) LiquidDivider()
+                            if (idx < safEntries.lastIndex) HyperionDivider()
                         }
                     }
-                    LiquidDivider()
+                    HyperionDivider()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
-                        LiquidButton(
+                        HyperionButton(
                             onClick = { showAddSafDialog = true },
                             backdrop = backdrop,
                             tint = colors.accent,
@@ -542,7 +540,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                 modifier = Modifier.size(18.dp),
                             )
                             BasicText(
-                                text = "Add Directory to SAF",
+                                text = strings.addDirToSaf,
                                 style = TextStyle(
                                     color = Color.White,
                                     fontSize = 14.sp,
@@ -556,12 +554,12 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
 
             // 5. Collapsible Logs & Helpers Card (closed by default)
             item {
-                LiquidCollapsibleCard(
-                    title = "Logs & Helpers",
-                    subtitle = "Filesystem tools & recent actions (${logs.size})",
+                HyperionCollapsibleCard(
+                    title = strings.logsAndHelpers,
+                    subtitle = "${strings.logsAndHelpersSub} (${logs.size})",
                     initiallyExpanded = false,
                 ) {
-                    LiquidButton(
+                    HyperionButton(
                         onClick = {
                             scope.launch {
                                 loading = true
@@ -581,7 +579,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             modifier = Modifier.size(16.dp),
                         )
                         BasicText(
-                            text = "Check Helper Binaries",
+                            text = strings.checkHelperBinaries,
                             style = TextStyle(
                                 color = colors.content,
                                 fontSize = 13.5.sp,
@@ -608,7 +606,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                         fontFamily = FontFamily.Monospace,
                                     ),
                                 )
-                                LiquidBadge(
+                                HyperionBadge(
                                     label = if (h.installed) "OK" else "pkg: ${h.termuxPkg}",
                                     color = if (h.installed) colors.green else colors.amber,
                                 )
@@ -648,11 +646,11 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
     // Drive details & Format dialog
     detailTarget?.let { dev ->
         val canFormat = dev.mounts.isEmpty() && !dev.readOnly && !DrivesRepository.isInternalBlock(dev.name)
-        LiquidDialog(
+        HyperionDialog(
             title = dev.name,
             onDismissRequest = { detailTarget = null },
             actions = { dlgBackdrop ->
-                LiquidButton(
+                HyperionButton(
                     onClick = {
                         detailTarget = null
                         formatTarget = dev
@@ -669,28 +667,28 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         modifier = Modifier.size(16.dp),
                     )
                     BasicText(
-                        text = "Format",
+                        text = strings.format,
                         style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold),
                     )
                 }
-                LiquidButton(
+                HyperionButton(
                     onClick = { detailTarget = null },
                     backdrop = dlgBackdrop,
                     modifier = Modifier.weight(1f),
                 ) {
                     BasicText(
-                        text = "Close",
+                        text = strings.close,
                         style = TextStyle(colors.content, 14.sp, FontWeight.Medium),
                     )
                 }
             },
         ) {
-            LiquidInfoRow("Path", dev.path)
-            LiquidInfoRow("Size", dev.sizeHuman)
-            LiquidInfoRow("Filesystem", dev.fsType)
-            LiquidInfoRow("Label", dev.label.ifBlank { "(none)" })
-            LiquidInfoRow("Read-only", if (dev.readOnly) "yes" else "no")
-            LiquidInfoRow("Mounts", dev.mounts.joinToString(", ").ifBlank { "(not mounted)" })
+            HyperionInfoRow("Path", dev.path)
+            HyperionInfoRow("Size", dev.sizeHuman)
+            HyperionInfoRow("Filesystem", dev.fsType)
+            HyperionInfoRow("Label", dev.label.ifBlank { "(none)" })
+            HyperionInfoRow("Read-only", if (dev.readOnly) strings.yes else strings.no)
+            HyperionInfoRow("Mounts", dev.mounts.joinToString(", ").ifBlank { "(not mounted)" })
         }
     }
 
@@ -738,18 +736,18 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
 
     unmountTarget?.let { target ->
         var lazy by remember(target) { mutableStateOf(false) }
-        LiquidDialog(
-            title = "Confirm Unmount",
+        HyperionDialog(
+            title = strings.confirmUnmount,
             onDismissRequest = { unmountTarget = null },
             actions = { dlgBackdrop ->
-                LiquidButton(
+                HyperionButton(
                     onClick = { unmountTarget = null },
                     backdrop = dlgBackdrop,
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+                    BasicText(strings.cancel, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
                 }
-                LiquidButton(
+                HyperionButton(
                     onClick = {
                         unmountTarget = null
                         scope.launch {
@@ -772,17 +770,17 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     tint = colors.accent,
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText("Unmount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                    BasicText(strings.unmount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
                 }
             },
         ) {
             BasicText(
-                text = "Unmount $target?",
+                text = "$target",
                 style = TextStyle(color = colors.content, fontSize = 13.5.sp, fontFamily = FontFamily.Monospace),
             )
-            LiquidCheckboxRow(
+            HyperionCheckboxRow(
                 checked = lazy,
-                label = "Lazy unmount (umount -l)",
+                label = strings.lazyUnmount,
                 onCheckedChange = { lazy = it },
             )
         }
@@ -835,18 +833,18 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
             .filter { it.startsWith("/mnt/media_rw/") && it !in knownPaths }
             .distinct()
         var customPath by remember { mutableStateOf(quickPicks.firstOrNull() ?: "/mnt/media_rw/") }
-        LiquidDialog(
-            title = "Add Directory to SAF",
+        HyperionDialog(
+            title = strings.addDirToSaf,
             onDismissRequest = { showAddSafDialog = false },
             actions = { dlgBackdrop ->
-                LiquidButton(
+                HyperionButton(
                     onClick = { showAddSafDialog = false },
                     backdrop = dlgBackdrop,
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+                    BasicText(strings.cancel, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
                 }
-                LiquidButton(
+                HyperionButton(
                     onClick = {
                         val p = customPath.trim()
                         showAddSafDialog = false
@@ -865,20 +863,20 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     enabled = customPath.isNotBlank(),
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText("Add", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                    BasicText(strings.add, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
                 }
             },
         ) {
-            LiquidTextField(
+            HyperionTextField(
                 value = customPath,
                 onValueChange = { customPath = it },
-                placeholder = "/mnt/media_rw/...",
+                placeholder = strings.directoryPath,
                 monospace = true,
             )
             if (quickPicks.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 BasicText(
-                    text = "Quick picks (mounted /mnt/media_rw/*):",
+                    text = strings.quickPicks,
                     style = TextStyle(
                         color = colors.accent,
                         fontSize = 11.5.sp,
@@ -886,7 +884,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     ),
                 )
                 quickPicks.forEach { pick ->
-                    LiquidRadioRow(
+                    HyperionRadioRow(
                         selected = customPath == pick,
                         label = pick,
                         onClick = { customPath = pick },
@@ -898,7 +896,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
     }
 
     dialogResult?.let { (title, message, color) ->
-        LiquidResultDialog(
+        HyperionResultDialog(
             title = title,
             message = message,
             accent = color,
@@ -914,46 +912,47 @@ private fun MountDeviceDialog(
     onConfirm: (fs: String, mnt: String, ro: Boolean) -> Unit,
 ) {
     val colors = LocalHyperionColors.current
+    val strings = LocalHyperionStrings.current
     val defaultName = remember(dev) { DrivesRepository.sanitizeName(dev.label).ifBlank { dev.name } }
     var selectedFs by remember { mutableStateOf("auto") }
     var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/$defaultName") }
     var ro by remember { mutableStateOf(dev.readOnly) }
 
-    LiquidDialog(
-        title = "Mount ${dev.name}",
+    HyperionDialog(
+        title = "${strings.mount} ${dev.name}",
         onDismissRequest = onDismiss,
         actions = { dlgBackdrop ->
-            LiquidButton(
+            HyperionButton(
                 onClick = onDismiss,
                 backdrop = dlgBackdrop,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+                BasicText(strings.cancel, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
             }
-            LiquidButton(
+            HyperionButton(
                 onClick = { onConfirm(selectedFs, mnt.trim(), ro) },
                 backdrop = dlgBackdrop,
                 tint = colors.accent,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Mount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
-        LiquidTextField(
+        HyperionTextField(
             value = mnt,
             onValueChange = { mnt = it },
-            placeholder = "Mountpoint",
+            placeholder = strings.mountpoint,
             monospace = true,
         )
-        LiquidCheckboxRow(
+        HyperionCheckboxRow(
             checked = ro || selectedFs == "iso9660" || selectedFs == "udf",
-            label = "Read-only (-o ro)",
+            label = strings.readOnlyOpt,
             onCheckedChange = { ro = it },
             enabled = selectedFs != "iso9660" && selectedFs != "udf",
         )
         for ((key, label) in DrivesRepository.MOUNT_FS_OPTIONS) {
-            LiquidRadioRow(
+            HyperionRadioRow(
                 selected = selectedFs == key,
                 label = label,
                 onClick = { selectedFs = key },
@@ -969,6 +968,7 @@ private fun FormatDeviceDialog(
     onConfirm: (fs: String) -> Unit,
 ) {
     val colors = LocalHyperionColors.current
+    val strings = LocalHyperionStrings.current
     var selectedFs by remember { mutableStateOf("exfat") }
     var confirmWord by remember { mutableStateOf("") }
     val blockedReason = when {
@@ -977,26 +977,26 @@ private fun FormatDeviceDialog(
         else -> null
     }
 
-    LiquidDialog(
-        title = "FORMAT ${dev.name}",
+    HyperionDialog(
+        title = "${strings.format.uppercase()} ${dev.name}",
         titleColor = colors.red,
         onDismissRequest = onDismiss,
         actions = { dlgBackdrop ->
-            LiquidButton(
+            HyperionButton(
                 onClick = onDismiss,
                 backdrop = dlgBackdrop,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+                BasicText(strings.cancel, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
             }
-            LiquidButton(
+            HyperionButton(
                 onClick = { onConfirm(selectedFs) },
                 backdrop = dlgBackdrop,
                 tint = colors.red,
                 enabled = blockedReason == null && confirmWord == "FORMAT",
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Format", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                BasicText(strings.format, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
@@ -1007,7 +1007,7 @@ private fun FormatDeviceDialog(
             )
         } else {
             BasicText(
-                text = "PERMANENT DATA LOSS WARNING\n${dev.path} (${dev.sizeHuman})",
+                text = "${strings.formatWarning}\n${dev.path} (${dev.sizeHuman})",
                 style = TextStyle(
                     color = colors.amber,
                     fontSize = 12.5.sp,
@@ -1015,16 +1015,16 @@ private fun FormatDeviceDialog(
                 ),
             )
             for ((key, spec) in DrivesRepository.FORMAT_FS_OPTIONS) {
-                LiquidRadioRow(
+                HyperionRadioRow(
                     selected = selectedFs == key,
                     label = spec.third,
                     onClick = { selectedFs = key },
                 )
             }
-            LiquidTextField(
+            HyperionTextField(
                 value = confirmWord,
                 onValueChange = { confirmWord = it },
-                placeholder = "Type FORMAT to confirm",
+                placeholder = strings.typeFormatConfirm,
                 monospace = true,
             )
         }
@@ -1037,62 +1037,63 @@ private fun CifsMountDialog(
     onConfirm: (share: String, mnt: String, user: String, pass: String, vers: String) -> Unit,
 ) {
     val colors = LocalHyperionColors.current
+    val strings = LocalHyperionStrings.current
     var share by remember { mutableStateOf("//") }
     var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/smb") }
     var user by remember { mutableStateOf("guest") }
     var pass by remember { mutableStateOf("") }
     var vers by remember { mutableStateOf("3.0") }
 
-    LiquidDialog(
-        title = "Add SMB / CIFS Share",
+    HyperionDialog(
+        title = strings.addSmbShare,
         onDismissRequest = onDismiss,
         actions = { dlgBackdrop ->
-            LiquidButton(
+            HyperionButton(
                 onClick = onDismiss,
                 backdrop = dlgBackdrop,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+                BasicText(strings.cancel, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
             }
-            LiquidButton(
+            HyperionButton(
                 onClick = { onConfirm(share, mnt, user, pass, vers) },
                 backdrop = dlgBackdrop,
                 tint = colors.accent,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Mount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
-        LiquidTextField(
+        HyperionTextField(
             value = share,
             onValueChange = { share = it },
-            placeholder = "Share (//ip/Share)",
+            placeholder = strings.sharePlaceholder,
             monospace = true,
         )
-        LiquidTextField(
+        HyperionTextField(
             value = mnt,
             onValueChange = { mnt = it },
-            placeholder = "Mountpoint",
+            placeholder = strings.mountpoint,
             monospace = true,
         )
-        LiquidTextField(
+        HyperionTextField(
             value = user,
             onValueChange = { user = it },
-            placeholder = "Username (or guest)",
+            placeholder = strings.usernamePlaceholder,
         )
         if (user.isNotBlank() && !user.equals("guest", ignoreCase = true)) {
-            LiquidTextField(
+            HyperionTextField(
                 value = pass,
                 onValueChange = { pass = it },
-                placeholder = "Password",
+                placeholder = strings.passwordPlaceholder,
                 isPassword = true,
             )
         }
-        LiquidTextField(
+        HyperionTextField(
             value = vers,
             onValueChange = { vers = it },
-            placeholder = "SMB Version (3.0, 2.1, or empty)",
+            placeholder = strings.smbVersionPlaceholder,
             monospace = true,
         )
     }
@@ -1104,47 +1105,48 @@ private fun NfsMountDialog(
     onConfirm: (exportPath: String, mnt: String, opts: String) -> Unit,
 ) {
     val colors = LocalHyperionColors.current
+    val strings = LocalHyperionStrings.current
     var exportPath by remember { mutableStateOf("") }
     var mnt by remember { mutableStateOf("${DrivesRepository.DEFAULT_MNT_ROOT}/nfs") }
     var opts by remember { mutableStateOf("nolock,vers=3") }
 
-    LiquidDialog(
-        title = "Add NFS Export",
+    HyperionDialog(
+        title = strings.addNfsExport,
         onDismissRequest = onDismiss,
         actions = { dlgBackdrop ->
-            LiquidButton(
+            HyperionButton(
                 onClick = onDismiss,
                 backdrop = dlgBackdrop,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Cancel", style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
+                BasicText(strings.cancel, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
             }
-            LiquidButton(
+            HyperionButton(
                 onClick = { onConfirm(exportPath, mnt, opts) },
                 backdrop = dlgBackdrop,
                 tint = colors.accent,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText("Mount", style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
-        LiquidTextField(
+        HyperionTextField(
             value = exportPath,
             onValueChange = { exportPath = it },
-            placeholder = "Export (ip:/path)",
+            placeholder = strings.nfsExportPlaceholder,
             monospace = true,
         )
-        LiquidTextField(
+        HyperionTextField(
             value = mnt,
             onValueChange = { mnt = it },
-            placeholder = "Mountpoint",
+            placeholder = strings.mountpoint,
             monospace = true,
         )
-        LiquidTextField(
+        HyperionTextField(
             value = opts,
             onValueChange = { opts = it },
-            placeholder = "Options (nolock,vers=3)",
+            placeholder = strings.optionsPlaceholder,
             monospace = true,
         )
     }

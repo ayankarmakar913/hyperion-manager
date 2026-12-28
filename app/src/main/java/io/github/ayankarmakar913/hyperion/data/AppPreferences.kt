@@ -1,0 +1,160 @@
+package io.github.ayankarmakar913.hyperion.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class ThemeMode(val key: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    companion object {
+        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: SYSTEM
+    }
+}
+
+enum class AppLanguage(val code: String, val nativeName: String) {
+    EN("en", "English"),
+    HI("hi", "हिन्दी"),
+    BN("bn", "বাংলা");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage = entries.firstOrNull { it.code == code } ?: EN
+    }
+}
+
+data class ColorSwatch(val name: String, val hex: String, val color: Color)
+
+val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
+    ColorSwatch("Green", "#34C759", Color(0xFF34C759)),
+    ColorSwatch("Blue", "#007AFF", Color(0xFF007AFF)),
+    ColorSwatch("Cyan", "#00B8D9", Color(0xFF00B8D9)),
+    ColorSwatch("Indigo", "#5856D6", Color(0xFF5856D6)),
+    ColorSwatch("Purple", "#AF52DE", Color(0xFFAF52DE)),
+    ColorSwatch("Pink", "#FF2D55", Color(0xFFFF2D55)),
+    ColorSwatch("Orange", "#FF9500", Color(0xFFFF9500)),
+    ColorSwatch("Red", "#FF3B30", Color(0xFFFF3B30)),
+)
+
+data class AppSettings(
+    val liquidGlassEnabled: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val language: AppLanguage = AppLanguage.EN,
+    val hapticsEnabled: Boolean = true,
+    val toggleColorHex: String = "",
+    val accentColorHex: String = "",
+    val activeTabColorHex: String = "",
+    val dismissedUpdateTag: String = "",
+)
+
+fun parseHexColor(hex: String, fallback: Color): Color {
+    val clean = hex.trim().removePrefix("#")
+    if (clean.length != 6) return fallback
+    val rgb = clean.toLongOrNull(16) ?: return fallback
+    return Color((0xFF000000L or rgb).toInt())
+}
+
+fun normalizeHexOrEmpty(input: String): String {
+    val clean = input.trim().removePrefix("#").uppercase()
+    if (clean.isEmpty()) return ""
+    if (clean.length == 6 && clean.all { it in '0'..'9' || it in 'A'..'F' }) {
+        return "#$clean"
+    }
+    return ""
+}
+
+object AppPreferences {
+    private const val PREFS_NAME = "hyperion_prefs"
+    private const val KEY_LIQUID_GLASS = "liquid_glass_enabled"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_LANGUAGE = "language"
+    private const val KEY_HAPTICS = "haptics_enabled"
+    private const val KEY_TOGGLE_COLOR = "toggle_color_hex"
+    private const val KEY_ACCENT_COLOR = "accent_color_hex"
+    private const val KEY_ACTIVE_TAB_COLOR = "active_tab_color_hex"
+    private const val KEY_DISMISSED_UPDATE = "dismissed_update_tag"
+
+    private var prefs: SharedPreferences? = null
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = sp
+        _settings.value = read(sp)
+    }
+
+    private fun read(sp: SharedPreferences): AppSettings = AppSettings(
+        liquidGlassEnabled = sp.getBoolean(KEY_LIQUID_GLASS, true),
+        themeMode = ThemeMode.fromKey(sp.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key)),
+        language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.EN.code)),
+        hapticsEnabled = sp.getBoolean(KEY_HAPTICS, true),
+        toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, "").orEmpty(),
+        accentColorHex = sp.getString(KEY_ACCENT_COLOR, "").orEmpty(),
+        activeTabColorHex = sp.getString(KEY_ACTIVE_TAB_COLOR, "").orEmpty(),
+        dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
+    )
+
+    private inline fun update(block: (SharedPreferences.Editor, AppSettings) -> AppSettings) {
+        val sp = prefs ?: return
+        val editor = sp.edit()
+        val next = block(editor, _settings.value)
+        editor.apply()
+        _settings.value = next
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_LIQUID_GLASS, enabled)
+        cur.copy(liquidGlassEnabled = enabled)
+    }
+
+    fun setThemeMode(mode: ThemeMode) = update { ed, cur ->
+        ed.putString(KEY_THEME_MODE, mode.key)
+        cur.copy(themeMode = mode)
+    }
+
+    fun setLanguage(language: AppLanguage) = update { ed, cur ->
+        ed.putString(KEY_LANGUAGE, language.code)
+        cur.copy(language = language)
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_HAPTICS, enabled)
+        cur.copy(hapticsEnabled = enabled)
+    }
+
+    fun setToggleColorHex(hex: String) = update { ed, cur ->
+        val norm = normalizeHexOrEmpty(hex)
+        ed.putString(KEY_TOGGLE_COLOR, norm)
+        cur.copy(toggleColorHex = norm)
+    }
+
+    fun setAccentColorHex(hex: String) = update { ed, cur ->
+        val norm = normalizeHexOrEmpty(hex)
+        ed.putString(KEY_ACCENT_COLOR, norm)
+        cur.copy(accentColorHex = norm)
+    }
+
+    fun setActiveTabColorHex(hex: String) = update { ed, cur ->
+        val norm = normalizeHexOrEmpty(hex)
+        ed.putString(KEY_ACTIVE_TAB_COLOR, norm)
+        cur.copy(activeTabColorHex = norm)
+    }
+
+    fun setDismissedUpdateTag(tag: String) = update { ed, cur ->
+        ed.putString(KEY_DISMISSED_UPDATE, tag)
+        cur.copy(dismissedUpdateTag = tag)
+    }
+
+    fun resetToDefaults() {
+        val sp = prefs ?: return
+        val keptDismissed = _settings.value.dismissedUpdateTag
+        sp.edit().clear().putString(KEY_DISMISSED_UPDATE, keptDismissed).apply()
+        _settings.value = AppSettings(dismissedUpdateTag = keptDismissed)
+    }
+}

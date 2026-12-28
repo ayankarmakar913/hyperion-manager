@@ -106,9 +106,9 @@ fun LiquidBottomTabs(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val isLightTheme = !isSystemInDarkTheme()
     val colors = LocalHyperionColors.current
-    val accentColor = colors.accent
+    val isLightTheme = colors.isLight
+    val accentColor = colors.activeTab
     // Truly frosted translucent panel that visibly blurs content scrolling underneath
     val containerColor = colors.chromeSurface
 

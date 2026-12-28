@@ -32,23 +32,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.HidGadgetRepository
 import io.github.ayankarmakar913.hyperion.data.HidStatus
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDivider
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassCard
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidResultDialog
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import kotlinx.coroutines.launch
 
 @Composable
 fun HidGadgetScreen(topClearance: Dp = 84.dp) {
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
+    val s = LocalHyperionStrings.current
     val backdrop = LocalAppBackdrop.current
 
     var loading by remember { mutableStateOf(false) }
@@ -69,7 +71,7 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
             val res = HidGadgetRepository.setEnabled(nextKbd, nextMouse)
             refresh()
             if (!res.isSuccess) {
-                dialogResult = Triple("USB HID Error", res.text.ifBlank { "Exit ${res.code}" }, colors.red)
+                dialogResult = Triple(s.hidErrorTitle, res.text.ifBlank { "Exit ${res.code}" }, colors.red)
             }
         }
     }
@@ -79,7 +81,7 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
     val kbdOn = status?.kbdLinked == true
     val mouseOn = status?.mouseLinked == true
 
-    LiquidApplePullToRefresh(
+    HyperionPullToRefresh(
         isRefreshing = loading,
         onRefresh = { refresh() },
         topInset = topClearance,
@@ -97,18 +99,18 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LiquidSectionTitle("Virtual USB HID")
-                LiquidIconButton(onClick = { refresh() }) {
+                HyperionSectionTitle(s.sectionVirtualHid)
+                HyperionIconButton(onClick = { refresh() }) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Refresh",
+                        contentDescription = s.refresh,
                         tint = colors.content,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
 
-            LiquidGlassCard {
+            HyperionCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -118,7 +120,7 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         BasicText(
-                            text = "Keyboard (hid.usb0)",
+                            text = s.hidKeyboardTitle,
                             style = TextStyle(
                                 color = colors.content,
                                 fontSize = 15.sp,
@@ -127,21 +129,21 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
                         )
                         Spacer(Modifier.height(2.dp))
                         BasicText(
-                            text = "Standard 63-byte USB HID boot descriptor",
+                            text = s.hidKeyboardSub,
                             style = TextStyle(
                                 color = colors.contentSecondary,
                                 fontSize = 12.sp,
                             ),
                         )
                     }
-                    LiquidToggle(
+                    HyperionToggle(
                         checked = kbdOn,
                         onCheckedChange = { applyToggle(it, mouseOn) },
                         backdrop = backdrop,
-                        accentColor = colors.green,
+                        accentColor = colors.toggle,
                     )
                 }
-                LiquidDivider()
+                HyperionDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -151,7 +153,7 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         BasicText(
-                            text = "Mouse (hid.usb1)",
+                            text = s.hidMouseTitle,
                             style = TextStyle(
                                 color = colors.content,
                                 fontSize = 15.sp,
@@ -160,59 +162,59 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
                         )
                         Spacer(Modifier.height(2.dp))
                         BasicText(
-                            text = "Standard 52-byte USB HID boot descriptor",
+                            text = s.hidMouseSub,
                             style = TextStyle(
                                 color = colors.contentSecondary,
                                 fontSize = 12.sp,
                             ),
                         )
                     }
-                    LiquidToggle(
+                    HyperionToggle(
                         checked = mouseOn,
                         onCheckedChange = { applyToggle(kbdOn, it) },
                         backdrop = backdrop,
-                        accentColor = colors.green,
+                        accentColor = colors.toggle,
                     )
                 }
             }
 
-            LiquidCollapsibleCard(
-                title = "Status & Details",
-                subtitle = "configfs, UDC & /dev/hidg* nodes",
+            HyperionCollapsibleCard(
+                title = s.statusAndDetails,
+                subtitle = s.statusAndDetailsSub,
                 initiallyExpanded = false,
             ) {
-                val s = status
-                if (s == null) {
+                val st = status
+                if (st == null) {
                     BasicText(
-                        text = "Loading status…",
+                        text = s.loading,
                         style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp),
                     )
                 } else {
-                    LiquidInfoRow(
+                    HyperionInfoRow(
                         "configfs (/config)",
-                        if (s.configfsMounted) "mounted" else "not mounted",
-                        if (s.configfsMounted) colors.green else colors.red,
+                        if (st.configfsMounted) "mounted" else "not mounted",
+                        if (st.configfsMounted) colors.green else colors.red,
                     )
-                    LiquidInfoRow("Available UDC", s.availableUdc.ifBlank { "(none)" })
-                    LiquidInfoRow(
+                    HyperionInfoRow("Available UDC", st.availableUdc.ifBlank { "(none)" })
+                    HyperionInfoRow(
                         "Active gadget",
-                        if (s.activeGadget.isBlank()) "(none)"
-                        else "${s.activeGadget.substringAfterLast('/')} [${if (s.isStandalone) "standalone" else "Android"}]",
+                        if (st.activeGadget.isBlank()) "(none)"
+                        else "${st.activeGadget.substringAfterLast('/')} [${if (st.isStandalone) "standalone" else "Android"}]",
                     )
-                    LiquidInfoRow("Bound UDC", s.boundUdc.ifBlank { "(unbound)" })
-                    LiquidInfoRow(
+                    HyperionInfoRow("Bound UDC", st.boundUdc.ifBlank { "(unbound)" })
+                    HyperionInfoRow(
                         "Active links",
-                        if (s.functions.isEmpty()) "(none)" else s.functions.joinToString(", "),
+                        if (st.functions.isEmpty()) "(none)" else st.functions.joinToString(", "),
                     )
-                    LiquidInfoRow(
+                    HyperionInfoRow(
                         "Keyboard (hid.usb0)",
-                        if (s.kbdNode.isNotBlank()) s.kbdNode else if (s.kbdLinked) "linked (node pending)" else "absent",
-                        if (s.kbdNode.isNotBlank()) colors.green else colors.contentSecondary,
+                        if (st.kbdNode.isNotBlank()) st.kbdNode else if (st.kbdLinked) s.linkedPending else s.absent,
+                        if (st.kbdNode.isNotBlank()) colors.green else colors.contentSecondary,
                     )
-                    LiquidInfoRow(
+                    HyperionInfoRow(
                         "Mouse (hid.usb1)",
-                        if (s.mouseNode.isNotBlank()) s.mouseNode else if (s.mouseLinked) "linked (node pending)" else "absent",
-                        if (s.mouseNode.isNotBlank()) colors.green else colors.contentSecondary,
+                        if (st.mouseNode.isNotBlank()) st.mouseNode else if (st.mouseLinked) s.linkedPending else s.absent,
+                        if (st.mouseNode.isNotBlank()) colors.green else colors.contentSecondary,
                     )
                 }
             }
@@ -220,7 +222,7 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
     }
 
     dialogResult?.let { (title, message, color) ->
-        LiquidResultDialog(
+        HyperionResultDialog(
             title = title,
             message = message,
             accent = color,

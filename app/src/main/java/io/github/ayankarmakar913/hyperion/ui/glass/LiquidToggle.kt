@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,8 +51,11 @@ import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
 
+val LocalHapticsEnabled = compositionLocalOf { true }
+
 // Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0)
-private fun performLightToggleHaptic(view: View, nextChecked: Boolean) {
+fun performLightToggleHaptic(view: View, nextChecked: Boolean, hapticsEnabled: Boolean = true) {
+    if (!hapticsEnabled) return
     val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         if (nextChecked) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
     } else {
@@ -70,13 +74,11 @@ fun LiquidToggle(
     enabled: Boolean = true,
     accentColor: Color = Color.Unspecified,
 ) {
-    val isLightTheme = !isSystemInDarkTheme()
+    val isLightTheme = LocalHyperionColors.current.isLight
     val effectiveAccent = if (accentColor != Color.Unspecified) {
         accentColor
-    } else if (isLightTheme) {
-        Color(0xFF34C759)
     } else {
-        Color(0xFF30D158)
+        LocalHyperionColors.current.toggle
     }
     val trackColor = if (isLightTheme) {
         Color(0xFF787878).copy(alpha = 0.22f)
@@ -91,6 +93,7 @@ fun LiquidToggle(
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val view = LocalView.current
+    val hapticsEnabled by rememberUpdatedState(LocalHapticsEnabled.current)
     val dragWidth = with(density) { 20.dp.toPx() }
     val animationScope = rememberCoroutineScope()
     var didDrag by remember { mutableStateOf(false) }
@@ -117,7 +120,7 @@ fun LiquidToggle(
                 }
                 didDrag = false
                 if (desired != currentChecked) {
-                    performLightToggleHaptic(view, desired)
+                    performLightToggleHaptic(view, desired, hapticsEnabled)
                 }
                 currentOnChange(desired)
                 // Always keep visual thumb synced to source-of-truth `checked`
@@ -165,7 +168,7 @@ fun LiquidToggle(
                 role = Role.Switch,
                 onClick = {
                     val next = !checked
-                    performLightToggleHaptic(view, next)
+                    performLightToggleHaptic(view, next, hapticsEnabled)
                     onCheckedChange(next)
                 },
             ),

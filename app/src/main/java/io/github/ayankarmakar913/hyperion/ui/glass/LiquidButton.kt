@@ -49,7 +49,7 @@ fun LiquidButton(
     horizontalPadding: Dp = 18.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val isLight = !isSystemInDarkTheme()
+    val isLight = LocalHyperionColors.current.isLight
     val defaultSurface = if (isLight) Color(0xFFFAFAFA).copy(alpha = 0.55f) else Color(0xFF22242B).copy(alpha = 0.45f)
     val effectiveSurface = if (surfaceColor.isSpecified) surfaceColor else if (tint.isSpecified) Color.Unspecified else defaultSurface
     val animationScope = rememberCoroutineScope()

@@ -87,4 +87,6 @@ dependencies {
     implementation(libs.libsu.core)
     implementation(libs.kyant.backdrop)
     implementation(libs.kyant.shapes)
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.preference)
 }

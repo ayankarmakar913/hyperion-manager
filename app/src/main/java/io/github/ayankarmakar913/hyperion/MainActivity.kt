@@ -5,11 +5,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +28,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.Icon
@@ -43,8 +51,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,23 +70,33 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.data.AppPreferences
+import io.github.ayankarmakar913.hyperion.data.ReleaseInfo
+import io.github.ayankarmakar913.hyperion.data.UpdateRepository
 import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.ui.DiagnosticsScreen
 import io.github.ayankarmakar913.hyperion.ui.DrivesScreen
 import io.github.ayankarmakar913.hyperion.ui.HidGadgetScreen
+import io.github.ayankarmakar913.hyperion.ui.HomeScreen
+import io.github.ayankarmakar913.hyperion.ui.SettingsScreen
+import io.github.ayankarmakar913.hyperion.ui.UpdateAvailableDialog
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTab
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTabs
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidButton
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassBackground
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassCard
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidOverlayController
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidOverlayHost
-import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
+import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import kotlinx.coroutines.launch
 
 private data class NavTab(val label: String, val icon: ImageVector)
@@ -88,6 +108,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppPreferences.init(this)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -107,9 +128,15 @@ class MainActivity : ComponentActivity() {
 private fun HyperionRootGate() {
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
+    val s = LocalHyperionStrings.current
+    val settings = LocalAppSettings.current
+    val glassEnabled = LocalLiquidGlassEnabled.current
+
     var checking by remember { mutableStateOf(true) }
     var rooted by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showSettings by remember { mutableStateOf(false) }
+    var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     // Separate backdrop layers prevent recursive GraphicsLayer capture:
     // - bgBackdrop: solid black/white background only (safe for in-content controls)
@@ -131,15 +158,23 @@ private fun HyperionRootGate() {
         }
     }
 
-    LaunchedEffect(Unit) { checkRoot() }
-
-    val tabs = remember {
-        listOf(
-            NavTab("Drives", Icons.Filled.Storage),
-            NavTab("USB HID", Icons.Filled.Usb),
-            NavTab("Diagnostics", Icons.Filled.Analytics),
-        )
+    LaunchedEffect(Unit) {
+        checkRoot()
+        // Auto-check GitHub Releases once on app launch; show popup if a newer non-dismissed release exists.
+        val rel = UpdateRepository.checkLatestRelease().getOrNull()
+        if (rel != null && rel.isNewer && rel.tagName != settings.dismissedUpdateTag) {
+            autoUpdateRelease = rel
+        }
     }
+
+    BackHandler(enabled = showSettings) { showSettings = false }
+
+    val tabs = listOf(
+        NavTab(s.tabHome, Icons.Filled.Home),
+        NavTab(s.tabDrives, Icons.Filled.Storage),
+        NavTab(s.tabHid, Icons.Filled.Usb),
+        NavTab(s.tabDiagnostics, Icons.Filled.Analytics),
+    )
 
     CompositionLocalProvider(
         LocalAppBackdrop provides bgBackdrop,
@@ -152,7 +187,6 @@ private fun HyperionRootGate() {
                     .fillMaxSize()
                     .layerBackdrop(dialogBackdrop),
             ) {
-                // Solid black/white background + scrolling screens captured for frosted floating chrome
                 LiquidGlassBackground(
                     backdrop = bgBackdrop,
                     modifier = Modifier
@@ -161,7 +195,7 @@ private fun HyperionRootGate() {
                 ) {
                     when {
                         checking -> {
-                            LiquidGlassCard(
+                            HyperionCard(
                                 modifier = Modifier
                                     .align(Alignment.Center)
                                     .padding(horizontal = 32.dp),
@@ -173,9 +207,9 @@ private fun HyperionRootGate() {
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    LiquidSpinner(size = 28.dp, strokeWidth = 2.6.dp)
+                                    HyperionSpinner(size = 28.dp, strokeWidth = 2.6.dp)
                                     BasicText(
-                                        text = "Requesting root shell…",
+                                        text = s.requestingRoot,
                                         style = TextStyle(
                                             color = colors.contentSecondary,
                                             fontSize = 13.5.sp,
@@ -185,7 +219,7 @@ private fun HyperionRootGate() {
                             }
                         }
                         !rooted -> {
-                            LiquidGlassCard(
+                            HyperionCard(
                                 modifier = Modifier
                                     .align(Alignment.Center)
                                     .padding(horizontal = 24.dp),
@@ -204,7 +238,7 @@ private fun HyperionRootGate() {
                                         modifier = Modifier.size(38.dp),
                                     )
                                     BasicText(
-                                        text = "Root Access Required",
+                                        text = s.rootRequiredTitle,
                                         style = TextStyle(
                                             color = colors.content,
                                             fontSize = 19.sp,
@@ -212,7 +246,7 @@ private fun HyperionRootGate() {
                                         ),
                                     )
                                     BasicText(
-                                        text = "Hyperion Manager requires root access via Magisk, KernelSU, or BakaSU to manage drives, configfs USB HID gadgets, SAF roots, and kernel diagnostics.",
+                                        text = s.rootRequiredBody,
                                         style = TextStyle(
                                             color = colors.contentSecondary,
                                             fontSize = 13.5.sp,
@@ -221,40 +255,45 @@ private fun HyperionRootGate() {
                                         ),
                                     )
                                     Spacer(Modifier.height(4.dp))
-                                    LiquidButton(
+                                    HyperionButton(
                                         onClick = { checkRoot() },
                                         backdrop = bgBackdrop,
                                         tint = colors.accent,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         BasicText(
-                                            text = "Retry Root Check",
+                                            text = s.retryRoot,
                                             style = TextStyle(Color.White, 14.5.sp, FontWeight.SemiBold),
                                         )
                                     }
                                 }
                             }
                         }
+                        showSettings -> SettingsScreen(topClearance = headerClearance)
                         else -> {
                             when (selectedTab) {
-                                0 -> DrivesScreen(topClearance = headerClearance)
-                                1 -> HidGadgetScreen(topClearance = headerClearance)
-                                2 -> DiagnosticsScreen(topClearance = headerClearance)
+                                0 -> HomeScreen(topClearance = headerClearance)
+                                1 -> DrivesScreen(topClearance = headerClearance)
+                                2 -> HidGadgetScreen(topClearance = headerClearance)
+                                3 -> DiagnosticsScreen(topClearance = headerClearance)
                             }
                         }
                     }
                 }
 
-                // Floating frosted glass header pill blurring content scrolling beneath it
+                // Top Bar: Floating liquid glass pill (Glass mode) OR clean solid Miuix top bar (Miuix mode)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(
+                            horizontal = if (glassEnabled) 16.dp else 0.dp,
+                            vertical = if (glassEnabled) 10.dp else 0.dp,
+                        ),
                 ) {
-                    Row(
-                        modifier = Modifier
+                    val headerModifier = if (glassEnabled) {
+                        Modifier
                             .fillMaxWidth()
                             .drawBackdrop(
                                 backdrop = contentBackdrop,
@@ -273,79 +312,202 @@ private fun HyperionRootGate() {
                                 },
                                 onDrawSurface = { drawRect(colors.chromeSurface) },
                             )
-                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .background(colors.background)
+                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                    }
+
+                    Row(
+                        modifier = headerModifier,
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
-                            BasicText(
-                                text = "Hyperion Manager",
-                                style = TextStyle(
-                                    color = colors.content,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            )
-                            BasicText(
-                                text = "onclite • root-only companion",
-                                style = TextStyle(
-                                    color = colors.contentSecondary,
-                                    fontSize = 11.5.sp,
-                                ),
-                            )
-                        }
-                        if (rooted) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .background(colors.green, Capsule()),
-                            )
-                        }
-                    }
-                }
-
-                // Frosted floating bottom pill blurring cards scrolling beneath it
-                if (rooted) {
-                    LiquidBottomTabs(
-                        selectedTabIndex = { selectedTab },
-                        onTabSelected = { selectedTab = it },
-                        backdrop = contentBackdrop,
-                        tabsCount = tabs.size,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 28.dp, vertical = 12.dp),
-                    ) {
-                        tabs.forEachIndexed { index, tab ->
-                            val selected = index == selectedTab
-                            val tint by animateColorAsState(
-                                targetValue = if (selected) colors.accent else colors.contentSecondary,
-                                label = "glass_tab_tint",
-                            )
-                            LiquidBottomTab(onClick = { selectedTab = index }) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    tint = tint,
-                                    modifier = Modifier.size(18.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (showSettings) {
+                                HyperionIconButton(
+                                    onClick = { showSettings = false },
+                                    size = 34.dp,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = s.back,
+                                        tint = colors.content,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Column {
+                                BasicText(
+                                    text = if (showSettings) s.settings else s.appName,
+                                    style = TextStyle(
+                                        color = colors.content,
+                                        fontSize = 18.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
                                 )
                                 BasicText(
-                                    text = tab.label,
+                                    text = if (showSettings) s.appName else s.appSubtitle,
                                     style = TextStyle(
-                                        color = tint,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = colors.contentSecondary,
+                                        fontSize = 11.sp,
                                     ),
-                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        if (!showSettings) {
+                            HyperionIconButton(
+                                onClick = { showSettings = true },
+                                size = 36.dp,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Settings,
+                                    contentDescription = s.settings,
+                                    tint = colors.content,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
                     }
                 }
+
+                // Bottom Nav Bar: Liquid Glass pill (Glass mode) OR clean Miuix rounded bottom bar (Miuix mode)
+                if (rooted && !showSettings) {
+                    if (glassEnabled) {
+                        LiquidBottomTabs(
+                            selectedTabIndex = { selectedTab },
+                            onTabSelected = { selectedTab = it },
+                            backdrop = contentBackdrop,
+                            tabsCount = tabs.size,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            tabs.forEachIndexed { index, tab ->
+                                val selected = index == selectedTab
+                                val tint by animateColorAsState(
+                                    targetValue = if (selected) colors.activeTab else colors.contentSecondary,
+                                    label = "glass_tab_tint",
+                                )
+                                LiquidBottomTab(onClick = { selectedTab = index }) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
+                                        tint = tint,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    BasicText(
+                                        text = tab.label,
+                                        style = TextStyle(
+                                            color = tint,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        MiuixBottomBar(
+                            tabs = tabs,
+                            selectedIndex = selectedTab,
+                            onSelect = { selectedTab = it },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                        )
+                    }
+                }
             }
 
-            // Same-window frosted modal overlay layer rendered above the captured screen
+            // Same-window modal overlay layer rendered above captured screen
             LiquidOverlayHost(controller = overlayController)
+        }
+    }
+
+    autoUpdateRelease?.let { rel ->
+        UpdateAvailableDialog(
+            release = rel,
+            onLater = {
+                AppPreferences.setDismissedUpdateTag(rel.tagName)
+                autoUpdateRelease = null
+            },
+            onDismiss = { autoUpdateRelease = null },
+        )
+    }
+}
+
+@Composable
+private fun MiuixBottomBar(
+    tabs: List<NavTab>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHyperionColors.current
+    Column(
+        modifier = modifier
+            .background(if (colors.isLight) Color(0xFFF9F9FB) else Color(0xFF141416))
+            .navigationBarsPadding(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .background(colors.divider),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val selected = index == selectedIndex
+                val tint by animateColorAsState(
+                    targetValue = if (selected) colors.activeTab else colors.contentSecondary,
+                    label = "miuix_tab_tint",
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (selected) colors.activeTab.copy(alpha = 0.12f) else Color.Transparent,
+                            RoundedCornerShape(14.dp),
+                        )
+                        .clickable(role = Role.Tab) { onSelect(index) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.label,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    BasicText(
+                        text = tab.label,
+                        style = TextStyle(
+                            color = tint,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

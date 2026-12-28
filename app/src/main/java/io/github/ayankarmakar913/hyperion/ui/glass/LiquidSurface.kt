@@ -99,6 +99,8 @@ data class HyperionGlassColors(
     val content: Color,
     val contentSecondary: Color,
     val accent: Color,
+    val toggle: Color,
+    val activeTab: Color,
     val green: Color,
     val amber: Color,
     val red: Color,
@@ -119,6 +121,8 @@ val LightGlassColors = HyperionGlassColors(
     content = Color(0xFF000000),
     contentSecondary = Color(0xFF636366),
     accent = Color(0xFF007AFF),
+    toggle = Color(0xFF34C759),
+    activeTab = Color(0xFF007AFF),
     green = Color(0xFF34C759),
     amber = Color(0xFFD97706),
     red = Color(0xFFFF3B30),
@@ -139,6 +143,8 @@ val DarkGlassColors = HyperionGlassColors(
     content = Color(0xFFFFFFFF),
     contentSecondary = Color(0xFF98989F),
     accent = Color(0xFF0A84FF),
+    toggle = Color(0xFF30D158),
+    activeTab = Color(0xFF0A84FF),
     green = Color(0xFF30D158),
     amber = Color(0xFFFFD60A),
     red = Color(0xFFFF453A),
@@ -554,7 +560,7 @@ fun LiquidRadioRow(
 ) {
     val colors = LocalHyperionColors.current
     val ringColor by animateColorAsState(
-        targetValue = if (selected) colors.green else colors.contentSecondary.copy(alpha = 0.55f),
+        targetValue = if (selected) colors.toggle else colors.contentSecondary.copy(alpha = 0.55f),
         label = "glass_radio_ring",
     )
     Row(
@@ -575,7 +581,7 @@ fun LiquidRadioRow(
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .background(colors.green, Capsule()),
+                        .background(colors.toggle, Capsule()),
                 )
             }
         }
@@ -603,11 +609,11 @@ fun LiquidCheckboxRow(
     val colors = LocalHyperionColors.current
     val shape = remember { RoundedRectangle(7.dp) }
     val fill by animateColorAsState(
-        targetValue = if (checked) colors.green else Color.Transparent,
+        targetValue = if (checked) colors.toggle else Color.Transparent,
         label = "glass_check_fill",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) colors.green else colors.contentSecondary.copy(alpha = 0.6f),
+        targetValue = if (checked) colors.toggle else colors.contentSecondary.copy(alpha = 0.6f),
         label = "glass_check_border",
     )
     Row(
