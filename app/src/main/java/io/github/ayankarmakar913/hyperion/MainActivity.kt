@@ -314,7 +314,7 @@ private fun HyperionRootGate() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                            .padding(horizontal = 28.dp, vertical = 12.dp),
                     ) {
                         tabs.forEachIndexed { index, tab ->
                             val selected = index == selectedTab
@@ -327,13 +327,13 @@ private fun HyperionRootGate() {
                                     imageVector = tab.icon,
                                     contentDescription = tab.label,
                                     tint = tint,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 BasicText(
                                     text = tab.label,
                                     style = TextStyle(
                                         color = tint,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     ),
                                     maxLines = 1,
