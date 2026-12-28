@@ -152,6 +152,32 @@ object DrivesRepository {
             mntByDev.getOrPut(m.source) { mutableListOf() }.add(desc)
         }
 
+        // Map unlocked LUKS2 state entries (dev/uuid -> mapper mount) so encrypted
+        // partitions show as MOUNTED even though /proc/mounts lists /dev/mapper/*.
+        val luksRes = RootShell.exec("cat /data/local/tmp/hyperion-luks-state/* 2>/dev/null || true")
+        val luksMntByDev = mutableMapOf<String, List<String>>()
+        val luksMntByUuid = mutableMapOf<String, List<String>>()
+        for (line in luksRes.out) {
+            val parts = line.split('|')
+            if (parts.size < 4) continue
+            val lDev = parts[0].trim()
+            val lUuid = parts[1].trim()
+            val lMapper = parts[2].trim()
+            val lMnt = parts[3].trim()
+            val mapperMounts = mntByDev[lMapper]
+                ?: mntByDev["/dev/mapper/$lMapper"]
+                ?: mounts.filter { it.target == lMnt }.map { "${it.target} (${it.fsType})" }
+            if (mapperMounts.isNotEmpty()) {
+                if (lDev.isNotBlank()) {
+                    luksMntByDev[lDev] = mapperMounts
+                    luksMntByDev[lDev.substringAfterLast('/')] = mapperMounts
+                }
+                if (lUuid.isNotBlank()) {
+                    luksMntByUuid[lUuid] = mapperMounts
+                }
+            }
+        }
+
         val blkidMap = mutableMapOf<String, String>()
         val blkidRes = RootShell.exec("command -v blkid >/dev/null 2>&1 && blkid 2>/dev/null || true")
         for (line in blkidRes.out) {
@@ -179,6 +205,7 @@ object DrivesRepository {
 
         val typeRegex = Regex("""TYPE="([^"]+)"""")
         val labelRegex = Regex("""LABEL="([^"]+)"""")
+        val uuidRegex = Regex("""(?<![A-Z])UUID="([^"]+)"""")
 
         return res.out.mapNotNull { line ->
             val cols = line.split('|')
@@ -195,7 +222,13 @@ object DrivesRepository {
             val info = blkidMap[name].orEmpty()
             val fsType = typeRegex.find(info)?.groupValues?.getOrNull(1) ?: "unknown"
             val label = labelRegex.find(info)?.groupValues?.getOrNull(1).orEmpty()
-            val devMounts = mntByDev[path] ?: mntByDev[name] ?: emptyList()
+            val uuid = uuidRegex.find(info)?.groupValues?.getOrNull(1).orEmpty()
+            val devMounts = mntByDev[path]
+                ?: mntByDev[name]
+                ?: luksMntByDev[path]
+                ?: luksMntByDev[name]
+                ?: (if (uuid.isNotBlank()) luksMntByUuid[uuid] else null)
+                ?: emptyList()
             BlockDevice(
                 name = name,
                 path = path,

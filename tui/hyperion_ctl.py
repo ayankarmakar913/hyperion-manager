@@ -430,6 +430,23 @@ def detect_removable_blocks() -> list[dict]:
         mnt_by_dev.setdefault(base, []).append(f"{tgt} ({fstype})")
         mnt_by_dev.setdefault(src, []).append(f"{tgt} ({fstype})")
 
+    # Map unlocked LUKS2 state entries so encrypted partitions show [MNT]
+    # even though /proc/mounts lists /dev/mapper/*.
+    luks_mnt_by_dev: dict[str, list[str]] = {}
+    luks_mnt_by_uuid: dict[str, list[str]] = {}
+    for st in read_luks_states():
+        mm = (
+            mnt_by_dev.get(st["mapper"])
+            or mnt_by_dev.get(f"/dev/mapper/{st['mapper']}")
+            or [f"{tgt} ({fs})" for _s, tgt, fs, _o in mounts if tgt == st["mount_point"]]
+        )
+        if mm:
+            if st["device"]:
+                luks_mnt_by_dev[st["device"]] = mm
+                luks_mnt_by_dev[os.path.basename(st["device"])] = mm
+            if st["uuid"]:
+                luks_mnt_by_uuid[st["uuid"]] = mm
+
     blkid_info: dict[str, str] = {}
     if shutil.which("blkid"):
         rc, out, _ = run_cmd(["blkid"], timeout=10)
@@ -474,7 +491,13 @@ def detect_removable_blocks() -> list[dict]:
         if m_uuid:
             uuid = m_uuid.group(1)
 
-        mnts = mnt_by_dev.get(str(dev_path), []) or mnt_by_dev.get(name, [])
+        mnts = (
+            mnt_by_dev.get(str(dev_path), [])
+            or mnt_by_dev.get(name, [])
+            or luks_mnt_by_dev.get(str(dev_path), [])
+            or luks_mnt_by_dev.get(name, [])
+            or (luks_mnt_by_uuid.get(uuid, []) if uuid else [])
+        )
         results.append({
             "name": name,
             "path": str(dev_path),

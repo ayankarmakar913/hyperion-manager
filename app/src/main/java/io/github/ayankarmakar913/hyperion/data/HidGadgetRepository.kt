@@ -101,6 +101,7 @@ object HidGadgetRepository {
             ""
         }
         val script = """
+            (
             set -e
             if [ ! -d "$GADGET_ROOT" ]; then
               echo "Error: $GADGET_ROOT does not exist. Ensure configfs and CONFIG_USB_CONFIGFS_F_HID=y."
@@ -147,6 +148,7 @@ object HidGadgetRepository {
             $mouseBlock
             echo "${'$'}UDC" > "${'$'}GADGET/UDC"
             echo "Enabled HID on ${'$'}GADGET (UDC=${'$'}UDC)."
+            )
         """.trimIndent()
         return RootShell.exec(script)
     }

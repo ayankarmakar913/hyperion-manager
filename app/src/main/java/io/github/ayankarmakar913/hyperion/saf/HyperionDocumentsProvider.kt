@@ -70,6 +70,7 @@ class HyperionDocumentsProvider : DocumentsProvider() {
         val isRo = isPathReadOnly(parentDocumentId, mounts)
 
         val script = """
+            (
             DIR=${shQuote(parentDocumentId)}
             [ -d "${'$'}DIR" ] || exit 1
             for entry in "${'$'}DIR"/* "${'$'}DIR"/.[!.]* "${'$'}DIR"/..?*; do
@@ -85,6 +86,7 @@ class HyperionDocumentsProvider : DocumentsProvider() {
               mtime=$(stat -c %Y "${'$'}entry" 2>/dev/null || echo 0)
               echo "${'$'}kind|${'$'}size|${'$'}mtime|${'$'}name"
             done
+            )
         """.trimIndent()
         val res = Shell.cmd(script).exec()
         for (line in res.out) {
@@ -211,11 +213,13 @@ class HyperionDocumentsProvider : DocumentsProvider() {
 
     private fun statPathSync(path: String): DocInfo? {
         val script = """
+            (
             P=${shQuote(path)}
             [ -e "${'$'}P" ] || exit 1
             if [ -d "${'$'}P" ]; then kind="d"; size=0; else kind="f"; size=$(wc -c < "${'$'}P" 2>/dev/null || echo 0); fi
             mtime=$(stat -c %Y "${'$'}P" 2>/dev/null || echo 0)
             echo "${'$'}kind|${'$'}size|${'$'}mtime"
+            )
         """.trimIndent()
         val res = Shell.cmd(script).exec()
         val line = res.out.firstOrNull() ?: return null

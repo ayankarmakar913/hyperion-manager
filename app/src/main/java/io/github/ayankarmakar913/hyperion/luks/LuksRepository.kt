@@ -164,6 +164,31 @@ run_cryptsetup() {
             val mntDir = "${DrivesRepository.DEFAULT_MNT_ROOT}/$cleanName"
             val linkPath = "${DrivesRepository.LINK_BASE}/$cleanName"
 
+            // Check if the opened mapper is already mounted to avoid EBUSY on re-unlock.
+            val existingMnt = RootShell.exec(
+                "awk -v m=${shQuote(mappedPath)} '\$1 == m { print \$2; exit }' /proc/mounts 2>/dev/null || true"
+            ).out.firstOrNull()?.trim().orEmpty()
+            if (existingMnt.isNotBlank()) {
+                val existingLink = "${DrivesRepository.LINK_BASE}/$cleanName"
+                RootShell.exec(
+                    "mkdir -p ${shQuote(LUKS_STATE_DIR)} && " +
+                        "printf '%s|%s|%s|%s|%s\\n' ${shQuote(cleanDev)} ${shQuote(uuid)} ${shQuote(tempMapper)} ${shQuote(existingMnt)} ${shQuote(existingLink)} " +
+                        "> ${shQuote("$LUKS_STATE_DIR/$key")}"
+                )
+                HyperionDocumentsProvider.notifyRootsChanged(context)
+                return@withContext Result.success(
+                    LuksVolumeInfo(
+                        device = cleanDev,
+                        uuid = uuid,
+                        mapper = tempMapper,
+                        mountPoint = existingMnt,
+                        linkPath = existingLink,
+                        label = cleanName,
+                        fsType = fsType,
+                    )
+                )
+            }
+
             // If we have a nicer label (e.g. "AYAN"), mount straight from the opened mapper.
             val mntOpts = when (fsType) {
                 "ext4", "f2fs" -> "rw,noatime,nodev,nosuid"
@@ -184,7 +209,7 @@ run_cryptsetup() {
                     ${shQuote(cleanDev)} ${shQuote(uuid)} ${shQuote(tempMapper)} ${shQuote(mntDir)} ${shQuote(linkPath)} \
                     > ${shQuote("$LUKS_STATE_DIR/$key")}
                 fi
-                exit ${'$'}rc
+                [ ${'$'}rc -eq 0 ]
             """.trimIndent()
             val mountRes = RootShell.exec(mountScript)
             if (!mountRes.isSuccess) {

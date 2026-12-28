@@ -59,6 +59,8 @@ import io.github.ayankarmakar913.hyperion.data.ExternalMount
 import io.github.ayankarmakar913.hyperion.data.HelperStatus
 import io.github.ayankarmakar913.hyperion.data.HyperionStateStore
 import android.content.Intent
+import io.github.ayankarmakar913.hyperion.luks.LuksNotifications
+import io.github.ayankarmakar913.hyperion.luks.LuksRepository
 import io.github.ayankarmakar913.hyperion.luks.UnlockLuksActivity
 import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
@@ -246,8 +248,31 @@ fun DrivesScreen() {
                                                 mountTarget = dev
                                             }
                                         } else {
-                                            val target = dev.mounts.firstOrNull()?.substringBefore(" (")
-                                            if (target != null) unmountTarget = target
+                                            if (dev.fsType.equals("crypto_LUKS", ignoreCase = true) ||
+                                                dev.fsType.equals("crypt_LUKS", ignoreCase = true)
+                                            ) {
+                                                scope.launch {
+                                                    loading = true
+                                                    val uRes = RootShell.exec(
+                                                        "blkid -s UUID -o value ${shQuote(dev.path)} 2>/dev/null | head -n 1"
+                                                    )
+                                                    val uuid = uRes.out.firstOrNull()?.trim().orEmpty()
+                                                    val mapper = LuksRepository.defaultMapperName(uuid)
+                                                    val mnt = dev.mounts.firstOrNull()?.substringBefore(" (").orEmpty()
+                                                    val res = LuksRepository.lockAndEject(context, uuid, mapper, mnt)
+                                                    if (res.isSuccess) {
+                                                        LuksNotifications.cancelMounted(context, uuid, mapper)
+                                                        LuksNotifications.cancelUnlockPrompt(context, uuid, device = dev.path)
+                                                        addLog("Locked & ejected ${dev.name} ($mapper)")
+                                                    } else {
+                                                        dialogResult = Triple("Lock Failed", res.text.ifBlank { "Exit ${res.code}" }, HyperionRed)
+                                                    }
+                                                    refresh(notifySaf = true)
+                                                }
+                                            } else {
+                                                val target = dev.mounts.firstOrNull()?.substringBefore(" (")
+                                                if (target != null) unmountTarget = target
+                                            }
                                         }
                                     },
                                 )
