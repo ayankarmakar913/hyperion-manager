@@ -37,6 +37,10 @@ data class HidStatus(
     val functions: List<String>,
     val hidg0Present: Boolean,
     val hidg1Present: Boolean,
+    val kbdLinked: Boolean = false,
+    val mouseLinked: Boolean = false,
+    val kbdNode: String = "",
+    val mouseNode: String = "",
 )
 
 data class ConfigEntry(

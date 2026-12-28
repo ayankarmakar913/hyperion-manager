@@ -76,8 +76,8 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
 
     LaunchedEffect(Unit) { refresh() }
 
-    val kbdOn = status?.hidg0Present == true || (status?.functions?.contains("hid.usb0") == true)
-    val mouseOn = status?.hidg1Present == true || (status?.functions?.contains("hid.usb1") == true)
+    val kbdOn = status?.kbdLinked == true
+    val mouseOn = status?.mouseLinked == true
 
     LiquidApplePullToRefresh(
         isRefreshing = loading,
@@ -201,18 +201,18 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
                     )
                     LiquidInfoRow("Bound UDC", s.boundUdc.ifBlank { "(unbound)" })
                     LiquidInfoRow(
-                        "Functions",
+                        "Active links",
                         if (s.functions.isEmpty()) "(none)" else s.functions.joinToString(", "),
                     )
                     LiquidInfoRow(
-                        "/dev/hidg0 (keyboard)",
-                        if (s.hidg0Present) "present" else "absent",
-                        if (s.hidg0Present) colors.green else colors.contentSecondary,
+                        "Keyboard (hid.usb0)",
+                        if (s.kbdNode.isNotBlank()) s.kbdNode else if (s.kbdLinked) "linked (node pending)" else "absent",
+                        if (s.kbdNode.isNotBlank()) colors.green else colors.contentSecondary,
                     )
                     LiquidInfoRow(
-                        "/dev/hidg1 (mouse)",
-                        if (s.hidg1Present) "present" else "absent",
-                        if (s.hidg1Present) colors.green else colors.contentSecondary,
+                        "Mouse (hid.usb1)",
+                        if (s.mouseNode.isNotBlank()) s.mouseNode else if (s.mouseLinked) "linked (node pending)" else "absent",
+                        if (s.mouseNode.isNotBlank()) colors.green else colors.contentSecondary,
                     )
                 }
             }

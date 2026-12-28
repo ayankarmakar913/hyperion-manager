@@ -62,41 +62,43 @@ class InteractiveHighlight(
 
     val modifier: Modifier = Modifier.drawWithContent {
         val progress = pressProgressAnimation.value
-        if (progress > 0f) {
+        if (progress > 0f && (ambientWashAlpha > 0f || glowAlpha > 0f)) {
             if (ambientWashAlpha > 0f) {
                 drawRect(
                     color = Color.White.copy(alpha = ambientWashAlpha * progress),
                     blendMode = BlendMode.Plus,
                 )
             }
-            val pos = position(size, positionAnimation.value)
-            val clampedX = pos.x.fastCoerceIn(0f, size.width)
-            val clampedY = pos.y.fastCoerceIn(0f, size.height)
-            val radius = (size.minDimension * glowRadiusFactor).coerceAtLeast(1f)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader is RuntimeShader) {
-                shader.setFloatUniform("size", size.width, size.height)
-                shader.setColorUniform("color", Color.White.copy(alpha = glowAlpha * progress).toArgb())
-                shader.setFloatUniform("radius", radius)
-                shader.setFloatUniform("position", clampedX, clampedY)
-                drawRect(
-                    brush = ShaderBrush(shader),
-                    blendMode = BlendMode.Plus,
-                )
-            } else {
-                val center = Offset(clampedX, clampedY)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = glowAlpha * progress),
-                            Color.Transparent,
+            if (glowAlpha > 0f) {
+                val pos = position(size, positionAnimation.value)
+                val clampedX = pos.x.fastCoerceIn(0f, size.width)
+                val clampedY = pos.y.fastCoerceIn(0f, size.height)
+                val radius = (size.minDimension * glowRadiusFactor).coerceAtLeast(1f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader is RuntimeShader) {
+                    shader.setFloatUniform("size", size.width, size.height)
+                    shader.setColorUniform("color", Color.White.copy(alpha = glowAlpha * progress).toArgb())
+                    shader.setFloatUniform("radius", radius)
+                    shader.setFloatUniform("position", clampedX, clampedY)
+                    drawRect(
+                        brush = ShaderBrush(shader),
+                        blendMode = BlendMode.Plus,
+                    )
+                } else {
+                    val center = Offset(clampedX, clampedY)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = glowAlpha * progress),
+                                Color.Transparent,
+                            ),
+                            center = center,
+                            radius = radius,
                         ),
-                        center = center,
                         radius = radius,
-                    ),
-                    radius = radius,
-                    center = center,
-                    blendMode = BlendMode.Plus,
-                )
+                        center = center,
+                        blendMode = BlendMode.Plus,
+                    )
+                }
             }
         }
         drawContent()

@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -193,7 +194,7 @@ fun LiquidBottomTabs(
                     )
                 },
                 ambientWashAlpha = 0f,
-                glowAlpha = if (isLightTheme) 0.14f else 0.10f,
+                glowAlpha = 0f,
                 glowRadiusFactor = 0.85f,
             )
         }
@@ -297,17 +298,20 @@ fun LiquidBottomTabs(
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(alpha = (0.45f + 0.55f * progress).coerceIn(0f, 1f))
+                        Highlight.Default.copy(alpha = (0.65f + 0.35f * progress).coerceIn(0f, 1f))
                     },
                     shadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        Shadow(alpha = progress)
+                        Shadow(
+                            radius = 6.dp + 10.dp * progress,
+                            alpha = 0.14f * (1f - progress) + progress,
+                        )
                     },
                     innerShadow = {
                         val progress = dampedDragAnimation.pressProgress
                         InnerShadow(
-                            radius = 8.dp * progress,
-                            alpha = progress,
+                            radius = 4.dp * (1f - progress) + 8.dp * progress,
+                            alpha = 0.22f * (1f - progress) + progress,
                         )
                     },
                     layerBlock = {
@@ -326,12 +330,38 @@ fun LiquidBottomTabs(
                     },
                     onDrawSurface = {
                         val progress = dampedDragAnimation.pressProgress
-                        // Frosted pill only while static; fades to pure clear liquid glass on drag
-                        drawRect(
-                            if (isLightTheme) Color.Black.copy(alpha = 0.13f)
-                            else Color.White.copy(alpha = 0.30f),
-                            alpha = 1f - progress,
-                        )
+                        val staticAlpha = 1f - progress
+                        // Frosted glass sheen only while static; untouched pure clear liquid glass on drag
+                        if (staticAlpha > 0.001f) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = if (isLightTheme) {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.52f),
+                                            Color(0xFFE4E8F0).copy(alpha = 0.32f),
+                                            Color(0xFFD8DEE8).copy(alpha = 0.40f),
+                                        )
+                                    } else {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.34f),
+                                            Color.White.copy(alpha = 0.18f),
+                                            Color.White.copy(alpha = 0.25f),
+                                        )
+                                    }
+                                ),
+                                alpha = staticAlpha,
+                            )
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightTheme) 0.24f else 0.16f),
+                                        Color.Transparent,
+                                    ),
+                                    endY = size.height * 0.55f,
+                                ),
+                                alpha = staticAlpha,
+                            )
+                        }
                         drawRect(Color.Black.copy(alpha = 0.025f * progress))
                     },
                 )
