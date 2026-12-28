@@ -311,11 +311,11 @@ fun LiquidBottomTabs(
                         )
                     },
                     layerBlock = {
-                        // Expand by equal dp on ALL 4 sides (11.dp/side => 7.dp outside the 52.dp bar edges)
+                        // Expand by equal dp on ALL 4 sides (7.dp/side => 3.dp outside the 52.dp bar edges)
                         val springRange = DRAG_SCALE_MARKER - 1f
                         val factorX = (dampedDragAnimation.scaleX - 1f) / springRange
                         val factorY = (dampedDragAnimation.scaleY - 1f) / springRange
-                        val expandTotalPx = 22.dp.toPx()
+                        val expandTotalPx = 14.dp.toPx()
                         val w = size.width.coerceAtLeast(1f)
                         val h = size.height.coerceAtLeast(1f)
                         val vel = dampedDragAnimation.velocity / 10f
@@ -328,8 +328,8 @@ fun LiquidBottomTabs(
                         val progress = dampedDragAnimation.pressProgress
                         // Frosted pill only while static; fades to pure clear liquid glass on drag
                         drawRect(
-                            if (isLightTheme) Color.Black.copy(alpha = 0.08f)
-                            else Color.White.copy(alpha = 0.20f),
+                            if (isLightTheme) Color.Black.copy(alpha = 0.13f)
+                            else Color.White.copy(alpha = 0.30f),
                             alpha = 1f - progress,
                         )
                         drawRect(Color.Black.copy(alpha = 0.025f * progress))

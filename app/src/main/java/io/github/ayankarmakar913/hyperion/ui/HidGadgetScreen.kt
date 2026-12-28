@@ -66,12 +66,7 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
     fun applyToggle(nextKbd: Boolean, nextMouse: Boolean) {
         scope.launch {
             loading = true
-            val res = if (!nextKbd && !nextMouse) {
-                HidGadgetRepository.disable()
-            } else {
-                HidGadgetRepository.disable()
-                HidGadgetRepository.enable(nextKbd, nextMouse)
-            }
+            val res = HidGadgetRepository.setEnabled(nextKbd, nextMouse)
             refresh()
             if (!res.isSuccess) {
                 dialogResult = Triple("USB HID Error", res.text.ifBlank { "Exit ${res.code}" }, colors.red)

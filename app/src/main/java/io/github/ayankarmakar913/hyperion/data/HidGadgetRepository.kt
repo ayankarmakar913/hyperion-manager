@@ -2,7 +2,6 @@ package io.github.ayankarmakar913.hyperion.data
 
 import io.github.ayankarmakar913.hyperion.root.CmdResult
 import io.github.ayankarmakar913.hyperion.root.RootShell
-import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
 
 object HidGadgetRepository {
     private const val CONFIGFS_ROOT = "/config"
@@ -70,39 +69,17 @@ object HidGadgetRepository {
         )
     }
 
-    suspend fun enable(keyboard: Boolean, mouse: Boolean): CmdResult {
-        if (!keyboard && !mouse) {
-            return CmdResult(1, listOf("Select at least keyboard or mouse."), false)
-        }
-        val kbdBlock = if (keyboard) {
-            """
-            fdir="${'$'}GADGET/functions/hid.usb0"
-            mkdir -p "${'$'}fdir"
-            echo 1 > "${'$'}fdir/protocol"
-            echo 1 > "${'$'}fdir/subclass"
-            echo 8 > "${'$'}fdir/report_length"
-            printf '%s' '$HID_KBD_DESC_B64' | base64 -d > "${'$'}fdir/report_desc"
-            [ -e "${'$'}CFG_DIR/hid.usb0" ] || [ -L "${'$'}CFG_DIR/hid.usb0" ] || ln -s "${'$'}fdir" "${'$'}CFG_DIR/hid.usb0"
-            """.trimIndent()
-        } else {
-            ""
-        }
-        val mouseBlock = if (mouse) {
-            """
-            fdir="${'$'}GADGET/functions/hid.usb1"
-            mkdir -p "${'$'}fdir"
-            echo 2 > "${'$'}fdir/protocol"
-            echo 1 > "${'$'}fdir/subclass"
-            echo 4 > "${'$'}fdir/report_length"
-            printf '%s' '$HID_MOUSE_DESC_B64' | base64 -d > "${'$'}fdir/report_desc"
-            [ -e "${'$'}CFG_DIR/hid.usb1" ] || [ -L "${'$'}CFG_DIR/hid.usb1" ] || ln -s "${'$'}fdir" "${'$'}CFG_DIR/hid.usb1"
-            """.trimIndent()
-        } else {
-            ""
-        }
+    /**
+     * Atomically configures USB HID keyboard/mouse functions on configfs without
+     * double-cycling the UDC (which races Android init on sys.usb.ffs.ready=1).
+     */
+    suspend fun setEnabled(keyboard: Boolean, mouse: Boolean): CmdResult {
+        val wantKbd = if (keyboard) "1" else "0"
+        val wantMouse = if (mouse) "1" else "0"
         val script = """
             (
-            set -e
+            KBD=$wantKbd
+            MOUSE=$wantMouse
             if [ ! -d "$GADGET_ROOT" ]; then
               echo "Error: $GADGET_ROOT does not exist. Ensure configfs and CONFIG_USB_CONFIGFS_F_HID=y."
               exit 1
@@ -112,15 +89,22 @@ object HidGadgetRepository {
               echo "Error: No USB Device Controller found under /sys/class/udc."
               exit 1
             fi
+            STANDALONE=0
             if [ -d "$GADGET_ROOT/$STANDALONE_NAME" ]; then
               GADGET="$GADGET_ROOT/$STANDALONE_NAME"
+              STANDALONE=1
             elif [ -d "$GADGET_ROOT/g1" ]; then
               GADGET="$GADGET_ROOT/g1"
             else
               GADGET=$(ls -d "$GADGET_ROOT"/* 2>/dev/null | sort | head -n 1)
             fi
             if [ -z "${'$'}GADGET" ]; then
+              if [ "${'$'}KBD" = 0 ] && [ "${'$'}MOUSE" = 0 ]; then
+                echo "No active USB gadget found."
+                exit 0
+              fi
               GADGET="$GADGET_ROOT/$STANDALONE_NAME"
+              STANDALONE=1
               mkdir -p "${'$'}GADGET/strings/0x409" "${'$'}GADGET/configs/b.1/strings/0x409"
               echo 0x1d6b > "${'$'}GADGET/idVendor"
               echo 0x0104 > "${'$'}GADGET/idProduct"
@@ -140,52 +124,90 @@ object HidGadgetRepository {
               echo "Error: No config directory found under ${'$'}GADGET/configs."
               exit 1
             fi
-            PREV_UDC=$(cat "${'$'}GADGET/UDC" 2>/dev/null || true)
-            if [ -n "${'$'}PREV_UDC" ]; then
-              echo "" > "${'$'}GADGET/UDC" || true
+
+            # Pre-create and configure unlinked HID function directories BEFORE unbinding UDC
+            # so the unbind -> symlink -> rebind window stays sub-millisecond and beats init.
+            if [ "${'$'}KBD" = 1 ] && [ ! -e "${'$'}CFG_DIR/hid.usb0" ]; then
+              f="${'$'}GADGET/functions/hid.usb0"
+              if ! (mkdir -p "${'$'}f" && echo 1 > "${'$'}f/protocol" && echo 1 > "${'$'}f/subclass" && echo 8 > "${'$'}f/report_length" && printf '%s' '$HID_KBD_DESC_B64' | base64 -d > "${'$'}f/report_desc"); then
+                echo "Error: Failed to configure hid.usb0 (is CONFIG_USB_CONFIGFS_F_HID=y?)."
+                exit 1
+              fi
             fi
-            $kbdBlock
-            $mouseBlock
-            echo "${'$'}UDC" > "${'$'}GADGET/UDC"
-            echo "Enabled HID on ${'$'}GADGET (UDC=${'$'}UDC)."
+            if [ "${'$'}MOUSE" = 1 ] && [ ! -e "${'$'}CFG_DIR/hid.usb1" ]; then
+              f="${'$'}GADGET/functions/hid.usb1"
+              if ! (mkdir -p "${'$'}f" && echo 2 > "${'$'}f/protocol" && echo 1 > "${'$'}f/subclass" && echo 4 > "${'$'}f/report_length" && printf '%s' '$HID_MOUSE_DESC_B64' | base64 -d > "${'$'}f/report_desc"); then
+                echo "Error: Failed to configure hid.usb1 (is CONFIG_USB_CONFIGFS_F_HID=y?)."
+                exit 1
+              fi
+            fi
+
+            SUCCESS=0
+            LAST_ERR=""
+            for attempt in 1 2 3; do
+              echo "" > "${'$'}GADGET/UDC" 2>/dev/null || true
+              if [ "${'$'}KBD" = 1 ]; then
+                [ -e "${'$'}CFG_DIR/hid.usb0" ] || [ -L "${'$'}CFG_DIR/hid.usb0" ] || ln -s "${'$'}GADGET/functions/hid.usb0" "${'$'}CFG_DIR/hid.usb0" 2>/dev/null || true
+              else
+                rm -f "${'$'}CFG_DIR/hid.usb0" 2>/dev/null || true
+                rmdir "${'$'}GADGET/functions/hid.usb0" 2>/dev/null || true
+              fi
+              if [ "${'$'}MOUSE" = 1 ]; then
+                [ -e "${'$'}CFG_DIR/hid.usb1" ] || [ -L "${'$'}CFG_DIR/hid.usb1" ] || ln -s "${'$'}GADGET/functions/hid.usb1" "${'$'}CFG_DIR/hid.usb1" 2>/dev/null || true
+              else
+                rm -f "${'$'}CFG_DIR/hid.usb1" 2>/dev/null || true
+                rmdir "${'$'}GADGET/functions/hid.usb1" 2>/dev/null || true
+              fi
+
+              if [ "${'$'}KBD" = 0 ] && [ "${'$'}MOUSE" = 0 ] && [ "${'$'}STANDALONE" = 1 ]; then
+                rmdir "${'$'}GADGET/configs/b.1/strings/0x409" 2>/dev/null || true
+                rmdir "${'$'}GADGET/configs/b.1" 2>/dev/null || true
+                rmdir "${'$'}GADGET/strings/0x409" 2>/dev/null || true
+                rmdir "${'$'}GADGET" 2>/dev/null || true
+                SUCCESS=1
+                break
+              fi
+
+              BIND_OUT=$(echo "${'$'}UDC" > "${'$'}GADGET/UDC" 2>&1 || true)
+              [ -n "${'$'}BIND_OUT" ] && LAST_ERR="${'$'}BIND_OUT"
+
+              # Wait briefly for kdevtmpfs / ueventd to create or remove /dev/hidg*
+              for poll in 1 2 3 4 5 6 7 8 9 10; do
+                ok=1
+                [ "$(cat "${'$'}GADGET/UDC" 2>/dev/null)" != "${'$'}UDC" ] && ok=0
+                [ "${'$'}KBD" = 1 ] && [ ! -e /dev/hidg0 ] && ok=0
+                [ "${'$'}MOUSE" = 1 ] && [ ! -e /dev/hidg1 ] && ok=0
+                [ "${'$'}KBD" = 0 ] && [ -e /dev/hidg0 ] && ok=0
+                [ "${'$'}MOUSE" = 0 ] && [ -e /dev/hidg1 ] && ok=0
+                if [ "${'$'}ok" = 1 ]; then
+                  SUCCESS=1
+                  break
+                fi
+                sleep 0.1
+              done
+              [ "${'$'}SUCCESS" = 1 ] && break
+              sleep 0.15
+            done
+
+            if [ "${'$'}SUCCESS" != 1 ]; then
+              echo "Error: Failed to apply HID state (kbd=${'$'}KBD mouse=${'$'}MOUSE) on ${'$'}GADGET (UDC=$(cat "${'$'}GADGET/UDC" 2>/dev/null))."
+              [ -n "${'$'}LAST_ERR" ] && echo "Detail: ${'$'}LAST_ERR"
+              echo "Active links: $(ls "${'$'}CFG_DIR" 2>/dev/null | tr '\n' ' ')"
+              echo "hidg nodes: $(ls /dev/hidg* 2>/dev/null | tr '\n' ' ')"
+              exit 1
+            fi
+            echo "Applied HID (kbd=${'$'}KBD mouse=${'$'}MOUSE) on ${'$'}GADGET (UDC=${'$'}UDC)."
             )
         """.trimIndent()
         return RootShell.exec(script)
     }
 
-    suspend fun disable(): CmdResult {
-        val status = getStatus()
-        if (status.activeGadget.isBlank()) {
-            return CmdResult(0, listOf("No active USB gadget found."), true)
+    suspend fun enable(keyboard: Boolean, mouse: Boolean): CmdResult {
+        if (!keyboard && !mouse) {
+            return CmdResult(1, listOf("Select at least keyboard or mouse."), false)
         }
-        val g = shQuote(status.activeGadget)
-        val cleanupStandalone = if (status.isStandalone) {
-            """
-            rmdir "${'$'}GADGET/configs/b.1/strings/0x409" 2>/dev/null || true
-            rmdir "${'$'}GADGET/configs/b.1" 2>/dev/null || true
-            rmdir "${'$'}GADGET/strings/0x409" 2>/dev/null || true
-            rmdir "${'$'}GADGET" 2>/dev/null || true
-            """.trimIndent()
-        } else {
-            """
-            RESTORE="${'$'}PREV_UDC"
-            [ -n "${'$'}RESTORE" ] || RESTORE=$(ls /sys/class/udc 2>/dev/null | sort | head -n 1)
-            [ -n "${'$'}RESTORE" ] && echo "${'$'}RESTORE" > "${'$'}GADGET/UDC" || true
-            """.trimIndent()
-        }
-        val script = """
-            GADGET=$g
-            PREV_UDC=$(cat "${'$'}GADGET/UDC" 2>/dev/null || true)
-            [ -n "${'$'}PREV_UDC" ] && echo "" > "${'$'}GADGET/UDC" || true
-            for cdir in "${'$'}GADGET/configs"/*; do
-              [ -d "${'$'}cdir" ] || continue
-              rm -f "${'$'}cdir/hid.usb0" "${'$'}cdir/hid.usb1" 2>/dev/null || true
-            done
-            rmdir "${'$'}GADGET/functions/hid.usb0" 2>/dev/null || true
-            rmdir "${'$'}GADGET/functions/hid.usb1" 2>/dev/null || true
-            $cleanupStandalone
-            echo "Disabled Hyperion HID functions on ${'$'}GADGET."
-        """.trimIndent()
-        return RootShell.exec(script)
+        return setEnabled(keyboard, mouse)
     }
+
+    suspend fun disable(): CmdResult = setEnabled(keyboard = false, mouse = false)
 }

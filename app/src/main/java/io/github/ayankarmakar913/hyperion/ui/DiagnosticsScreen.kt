@@ -38,6 +38,8 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.launch
 
@@ -45,8 +47,10 @@ import kotlinx.coroutines.launch
 fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
+    val backdrop = LocalAppBackdrop.current
 
     var loading by remember { mutableStateOf(false) }
+    var missingOnly by remember { mutableStateOf(false) }
     var kernelDiag by remember { mutableStateOf<KernelDiagnostics?>(null) }
     var hwDiag by remember { mutableStateOf<HardwareDiagnostics?>(null) }
 
@@ -98,7 +102,11 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                 title = "Kernel Features (/proc/config.gz)",
                 subtitle = kernelDiag?.let {
                     if (it.configError != null) it.configError
-                    else "${it.configEntries.count { e -> e.status == "ON" }} ON / ${it.configEntries.size} checked"
+                    else {
+                        val onCount = it.configEntries.count { e -> e.status == "ON" }
+                        val missCount = it.configEntries.count { e -> e.status == "OFF" }
+                        "$onCount ON • $missCount missing/off (${it.configEntries.size} total)"
+                    }
                 } ?: "Tap to inspect",
                 initiallyExpanded = false,
             ) {
@@ -123,30 +131,71 @@ fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
                             style = TextStyle(color = colors.red, fontSize = 12.sp),
                         )
                     } else {
-                        Spacer(Modifier.height(6.dp))
-                        kd.configEntries.forEach { entry ->
-                            val c = when (entry.status) {
-                                "ON" -> colors.green
-                                "MOD" -> colors.amber
-                                else -> colors.red
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 3.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                BasicText(
-                                    text = entry.key,
-                                    style = TextStyle(
-                                        color = colors.content,
-                                        fontSize = 11.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    ),
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BasicText(
+                                text = "Show missing / off only",
+                                style = TextStyle(
+                                    color = colors.content,
+                                    fontSize = 13.sp,
+                                ),
+                            )
+                            LiquidToggle(
+                                checked = missingOnly,
+                                onCheckedChange = { missingOnly = it },
+                                backdrop = backdrop,
+                                accentColor = colors.green,
+                            )
+                        }
+                        val filtered = if (missingOnly) {
+                            kd.configEntries.filter { it.status == "OFF" }
+                        } else {
+                            kd.configEntries
+                        }
+                        if (filtered.isEmpty()) {
+                            BasicText(
+                                text = "All checked kernel features are enabled.",
+                                style = TextStyle(color = colors.green, fontSize = 12.5.sp),
+                            )
+                        } else {
+                            filtered.groupBy { it.group }.forEach { (groupName, groupEntries) ->
+                                LiquidSectionTitle(
+                                    title = "$groupName (${groupEntries.size})",
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                                 )
-                                LiquidBadge(label = "${entry.status}=${entry.value}", color = c)
+                                groupEntries.forEach { entry ->
+                                    val c = when (entry.status) {
+                                        "ON" -> colors.green
+                                        "MOD" -> colors.amber
+                                        else -> colors.red
+                                    }
+                                    val badgeText = when (entry.value) {
+                                        "missing" -> "MISS"
+                                        else -> "${entry.status}=${entry.value}"
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        BasicText(
+                                            text = entry.key,
+                                            style = TextStyle(
+                                                color = colors.content,
+                                                fontSize = 11.5.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                            ),
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        )
+                                        LiquidBadge(label = badgeText, color = c)
+                                    }
+                                }
                             }
                         }
                     }
