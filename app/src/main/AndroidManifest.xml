@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".HyperionApp"
         android:allowBackup="false"
@@ -19,6 +21,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".luks.UnlockLuksActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HyperionManager.Dialog"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".luks.LuksActionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.ayankarmakar913.hyperion.ACTION_LUKS_DETECTED" />
+                <action android:name="io.github.ayankarmakar913.hyperion.ACTION_LUKS_LOCK" />
+                <action android:name="io.github.ayankarmakar913.hyperion.ACTION_LUKS_CLEANED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name=".saf.HyperionDocumentsProvider"

@@ -58,6 +58,10 @@ import io.github.ayankarmakar913.hyperion.data.DrivesRepository
 import io.github.ayankarmakar913.hyperion.data.ExternalMount
 import io.github.ayankarmakar913.hyperion.data.HelperStatus
 import io.github.ayankarmakar913.hyperion.data.HyperionStateStore
+import android.content.Intent
+import io.github.ayankarmakar913.hyperion.luks.UnlockLuksActivity
+import io.github.ayankarmakar913.hyperion.root.RootShell
+import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
 import io.github.ayankarmakar913.hyperion.saf.HyperionDocumentsProvider
 import io.github.ayankarmakar913.hyperion.ui.components.CollapsibleMiuixCard
 import io.github.ayankarmakar913.hyperion.ui.components.InfoRow
@@ -223,7 +227,24 @@ fun DrivesScreen() {
                                     checked = isMounted,
                                     onCheckedChange = { wantMount ->
                                         if (wantMount) {
-                                            mountTarget = dev
+                                            if (dev.fsType.equals("crypto_LUKS", ignoreCase = true) ||
+                                                dev.fsType.equals("crypt_LUKS", ignoreCase = true)
+                                            ) {
+                                                scope.launch {
+                                                    val uRes = RootShell.exec(
+                                                        "blkid -s UUID -o value ${shQuote(dev.path)} 2>/dev/null | head -n 1"
+                                                    )
+                                                    val uuid = uRes.out.firstOrNull()?.trim().orEmpty()
+                                                    context.startActivity(
+                                                        Intent(context, UnlockLuksActivity::class.java).apply {
+                                                            putExtra(UnlockLuksActivity.EXTRA_DEVICE, dev.path)
+                                                            putExtra(UnlockLuksActivity.EXTRA_UUID, uuid)
+                                                        }
+                                                    )
+                                                }
+                                            } else {
+                                                mountTarget = dev
+                                            }
                                         } else {
                                             val target = dev.mounts.firstOrNull()?.substringBefore(" (")
                                             if (target != null) unmountTarget = target

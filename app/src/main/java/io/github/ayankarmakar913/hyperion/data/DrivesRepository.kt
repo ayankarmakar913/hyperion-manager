@@ -101,6 +101,7 @@ object DrivesRepository {
         Triple("mkfs.vfat", "dosfstools", "FAT32 format"),
         Triple("mount.cifs", "cifs-utils", "CIFS / SMB mount helper"),
         Triple("mount.nfs", "nfs-utils", "NFS mount helper (optional)"),
+        Triple("cryptsetup", "cryptsetup", "LUKS2 encrypted drive unlock"),
         Triple("blkid", "util-linux", "UUID / filesystem label detection"),
     )
 
