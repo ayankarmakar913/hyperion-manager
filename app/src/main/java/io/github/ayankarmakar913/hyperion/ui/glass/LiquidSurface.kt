@@ -11,8 +11,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,13 +61,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -87,15 +83,19 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
 
 @Immutable
 data class HyperionGlassColors(
     val isLight: Boolean,
+    val background: Color,
     val content: Color,
     val contentSecondary: Color,
     val accent: Color,
@@ -103,6 +103,9 @@ data class HyperionGlassColors(
     val amber: Color,
     val red: Color,
     val cardSurface: Color,
+    val cardBorder: Color,
+    val chromeSurface: Color,
+    val chromeBorder: Color,
     val dialogSurface: Color,
     val fieldSurface: Color,
     val fieldBorder: Color,
@@ -112,34 +115,42 @@ data class HyperionGlassColors(
 
 val LightGlassColors = HyperionGlassColors(
     isLight = true,
-    content = Color(0xFF0E131D),
-    contentSecondary = Color(0xFF4F5A6E),
+    background = Color(0xFFFFFFFF),
+    content = Color(0xFF000000),
+    contentSecondary = Color(0xFF636366),
     accent = Color(0xFF007AFF),
-    green = Color(0xFF159B46),
-    amber = Color(0xFFC27200),
-    red = Color(0xFFD92D20),
-    cardSurface = Color(0xFFFFFFFF).copy(alpha = 0.56f),
-    dialogSurface = Color(0xFFFAFAFC).copy(alpha = 0.72f),
-    fieldSurface = Color(0xFF0E131D).copy(alpha = 0.055f),
-    fieldBorder = Color(0xFF0E131D).copy(alpha = 0.14f),
-    dimColor = Color(0xFF1D2433).copy(alpha = 0.28f),
-    divider = Color(0xFF0E131D).copy(alpha = 0.09f),
+    green = Color(0xFF34C759),
+    amber = Color(0xFFD97706),
+    red = Color(0xFFFF3B30),
+    cardSurface = Color(0xFFF2F2F7),
+    cardBorder = Color(0xFF000000).copy(alpha = 0.06f),
+    chromeSurface = Color(0xFFF7F7FA).copy(alpha = 0.56f),
+    chromeBorder = Color(0xFFFFFFFF).copy(alpha = 0.78f),
+    dialogSurface = Color(0xFFFAFAFC).copy(alpha = 0.78f),
+    fieldSurface = Color(0xFF000000).copy(alpha = 0.055f),
+    fieldBorder = Color(0xFF000000).copy(alpha = 0.12f),
+    dimColor = Color(0xFF000000).copy(alpha = 0.28f),
+    divider = Color(0xFF000000).copy(alpha = 0.09f),
 )
 
 val DarkGlassColors = HyperionGlassColors(
     isLight = false,
-    content = Color(0xFFF3F6FC),
-    contentSecondary = Color(0xFFA0AEC4),
-    accent = Color(0xFF339DFF),
-    green = Color(0xFF32D76D),
-    amber = Color(0xFFFFB020),
-    red = Color(0xFFFF5A52),
-    cardSurface = Color(0xFF161B26).copy(alpha = 0.52f),
-    dialogSurface = Color(0xFF141822).copy(alpha = 0.68f),
-    fieldSurface = Color(0xFFFFFFFF).copy(alpha = 0.075f),
+    background = Color(0xFF000000),
+    content = Color(0xFFFFFFFF),
+    contentSecondary = Color(0xFF98989F),
+    accent = Color(0xFF0A84FF),
+    green = Color(0xFF30D158),
+    amber = Color(0xFFFFD60A),
+    red = Color(0xFFFF453A),
+    cardSurface = Color(0xFF1C1C1E),
+    cardBorder = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+    chromeSurface = Color(0xFF222226).copy(alpha = 0.48f),
+    chromeBorder = Color(0xFFFFFFFF).copy(alpha = 0.24f),
+    dialogSurface = Color(0xFF1C1C1E).copy(alpha = 0.74f),
+    fieldSurface = Color(0xFFFFFFFF).copy(alpha = 0.08f),
     fieldBorder = Color(0xFFFFFFFF).copy(alpha = 0.16f),
-    dimColor = Color(0xFF04060B).copy(alpha = 0.60f),
-    divider = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+    dimColor = Color(0xFF000000).copy(alpha = 0.58f),
+    divider = Color(0xFFFFFFFF).copy(alpha = 0.11f),
 )
 
 val LocalHyperionColors = compositionLocalOf { DarkGlassColors }
@@ -180,89 +191,14 @@ fun LiquidGlassBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val isLight = LocalHyperionColors.current.isLight
+    val bg = LocalHyperionColors.current.background
     Box(modifier = modifier.fillMaxSize()) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop),
-        ) {
-            val w = size.width
-            val h = size.height
-            // Base vertical atmospheric gradient
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = if (isLight) {
-                        listOf(
-                            Color(0xFFEBF2FC),
-                            Color(0xFFDCE8F8),
-                            Color(0xFFE9E6F7),
-                            Color(0xFFDDEEF7),
-                        )
-                    } else {
-                        listOf(
-                            Color(0xFF060A14),
-                            Color(0xFF0B1325),
-                            Color(0xFF121029),
-                            Color(0xFF07131E),
-                        )
-                    },
-                ),
-            )
-            // Soft luminous ambient orbs for crisp glass refraction
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = if (isLight) {
-                        listOf(Color(0xFF56B4FF).copy(alpha = 0.52f), Color.Transparent)
-                    } else {
-                        listOf(Color(0xFF007BFF).copy(alpha = 0.44f), Color.Transparent)
-                    },
-                    center = Offset(w * 0.14f, h * 0.12f),
-                    radius = w * 0.85f,
-                ),
-                radius = w * 0.85f,
-                center = Offset(w * 0.14f, h * 0.12f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = if (isLight) {
-                        listOf(Color(0xFF7B8BFF).copy(alpha = 0.36f), Color.Transparent)
-                    } else {
-                        listOf(Color(0xFF6B3FFF).copy(alpha = 0.32f), Color.Transparent)
-                    },
-                    center = Offset(w * 0.90f, h * 0.34f),
-                    radius = w * 0.78f,
-                ),
-                radius = w * 0.78f,
-                center = Offset(w * 0.90f, h * 0.34f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = if (isLight) {
-                        listOf(Color(0xFF2ED3B7).copy(alpha = 0.34f), Color.Transparent)
-                    } else {
-                        listOf(Color(0xFF00B8D9).copy(alpha = 0.28f), Color.Transparent)
-                    },
-                    center = Offset(w * 0.22f, h * 0.78f),
-                    radius = w * 0.75f,
-                ),
-                radius = w * 0.75f,
-                center = Offset(w * 0.22f, h * 0.78f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = if (isLight) {
-                        listOf(Color(0xFFFF8EC7).copy(alpha = 0.24f), Color.Transparent)
-                    } else {
-                        listOf(Color(0xFF2A62FF).copy(alpha = 0.26f), Color.Transparent)
-                    },
-                    center = Offset(w * 0.82f, h * 0.90f),
-                    radius = w * 0.65f,
-                ),
-                radius = w * 0.65f,
-                center = Offset(w * 0.82f, h * 0.90f),
-            )
-        }
+                .layerBackdrop(backdrop)
+                .background(bg),
+        )
         content()
     }
 }
@@ -270,8 +206,7 @@ fun LiquidGlassBackground(
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    backdrop: Backdrop = LocalAppBackdrop.current,
-    cornerRadius: Dp = 26.dp,
+    cornerRadius: Dp = 24.dp,
     surfaceColor: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -282,23 +217,21 @@ fun LiquidGlassCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    vibrancy()
-                    blur(10.dp.toPx())
-                    lens(10.dp.toPx(), 18.dp.toPx())
-                },
-                highlight = { Highlight.Default },
-                shadow = {
-                    Shadow(
-                        radius = 12.dp,
-                        color = Color.Black.copy(alpha = if (colors.isLight) 0.08f else 0.28f),
+            .then(
+                if (colors.isLight) {
+                    Modifier.shadow(
+                        elevation = 4.dp,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = 0.06f),
+                        spotColor = Color.Black.copy(alpha = 0.06f),
                     )
-                },
-                onDrawSurface = { drawRect(fill) },
+                } else {
+                    Modifier
+                }
             )
+            .clip(shape)
+            .background(fill, shape)
+            .border(0.75.dp, colors.cardBorder, shape)
             .padding(vertical = 4.dp),
         content = content,
     )
@@ -310,7 +243,6 @@ fun LiquidCollapsibleCard(
     subtitle: String? = null,
     initiallyExpanded: Boolean = false,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop = LocalAppBackdrop.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalHyperionColors.current
@@ -320,14 +252,11 @@ fun LiquidCollapsibleCard(
         label = "glass_chevron",
     )
 
-    LiquidGlassCard(
-        modifier = modifier.animateContentSize(),
-        backdrop = backdrop,
-    ) {
+    LiquidGlassCard(modifier = modifier.animateContentSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedRectangle(22.dp))
+                .clip(RoundedRectangle(20.dp))
                 .clickable { expanded = !expanded }
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -471,8 +400,7 @@ fun LiquidInfoRow(
 fun LiquidIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop = LocalAppBackdrop.current,
-    size: Dp = 38.dp,
+    size: Dp = 36.dp,
     enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -485,17 +413,9 @@ fun LiquidIconButton(
         modifier = modifier
             .size(size)
             .alpha(if (enabled) 1f else 0.45f)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { Capsule() },
-                effects = {
-                    vibrancy()
-                    blur(4.dp.toPx())
-                    lens(8.dp.toPx(), 14.dp.toPx())
-                },
-                highlight = { Highlight.Default },
-                onDrawSurface = { drawRect(colors.cardSurface) },
-            )
+            .clip(Capsule())
+            .background(colors.fieldSurface, Capsule())
+            .border(0.75.dp, colors.cardBorder, Capsule())
             .clickable(
                 enabled = enabled,
                 interactionSource = null,
@@ -509,47 +429,46 @@ fun LiquidIconButton(
     )
 }
 
+// Apple-style 12-tick radial spinner used across dialogs and loading states
 @Composable
 fun LiquidSpinner(
     modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
-    strokeWidth: Dp = 2.5.dp,
+    size: Dp = 22.dp,
+    strokeWidth: Dp = 2.dp,
     color: Color = Color.Unspecified,
 ) {
     val colors = LocalHyperionColors.current
-    val effectiveColor = if (color != Color.Unspecified) color else colors.accent
-    val transition = rememberInfiniteTransition(label = "liquid_spinner")
-    val angle by transition.animateFloat(
+    val effectiveColor = if (color != Color.Unspecified) color else colors.contentSecondary
+    val transition = rememberInfiniteTransition(label = "apple_spinner")
+    val spinStep by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = 12f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
+            animation = tween(durationMillis = 840, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "liquid_spinner_angle",
+        label = "apple_spinner_step",
     )
     Canvas(modifier = modifier.size(size)) {
-        val strokePx = strokeWidth.toPx()
-        val inset = strokePx / 2f
-        val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
-        drawArc(
-            color = effectiveColor.copy(alpha = 0.22f),
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = arcSize,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-        )
-        drawArc(
-            color = effectiveColor,
-            startAngle = angle,
-            sweepAngle = 92f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = arcSize,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-        )
+        val tickCount = 12
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val innerR = this.size.minDimension * 0.26f
+        val outerR = this.size.minDimension * 0.48f
+        val tickW = strokeWidth.toPx().coerceAtLeast(this.size.minDimension * 0.085f)
+        val activeStep = floor(spinStep).toInt() % tickCount
+        for (i in 0 until tickCount) {
+            val angleRad = (-90.0 + i * (360.0 / tickCount)) * (PI / 180.0)
+            val dist = (activeStep - i + tickCount) % tickCount
+            val tickAlpha = (1f - dist / tickCount.toFloat() * 0.82f).coerceIn(0.18f, 1f)
+            drawLine(
+                color = effectiveColor.copy(alpha = tickAlpha),
+                start = Offset(cx + cos(angleRad).toFloat() * innerR, cy + sin(angleRad).toFloat() * innerR),
+                end = Offset(cx + cos(angleRad).toFloat() * outerR, cy + sin(angleRad).toFloat() * outerR),
+                strokeWidth = tickW,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }
 
@@ -635,7 +554,7 @@ fun LiquidRadioRow(
 ) {
     val colors = LocalHyperionColors.current
     val ringColor by animateColorAsState(
-        targetValue = if (selected) colors.accent else colors.contentSecondary.copy(alpha = 0.55f),
+        targetValue = if (selected) colors.green else colors.contentSecondary.copy(alpha = 0.55f),
         label = "glass_radio_ring",
     )
     Row(
@@ -656,7 +575,7 @@ fun LiquidRadioRow(
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .background(colors.accent, Capsule()),
+                        .background(colors.green, Capsule()),
                 )
             }
         }
@@ -684,11 +603,11 @@ fun LiquidCheckboxRow(
     val colors = LocalHyperionColors.current
     val shape = remember { RoundedRectangle(7.dp) }
     val fill by animateColorAsState(
-        targetValue = if (checked) colors.accent else Color.Transparent,
+        targetValue = if (checked) colors.green else Color.Transparent,
         label = "glass_check_fill",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) colors.accent else colors.contentSecondary.copy(alpha = 0.6f),
+        targetValue = if (checked) colors.green else colors.contentSecondary.copy(alpha = 0.6f),
         label = "glass_check_border",
     )
     Row(
@@ -727,7 +646,7 @@ fun LiquidCheckboxRow(
     }
 }
 
-// Same-window refractive modal dialog modeled after Kyant0/AndroidLiquidGlass DialogContent.kt
+// Same-window frosted refractive modal dialog modeled after Kyant0/AndroidLiquidGlass DialogContent.kt
 @Composable
 fun LiquidDialog(
     title: String,
@@ -808,7 +727,7 @@ fun LiquidDialogCard(
 ) {
     val colors = LocalHyperionColors.current
     val effectiveTitleColor = if (titleColor != Color.Unspecified) titleColor else colors.content
-    val shape = remember { RoundedRectangle(36.dp) }
+    val shape = remember { RoundedRectangle(34.dp) }
 
     Column(
         modifier = modifier
@@ -818,21 +737,22 @@ fun LiquidDialogCard(
                 shape = { shape },
                 effects = {
                     colorControls(
-                        brightness = if (colors.isLight) 0.14f else 0f,
-                        saturation = 1.45f,
+                        brightness = if (colors.isLight) 0.12f else 0f,
+                        saturation = 1.35f,
                     )
-                    blur(if (colors.isLight) 16.dp.toPx() else 12.dp.toPx())
-                    lens(20.dp.toPx(), 36.dp.toPx(), depthEffect = true)
+                    blur(if (colors.isLight) 20.dp.toPx() else 18.dp.toPx())
+                    lens(18.dp.toPx(), 32.dp.toPx(), depthEffect = true)
                 },
                 highlight = { Highlight.Plain },
                 shadow = {
                     Shadow(
                         radius = 28.dp,
-                        color = Color.Black.copy(alpha = if (colors.isLight) 0.18f else 0.45f),
+                        color = Color.Black.copy(alpha = if (colors.isLight) 0.18f else 0.50f),
                     )
                 },
                 onDrawSurface = { drawRect(colors.dialogSurface) },
             )
+            .border(0.75.dp, colors.chromeBorder, shape)
             .padding(22.dp),
     ) {
         Row(

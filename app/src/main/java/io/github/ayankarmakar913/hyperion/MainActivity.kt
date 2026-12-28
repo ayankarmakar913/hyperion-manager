@@ -9,17 +9,22 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
@@ -107,9 +112,17 @@ private fun HyperionRootGate() {
     var rooted by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    val ambientBackdrop = rememberLayerBackdrop()
-    val screenBackdrop = rememberLayerBackdrop()
+    // Separate backdrop layers prevent recursive GraphicsLayer capture:
+    // - bgBackdrop: solid black/white background only (safe for in-content controls)
+    // - contentBackdrop: solid bg + scrolling tab content (used by floating frosted header & bottom bar)
+    // - dialogBackdrop: whole screen + chrome (used by modal dialogs)
+    val bgBackdrop = rememberLayerBackdrop()
+    val contentBackdrop = rememberLayerBackdrop()
+    val dialogBackdrop = rememberLayerBackdrop()
     val overlayController = remember { LiquidOverlayController() }
+
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val headerClearance = statusBarTop + 76.dp
 
     fun checkRoot() {
         scope.launch {
@@ -130,183 +143,175 @@ private fun HyperionRootGate() {
     }
 
     CompositionLocalProvider(
-        LocalAppBackdrop provides ambientBackdrop,
-        LocalDialogBackdrop provides screenBackdrop,
+        LocalAppBackdrop provides bgBackdrop,
+        LocalDialogBackdrop provides dialogBackdrop,
         LocalLiquidOverlay provides overlayController,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Everything inside this layer is captured for live dialog refraction
-            LiquidGlassBackground(
-                backdrop = ambientBackdrop,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(screenBackdrop),
+                    .layerBackdrop(dialogBackdrop),
             ) {
-                Column(
+                // Solid black/white background + scrolling screens captured for frosted floating chrome
+                LiquidGlassBackground(
+                    backdrop = bgBackdrop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding(),
+                        .layerBackdrop(contentBackdrop),
                 ) {
-                    // Floating refractive glass header pill
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .drawBackdrop(
-                                    backdrop = ambientBackdrop,
-                                    shape = { Capsule() },
-                                    effects = {
-                                        vibrancy()
-                                        blur(10.dp.toPx())
-                                        lens(10.dp.toPx(), 18.dp.toPx())
-                                    },
-                                    highlight = { Highlight.Default },
-                                    shadow = {
-                                        Shadow(
-                                            radius = 12.dp,
-                                            color = Color.Black.copy(alpha = if (colors.isLight) 0.08f else 0.28f),
-                                        )
-                                    },
-                                    onDrawSurface = { drawRect(colors.cardSurface) },
-                                )
-                                .padding(horizontal = 20.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                BasicText(
-                                    text = "Hyperion Manager",
-                                    style = TextStyle(
-                                        color = colors.content,
-                                        fontSize = 19.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                                BasicText(
-                                    text = "onclite • root-only companion",
-                                    style = TextStyle(
-                                        color = colors.contentSecondary,
-                                        fontSize = 11.5.sp,
-                                    ),
-                                )
-                            }
-                            if (rooted) {
-                                Box(
+                    when {
+                        checking -> {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = 32.dp),
+                            ) {
+                                Column(
                                     modifier = Modifier
-                                        .size(10.dp)
-                                        .drawBackdrop(
-                                            backdrop = ambientBackdrop,
-                                            shape = { Capsule() },
-                                            effects = { vibrancy() },
-                                            onDrawSurface = { drawRect(colors.green) },
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    LiquidSpinner(size = 28.dp, strokeWidth = 2.6.dp)
+                                    BasicText(
+                                        text = "Requesting root shell…",
+                                        style = TextStyle(
+                                            color = colors.contentSecondary,
+                                            fontSize = 13.5.sp,
                                         ),
-                                )
+                                    )
+                                }
                             }
                         }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    ) {
-                        when {
-                            checking -> {
-                                LiquidGlassCard(
+                        !rooted -> {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = 24.dp),
+                            ) {
+                                Column(
                                     modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(horizontal = 32.dp),
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    Icon(
+                                        imageVector = Icons.Filled.Security,
+                                        contentDescription = null,
+                                        tint = colors.red,
+                                        modifier = Modifier.size(38.dp),
+                                    )
+                                    BasicText(
+                                        text = "Root Access Required",
+                                        style = TextStyle(
+                                            color = colors.content,
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                    )
+                                    BasicText(
+                                        text = "Hyperion Manager requires root access via Magisk, KernelSU, or BakaSU to manage drives, configfs USB HID gadgets, SAF roots, and kernel diagnostics.",
+                                        style = TextStyle(
+                                            color = colors.contentSecondary,
+                                            fontSize = 13.5.sp,
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 19.sp,
+                                        ),
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    LiquidButton(
+                                        onClick = { checkRoot() },
+                                        backdrop = bgBackdrop,
+                                        tint = colors.accent,
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        LiquidSpinner(size = 28.dp, strokeWidth = 3.dp)
                                         BasicText(
-                                            text = "Requesting root shell…",
-                                            style = TextStyle(
-                                                color = colors.contentSecondary,
-                                                fontSize = 13.5.sp,
-                                            ),
+                                            text = "Retry Root Check",
+                                            style = TextStyle(Color.White, 14.5.sp, FontWeight.SemiBold),
                                         )
                                     }
                                 }
                             }
-                            !rooted -> {
-                                LiquidGlassCard(
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(horizontal = 24.dp),
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Security,
-                                            contentDescription = null,
-                                            tint = colors.red,
-                                            modifier = Modifier.size(38.dp),
-                                        )
-                                        BasicText(
-                                            text = "Root Access Required",
-                                            style = TextStyle(
-                                                color = colors.content,
-                                                fontSize = 19.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                        )
-                                        BasicText(
-                                            text = "Hyperion Manager requires root access via Magisk, KernelSU, or BakaSU to manage drives, configfs USB HID gadgets, SAF roots, and kernel diagnostics.",
-                                            style = TextStyle(
-                                                color = colors.contentSecondary,
-                                                fontSize = 13.5.sp,
-                                                textAlign = TextAlign.Center,
-                                                lineHeight = 19.sp,
-                                            ),
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        LiquidButton(
-                                            onClick = { checkRoot() },
-                                            backdrop = ambientBackdrop,
-                                            tint = colors.accent,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            BasicText(
-                                                text = "Retry Root Check",
-                                                style = TextStyle(Color.White, 14.5.sp, FontWeight.SemiBold),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            else -> {
-                                when (selectedTab) {
-                                    0 -> DrivesScreen()
-                                    1 -> HidGadgetScreen()
-                                    2 -> DiagnosticsScreen()
-                                }
+                        }
+                        else -> {
+                            when (selectedTab) {
+                                0 -> DrivesScreen(topClearance = headerClearance)
+                                1 -> HidGadgetScreen(topClearance = headerClearance)
+                                2 -> DiagnosticsScreen(topClearance = headerClearance)
                             }
                         }
                     }
                 }
 
-                // Authentic AndroidLiquidGlass floating draggable bottom tabs pill
+                // Floating frosted glass header pill blurring content scrolling beneath it
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBackdrop(
+                                backdrop = contentBackdrop,
+                                shape = { Capsule() },
+                                effects = {
+                                    vibrancy()
+                                    blur(22.dp.toPx())
+                                    lens(14.dp.toPx(), 22.dp.toPx())
+                                },
+                                highlight = { Highlight.Default },
+                                shadow = {
+                                    Shadow(
+                                        radius = 14.dp,
+                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
+                                    )
+                                },
+                                onDrawSurface = { drawRect(colors.chromeSurface) },
+                            )
+                            .border(0.85.dp, colors.chromeBorder, Capsule())
+                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            BasicText(
+                                text = "Hyperion Manager",
+                                style = TextStyle(
+                                    color = colors.content,
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                            BasicText(
+                                text = "onclite • root-only companion",
+                                style = TextStyle(
+                                    color = colors.contentSecondary,
+                                    fontSize = 11.5.sp,
+                                ),
+                            )
+                        }
+                        if (rooted) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(colors.green, Capsule()),
+                            )
+                        }
+                    }
+                }
+
+                // Frosted floating bottom pill blurring cards scrolling beneath it
                 if (rooted) {
                     LiquidBottomTabs(
                         selectedTabIndex = { selectedTab },
                         onTabSelected = { selectedTab = it },
-                        backdrop = ambientBackdrop,
+                        backdrop = contentBackdrop,
                         tabsCount = tabs.size,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -341,7 +346,7 @@ private fun HyperionRootGate() {
                 }
             }
 
-            // Same-window refractive modal overlay layer rendered above the captured screen
+            // Same-window frosted modal overlay layer rendered above the captured screen
             LiquidOverlayHost(controller = overlayController)
         }
     }

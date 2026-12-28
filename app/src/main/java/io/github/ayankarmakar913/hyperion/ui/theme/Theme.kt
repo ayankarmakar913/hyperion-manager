@@ -11,27 +11,27 @@ import io.github.ayankarmakar913.hyperion.ui.glass.DarkGlassColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LightGlassColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 
-// Semantic accent colors shared across screens and glass surfaces
+// Semantic accent colors shared across screens
 val HyperionAccent = Color(0xFF007AFF)
-val HyperionGreen = Color(0xFF22C55E)
+val HyperionGreen = Color(0xFF34C759)
 val HyperionAmber = Color(0xFFF59E0B)
-val HyperionRed = Color(0xFFEF4444)
+val HyperionRed = Color(0xFFFF3B30)
 
 private val MinimalDarkScheme = darkColorScheme(
-    primary = Color(0xFF339DFF),
-    background = Color(0xFF060A14),
-    surface = Color(0xFF0B1325),
-    onSurface = Color(0xFFF3F6FC),
-    onSurfaceVariant = Color(0xFFA0AEC4),
-    error = HyperionRed,
+    primary = Color(0xFF0A84FF),
+    background = Color(0xFF000000),
+    surface = Color(0xFF1C1C1E),
+    onSurface = Color(0xFFFFFFFF),
+    onSurfaceVariant = Color(0xFF98989F),
+    error = Color(0xFFFF453A),
 )
 
 private val MinimalLightScheme = lightColorScheme(
     primary = HyperionAccent,
-    background = Color(0xFFEBF2FC),
-    surface = Color(0xFFFAFAFC),
-    onSurface = Color(0xFF0E131D),
-    onSurfaceVariant = Color(0xFF4F5A6E),
+    background = Color(0xFFFFFFFF),
+    surface = Color(0xFFF2F2F7),
+    onSurface = Color(0xFF000000),
+    onSurfaceVariant = Color(0xFF636366),
     error = HyperionRed,
 )
 

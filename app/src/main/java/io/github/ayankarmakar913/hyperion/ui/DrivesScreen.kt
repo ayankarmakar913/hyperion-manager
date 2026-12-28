@@ -22,9 +22,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -57,6 +56,7 @@ import io.github.ayankarmakar913.hyperion.luks.UnlockLuksActivity
 import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
 import io.github.ayankarmakar913.hyperion.saf.HyperionDocumentsProvider
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidButton
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCheckboxRow
@@ -75,9 +75,8 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DrivesScreen() {
+fun DrivesScreen(topClearance: Dp = 84.dp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
@@ -134,14 +133,15 @@ fun DrivesScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    PullToRefreshBox(
+    LiquidApplePullToRefresh(
         isRefreshing = loading,
         onRefresh = { refresh() },
+        topInset = topClearance,
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -207,7 +207,7 @@ fun DrivesScreen() {
                                 }
                             },
                             backdrop = backdrop,
-                            accentColor = colors.accent,
+                            accentColor = colors.green,
                         )
                     }
                 }
@@ -461,7 +461,7 @@ fun DrivesScreen() {
                                 LiquidToggle(
                                     checked = true,
                                     backdrop = backdrop,
-                                    accentColor = colors.accent,
+                                    accentColor = colors.green,
                                     onCheckedChange = { enabled ->
                                         if (!enabled) {
                                             scope.launch {

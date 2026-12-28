@@ -14,9 +14,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,10 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.HidGadgetRepository
 import io.github.ayankarmakar913.hyperion.data.HidStatus
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidDivider
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassCard
@@ -45,9 +45,8 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HidGadgetScreen() {
+fun HidGadgetScreen(topClearance: Dp = 84.dp) {
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
     val backdrop = LocalAppBackdrop.current
@@ -85,16 +84,17 @@ fun HidGadgetScreen() {
     val kbdOn = status?.hidg0Present == true || (status?.functions?.contains("hid.usb0") == true)
     val mouseOn = status?.hidg1Present == true || (status?.functions?.contains("hid.usb1") == true)
 
-    PullToRefreshBox(
+    LiquidApplePullToRefresh(
         isRefreshing = loading,
         onRefresh = { refresh() },
+        topInset = topClearance,
         modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+                .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -143,7 +143,7 @@ fun HidGadgetScreen() {
                         checked = kbdOn,
                         onCheckedChange = { applyToggle(it, mouseOn) },
                         backdrop = backdrop,
-                        accentColor = colors.accent,
+                        accentColor = colors.green,
                     )
                 }
                 LiquidDivider()
@@ -176,7 +176,7 @@ fun HidGadgetScreen() {
                         checked = mouseOn,
                         onCheckedChange = { applyToggle(kbdOn, it) },
                         backdrop = backdrop,
-                        accentColor = colors.accent,
+                        accentColor = colors.green,
                     )
                 }
             }

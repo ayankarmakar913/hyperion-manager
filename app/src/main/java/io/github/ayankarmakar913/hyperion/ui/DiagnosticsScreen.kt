@@ -14,9 +14,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,11 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.DiagnosticsRepository
 import io.github.ayankarmakar913.hyperion.data.HardwareDiagnostics
 import io.github.ayankarmakar913.hyperion.data.KernelDiagnostics
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidIconButton
@@ -41,9 +41,8 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiagnosticsScreen() {
+fun DiagnosticsScreen(topClearance: Dp = 84.dp) {
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
 
@@ -62,16 +61,17 @@ fun DiagnosticsScreen() {
 
     LaunchedEffect(Unit) { refresh() }
 
-    PullToRefreshBox(
+    LiquidApplePullToRefresh(
         isRefreshing = loading,
         onRefresh = { refresh() },
+        topInset = topClearance,
         modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+                .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(

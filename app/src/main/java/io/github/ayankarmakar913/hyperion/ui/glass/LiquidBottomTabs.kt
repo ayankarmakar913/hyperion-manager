@@ -3,6 +3,7 @@ package io.github.ayankarmakar913.hyperion.ui.glass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +63,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
 
-// Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0)
+// Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0) with frosted glass tuning
 internal val LocalLiquidBottomTabScale = staticCompositionLocalOf { { 1f } }
 
 @Composable
@@ -104,12 +105,10 @@ fun LiquidBottomTabs(
     content: @Composable RowScope.() -> Unit,
 ) {
     val isLightTheme = !isSystemInDarkTheme()
-    val accentColor = if (isLightTheme) Color(0xFF0088FF) else Color(0xFF0A9BFF)
-    val containerColor = if (isLightTheme) {
-        Color(0xFFFAFAFA).copy(alpha = 0.42f)
-    } else {
-        Color(0xFF121216).copy(alpha = 0.46f)
-    }
+    val colors = LocalHyperionColors.current
+    val accentColor = colors.accent
+    // Truly frosted translucent panel that visibly blurs content scrolling underneath
+    val containerColor = colors.chromeSurface
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -194,7 +193,7 @@ fun LiquidBottomTabs(
             )
         }
 
-        // Base glass capsule holding all tabs
+        // Base frosted glass capsule holding all tabs
         Row(
             Modifier
                 .graphicsLayer { translationX = panelOffset }
@@ -203,14 +202,14 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(8.dp.toPx())
-                        lens(24.dp.toPx(), 24.dp.toPx())
+                        blur(22.dp.toPx())
+                        lens(16.dp.toPx(), 24.dp.toPx())
                     },
                     highlight = { Highlight.Default },
                     shadow = {
                         Shadow(
                             radius = 18.dp,
-                            color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.35f),
+                            color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.42f),
                         )
                     },
                     layerBlock = {
@@ -221,6 +220,7 @@ fun LiquidBottomTabs(
                     },
                     onDrawSurface = { drawRect(containerColor) },
                 )
+                .border(0.85.dp, colors.chromeBorder, Capsule())
                 .then(interactiveHighlight.modifier)
                 .height(64.dp)
                 .fillMaxWidth()
@@ -247,8 +247,8 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             vibrancy()
-                            blur(8.dp.toPx())
-                            lens(24.dp.toPx() * progress, 24.dp.toPx() * progress)
+                            blur(18.dp.toPx())
+                            lens(20.dp.toPx() * progress, 24.dp.toPx() * progress)
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
@@ -316,11 +316,16 @@ fun LiquidBottomTabs(
                         val progress = dampedDragAnimation.pressProgress
                         drawRect(
                             if (isLightTheme) Color.Black.copy(alpha = 0.08f)
-                            else Color.White.copy(alpha = 0.14f),
+                            else Color.White.copy(alpha = 0.18f),
                             alpha = 1f - progress,
                         )
                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
                     },
+                )
+                .border(
+                    width = 0.6.dp,
+                    color = if (isLightTheme) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.22f),
+                    shape = Capsule(),
                 )
                 .height(56.dp)
                 .fillMaxWidth(1f / tabsCount)
