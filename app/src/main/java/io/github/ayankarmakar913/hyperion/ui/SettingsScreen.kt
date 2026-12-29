@@ -432,7 +432,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                     if (exportingReport) return@ActionRow
                     exportingReport = true
                     scope.launch {
-                        val res = DeviceInfoRepository.exportDiagnosticsReport()
+                        val res = DeviceInfoRepository.exportDiagnosticsReport(context)
                         exportingReport = false
                         res.onSuccess { path ->
                             dialogResult = Triple(s.reportSavedTitle, path, colors.green)
