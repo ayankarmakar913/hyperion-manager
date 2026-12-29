@@ -65,6 +65,23 @@ fun performLightToggleHaptic(view: View, nextChecked: Boolean, hapticsEnabled: B
     view.performHapticFeedback(constant)
 }
 
+/** Single crisp tactile tick for buttons, icon buttons, tabs, collapsible cards, rows & swatches. */
+fun performClickHaptic(view: View, hapticsEnabled: Boolean = true) {
+    if (!hapticsEnabled) return
+    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+}
+
+/** Edge/boundary tick for pull-to-refresh trigger and top/bottom overscroll bounce. */
+fun performEdgeHaptic(view: View, hapticsEnabled: Boolean = true) {
+    if (!hapticsEnabled) return
+    val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        HapticFeedbackConstants.GESTURE_END
+    } else {
+        HapticFeedbackConstants.CLOCK_TICK
+    }
+    view.performHapticFeedback(constant)
+}
+
 @Composable
 fun LiquidToggle(
     checked: Boolean,

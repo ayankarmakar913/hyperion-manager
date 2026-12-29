@@ -66,6 +66,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -255,6 +256,8 @@ fun LiquidCollapsibleCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalHyperionColors.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -266,7 +269,10 @@ fun LiquidCollapsibleCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedRectangle(20.dp))
-                .clickable { expanded = !expanded }
+                .clickable {
+                    performClickHaptic(view, hapticsEnabled)
+                    expanded = !expanded
+                }
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -562,6 +568,8 @@ fun LiquidRadioRow(
     monospace: Boolean = false,
 ) {
     val colors = LocalHyperionColors.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val ringColor by animateColorAsState(
         targetValue = if (selected) colors.toggle else colors.contentSecondary.copy(alpha = 0.55f),
         label = "glass_radio_ring",
@@ -570,7 +578,10 @@ fun LiquidRadioRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedRectangle(14.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .clickable(role = Role.RadioButton) {
+                performClickHaptic(view, hapticsEnabled)
+                onClick()
+            }
             .padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -610,6 +621,8 @@ fun LiquidCheckboxRow(
     enabled: Boolean = true,
 ) {
     val colors = LocalHyperionColors.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val shape = remember { RoundedRectangle(7.dp) }
     val fill by animateColorAsState(
         targetValue = if (checked) colors.toggle else Color.Transparent,
@@ -624,7 +637,11 @@ fun LiquidCheckboxRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedRectangle(14.dp))
-            .clickable(enabled = enabled, role = Role.Checkbox) { onCheckedChange(!checked) }
+            .clickable(enabled = enabled, role = Role.Checkbox) {
+                val next = !checked
+                performLightToggleHaptic(view, next, hapticsEnabled)
+                onCheckedChange(next)
+            }
             .padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

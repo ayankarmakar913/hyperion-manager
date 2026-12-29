@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -76,6 +77,8 @@ fun RowScope.LiquidBottomTab(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scale = LocalLiquidBottomTabScale.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     Column(
         modifier = modifier
             .clip(Capsule())
@@ -83,7 +86,10 @@ fun RowScope.LiquidBottomTab(
                 interactionSource = null,
                 indication = null,
                 role = Role.Tab,
-                onClick = onClick,
+                onClick = {
+                    performClickHaptic(view, hapticsEnabled)
+                    onClick()
+                },
             )
             .fillMaxHeight()
             .weight(1f)
@@ -137,8 +143,11 @@ fun LiquidBottomTabs(
         }
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+        val view = LocalView.current
+        val hapticsEnabled = LocalHapticsEnabled.current
         val animationScope = rememberCoroutineScope()
         var currentIndex by remember { mutableIntStateOf(selectedTabIndex()) }
+        var lastDragTickIndex by remember { mutableIntStateOf(selectedTabIndex()) }
 
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
@@ -148,7 +157,9 @@ fun LiquidBottomTabs(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = DRAG_SCALE_MARKER,
-                onDragStarted = {},
+                onDragStarted = {
+                    lastDragTickIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                },
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                     currentIndex = targetIndex
@@ -159,10 +170,14 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
+                    val next = (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    val hovered = next.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    if (hovered != lastDragTickIndex) {
+                        lastDragTickIndex = hovered
+                        performLightToggleHaptic(view, true, hapticsEnabled)
+                    }
+                    updateValue(next)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }

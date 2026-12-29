@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +75,9 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionTextField
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
@@ -82,6 +85,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun DrivesScreen(topClearance: Dp = 84.dp) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
     val strings = LocalHyperionStrings.current
@@ -235,7 +240,10 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { detailTarget = dev }
+                                    .clickable {
+                                        performClickHaptic(view, hapticsEnabled)
+                                        detailTarget = dev
+                                    }
                                     .padding(horizontal = 18.dp, vertical = 13.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -340,7 +348,10 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showCifsDialog = true }
+                            .clickable {
+                                performClickHaptic(view, hapticsEnabled)
+                                showCifsDialog = true
+                            }
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -364,7 +375,10 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showNfsDialog = true }
+                            .clickable {
+                                performClickHaptic(view, hapticsEnabled)
+                                showNfsDialog = true
+                            }
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

@@ -64,9 +64,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -122,12 +126,16 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
+import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.performEdgeHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAmoledEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalProgressiveStatusBlurEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -165,6 +173,8 @@ private fun HyperionRootGate() {
     val settings = LocalAppSettings.current
     val glassEnabled = LocalLiquidGlassEnabled.current
     val frosted = LocalFrostedGlassEnabled.current
+    val progressiveStatusBlur = LocalProgressiveStatusBlurEnabled.current
+    val amoled = LocalAmoledEnabled.current
     val view = LocalView.current
 
     // Sync system bar icon contrast with active Light/Dark theme (including forced overrides)
@@ -181,8 +191,10 @@ private fun HyperionRootGate() {
     var showSettings by remember { mutableStateOf(false) }
     var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
-    // Scroll-linked auto-hide state shared across all tabs, Settings, and pull-to-refresh
-    val chromeState = rememberHyperionChromeState()
+    // Scroll-linked auto-hide state + top/bottom overscroll haptic bounce
+    val chromeState = rememberHyperionChromeState(
+        onEdgeBounce = { performEdgeHaptic(view, settings.hapticsEnabled) },
+    )
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
@@ -262,11 +274,13 @@ private fun HyperionRootGate() {
                         )
                     }
 
-                    // Subtle status bar scrim fading in only when the top bar slides off-screen
+                    // Status bar progressive blur (when enabled) or subtle auto-hide scrim
                     StatusBarScrim(
                         statusBarTop = statusBarTop,
                         color = colors.background,
                         hideProgress = hideProgress,
+                        progressiveBlur = progressiveStatusBlur,
+                        backdrop = contentBackdrop,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
@@ -407,11 +421,16 @@ private fun HyperionRootGate() {
                 }
             } else {
                 // === NATIVE MIUIX MODE (floating pill top bar + draggable Miuix pill bottom bar) ===
-                val pillBg = if (colors.isLight) Color(0xFFFFFFFF) else Color(0xFF1C1C1E)
+                val pillBg = when {
+                    amoled -> Color(0xFF000000)
+                    colors.isLight -> Color(0xFFFFFFFF)
+                    else -> Color(0xFF1C1C1E)
+                }
                 val pillShadowAlpha = if (colors.isLight) 0.12f else 0.45f
                 val iconBtnBg = when {
                     frosted && colors.isLight -> Color.White.copy(alpha = 0.58f)
                     frosted && !colors.isLight -> Color(0xFF2C2C32).copy(alpha = 0.54f)
+                    amoled -> Color(0xFF18181B)
                     colors.isLight -> Color(0xFFEBEBF0)
                     else -> Color(0xFF2C2C2E)
                 }
@@ -437,11 +456,13 @@ private fun HyperionRootGate() {
                         )
                     }
 
-                    // Subtle status bar scrim fading in only when the top pill slides off-screen
+                    // Status bar progressive blur (when enabled) or subtle auto-hide scrim
                     StatusBarScrim(
                         statusBarTop = statusBarTop,
                         color = colors.background,
                         hideProgress = hideProgress,
+                        progressiveBlur = progressiveStatusBlur,
+                        backdrop = contentBackdrop,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
@@ -503,7 +524,10 @@ private fun HyperionRootGate() {
                             ) {
                                 if (showSettings) {
                                     MiuixIconButton(
-                                        onClick = { showSettings = false },
+                                        onClick = {
+                                            performClickHaptic(view, settings.hapticsEnabled)
+                                            showSettings = false
+                                        },
                                         enabled = chromeState.barsVisible,
                                         backgroundColor = iconBtnBg,
                                         cornerRadius = 17.dp,
@@ -539,7 +563,10 @@ private fun HyperionRootGate() {
                             }
                             if (!showSettings) {
                                 MiuixIconButton(
-                                    onClick = { showSettings = true },
+                                    onClick = {
+                                        performClickHaptic(view, settings.hapticsEnabled)
+                                        showSettings = true
+                                    },
                                     enabled = chromeState.barsVisible,
                                     backgroundColor = iconBtnBg,
                                     cornerRadius = 18.dp,
@@ -814,8 +841,62 @@ private fun StatusBarScrim(
     statusBarTop: Dp,
     color: Color,
     hideProgress: Float,
+    progressiveBlur: Boolean,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
+    if (progressiveBlur) {
+        // Multi-band feathered progressive blur: subtle at the lower edge, completely blurred at top of status bar
+        val bands = listOf(
+            (statusBarTop + 34.dp) to 6.dp,
+            (statusBarTop + 24.dp) to 12.dp,
+            (statusBarTop + 14.dp) to 20.dp,
+            (statusBarTop + 6.dp) to 30.dp,
+        )
+        Box(modifier = modifier.fillMaxWidth()) {
+            bands.forEach { (height, blurRadius) ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Black,
+                                    0.45f to Color.Black.copy(alpha = 0.85f),
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { RectangleShape },
+                            effects = {
+                                blur(blurRadius.toPx())
+                            },
+                            onDrawSurface = {},
+                        ),
+                )
+            }
+            // Soft graduated top tint ensures crisp clock/battery icon contrast at the very top edge
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(statusBarTop + 18.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to color.copy(alpha = 0.78f),
+                            0.50f to color.copy(alpha = 0.42f),
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        return
+    }
     if (hideProgress <= 0.01f) return
     Box(
         modifier = modifier

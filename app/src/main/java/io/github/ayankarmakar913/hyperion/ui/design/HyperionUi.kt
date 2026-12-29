@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -114,10 +116,13 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
+import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.performEdgeHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.NoOpHapticFeedback
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -194,6 +199,8 @@ fun HyperionCollapsibleCard(
         )
     } else {
         val colors = LocalHyperionColors.current
+        val view = LocalView.current
+        val haptics = LocalHapticsEnabled.current
         var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
         val rotation by animateFloatAsState(
             targetValue = if (expanded) 180f else 0f,
@@ -203,7 +210,10 @@ fun HyperionCollapsibleCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .clickable {
+                        performClickHaptic(view, haptics)
+                        expanded = !expanded
+                    }
                     .padding(horizontal = 18.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -316,21 +326,24 @@ fun HyperionToggle(
     } else {
         val view = LocalView.current
         val haptics = LocalHapticsEnabled.current
-        MiuixSwitch(
-            checked = checked,
-            onCheckedChange = { next ->
-                performLightToggleHaptic(view, next, haptics)
-                onCheckedChange(next)
-            },
-            modifier = modifier,
-            colors = MiuixSwitchDefaults.switchColors(
-                checkedTrackColor = resolvedAccent,
-                checkedThumbColor = Color.White,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = if (colors.isLight) Color(0xFFD1D1D6) else Color(0xFF39393D),
-            ),
-            enabled = enabled,
-        )
+        // Suppress MiuixSwitch's internal haptic so ON fires one crisp toggle tick and OFF is 100% silent
+        CompositionLocalProvider(LocalHapticFeedback provides NoOpHapticFeedback) {
+            MiuixSwitch(
+                checked = checked,
+                onCheckedChange = { next ->
+                    performLightToggleHaptic(view, next, haptics)
+                    onCheckedChange(next)
+                },
+                modifier = modifier,
+                colors = MiuixSwitchDefaults.switchColors(
+                    checkedTrackColor = resolvedAccent,
+                    checkedThumbColor = Color.White,
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = if (colors.isLight) Color(0xFFD1D1D6) else Color(0xFF39393D),
+                ),
+                enabled = enabled,
+            )
+        }
     }
 }
 
@@ -344,9 +357,15 @@ fun HyperionButton(
     height: Dp = 44.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val view = LocalView.current
+    val haptics = LocalHapticsEnabled.current
+    val hapticClick = {
+        performClickHaptic(view, haptics)
+        onClick()
+    }
     if (LocalLiquidGlassEnabled.current) {
         LiquidButton(
-            onClick = onClick,
+            onClick = hapticClick,
             backdrop = backdrop,
             modifier = modifier,
             enabled = enabled,
@@ -366,7 +385,7 @@ fun HyperionButton(
         }
         val fg = if (tint.isSpecified) contrastOn(bg) else colors.content
         MiuixButton(
-            onClick = onClick,
+            onClick = hapticClick,
             modifier = modifier
                 .alpha(if (enabled) 1f else 0.55f)
                 .then(
@@ -406,9 +425,15 @@ fun HyperionIconButton(
     enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val view = LocalView.current
+    val haptics = LocalHapticsEnabled.current
+    val hapticClick = {
+        performClickHaptic(view, haptics)
+        onClick()
+    }
     if (LocalLiquidGlassEnabled.current) {
         LiquidIconButton(
-            onClick = onClick,
+            onClick = hapticClick,
             modifier = modifier,
             size = size,
             enabled = enabled,
@@ -424,7 +449,7 @@ fun HyperionIconButton(
             else -> Color(0xFF2C2C2E)
         }
         MiuixIconButton(
-            onClick = onClick,
+            onClick = hapticClick,
             modifier = modifier.then(
                 if (frosted) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
                 else Modifier
@@ -526,24 +551,26 @@ fun HyperionRadioRow(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.RadioButton) {
-                    performLightToggleHaptic(view, true, haptics)
+                    performClickHaptic(view, haptics)
                     onClick()
                 }
                 .padding(horizontal = 4.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            MiuixRadioButton(
-                selected = selected,
-                onClick = {
-                    performLightToggleHaptic(view, true, haptics)
-                    onClick()
-                },
-                colors = MiuixRadioButtonDefaults.radioButtonColors(
-                    selectedColor = colors.toggle,
-                    disabledSelectedColor = colors.toggle.copy(alpha = 0.45f),
-                ),
-            )
+            CompositionLocalProvider(LocalHapticFeedback provides NoOpHapticFeedback) {
+                MiuixRadioButton(
+                    selected = selected,
+                    onClick = {
+                        performClickHaptic(view, haptics)
+                        onClick()
+                    },
+                    colors = MiuixRadioButtonDefaults.radioButtonColors(
+                        selectedColor = colors.toggle,
+                        disabledSelectedColor = colors.toggle.copy(alpha = 0.45f),
+                    ),
+                )
+            }
             BasicText(
                 text = label,
                 style = TextStyle(
@@ -591,25 +618,27 @@ fun HyperionCheckboxRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            MiuixCheckbox(
-                state = ToggleableState(checked),
-                onClick = {
-                    val next = !checked
-                    performLightToggleHaptic(view, next, haptics)
-                    onCheckedChange(next)
-                },
-                enabled = enabled,
-                colors = MiuixCheckboxDefaults.checkboxColors(
-                    checkedForegroundColor = Color.White,
-                    uncheckedForegroundColor = Color.Transparent,
-                    disabledCheckedForegroundColor = Color.White.copy(alpha = 0.6f),
-                    disabledUncheckedForegroundColor = Color.Transparent,
-                    checkedBackgroundColor = colors.toggle,
-                    uncheckedBackgroundColor = uncheckedBg,
-                    disabledCheckedBackgroundColor = colors.toggle.copy(alpha = 0.45f),
-                    disabledUncheckedBackgroundColor = uncheckedBg.copy(alpha = 0.45f),
-                ),
-            )
+            CompositionLocalProvider(LocalHapticFeedback provides NoOpHapticFeedback) {
+                MiuixCheckbox(
+                    state = ToggleableState(checked),
+                    onClick = {
+                        val next = !checked
+                        performLightToggleHaptic(view, next, haptics)
+                        onCheckedChange(next)
+                    },
+                    enabled = enabled,
+                    colors = MiuixCheckboxDefaults.checkboxColors(
+                        checkedForegroundColor = Color.White,
+                        uncheckedForegroundColor = Color.Transparent,
+                        disabledCheckedForegroundColor = Color.White.copy(alpha = 0.6f),
+                        disabledUncheckedForegroundColor = Color.Transparent,
+                        checkedBackgroundColor = colors.toggle,
+                        uncheckedBackgroundColor = uncheckedBg,
+                        disabledCheckedBackgroundColor = colors.toggle.copy(alpha = 0.45f),
+                        disabledUncheckedBackgroundColor = uncheckedBg.copy(alpha = 0.45f),
+                    ),
+                )
+            }
             BasicText(
                 text = label,
                 style = TextStyle(color = colors.content, fontSize = 13.5.sp),
@@ -662,6 +691,8 @@ fun HyperionPullToRefresh(
         val colors = LocalHyperionColors.current
         val chromeState = LocalHyperionChromeState.current
         val density = LocalDensity.current
+        val view = LocalView.current
+        val hapticsEnabled = LocalHapticsEnabled.current
         val scope = rememberCoroutineScope()
         val curRefreshing by rememberUpdatedState(isRefreshing)
         val curOnRefresh by rememberUpdatedState(onRefresh)
@@ -672,12 +703,15 @@ fun HyperionPullToRefresh(
         val indicatorSize = 36.dp
         val indicatorSizePx = with(density) { indicatorSize.toPx() }
         val pullOffset = remember { Animatable(0f) }
+        var crossedTrigger by remember { mutableStateOf(false) }
 
         LaunchedEffect(isRefreshing) {
             if (isRefreshing) {
                 chromeState?.show()
+                crossedTrigger = true
                 pullOffset.animateTo(restingPx, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             } else {
+                crossedTrigger = false
                 pullOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
             }
         }
@@ -688,7 +722,9 @@ fun HyperionPullToRefresh(
                     // Only collapse pull offset when scrolling back up; NEVER lock scrolling while refreshing
                     if (source == NestedScrollSource.UserInput && available.y < 0f && !curRefreshing && pullOffset.value > 0f) {
                         val consumed = available.y.coerceAtLeast(-pullOffset.value)
-                        scope.launch { pullOffset.snapTo((pullOffset.value + consumed).coerceAtLeast(0f)) }
+                        val next = (pullOffset.value + consumed).coerceAtLeast(0f)
+                        if (next < triggerPx * 0.85f) crossedTrigger = false
+                        scope.launch { pullOffset.snapTo(next) }
                         return Offset(0f, consumed)
                     }
                     return Offset.Zero
@@ -702,6 +738,10 @@ fun HyperionPullToRefresh(
                     if (source == NestedScrollSource.UserInput && available.y > 0f && !curRefreshing) {
                         chromeState?.show()
                         val next = (pullOffset.value + available.y * 0.52f).coerceIn(0f, maxDragPx)
+                        if (next >= triggerPx && !crossedTrigger) {
+                            crossedTrigger = true
+                            performEdgeHaptic(view, hapticsEnabled)
+                        }
                         scope.launch { pullOffset.snapTo(next) }
                         return Offset(0f, available.y)
                     }

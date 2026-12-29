@@ -42,7 +42,7 @@ enum class AppLanguage(val code: String, val nativeName: String, val englishName
 data class ColorSwatch(val name: String, val hex: String, val color: Color)
 
 const val DEFAULT_TOGGLE_COLOR_HEX = "#34C759"
-const val DEFAULT_ACCENT_COLOR_HEX = "#FFCC00"
+const val DEFAULT_ACCENT_COLOR_HEX = "#FF9500"
 const val DEFAULT_ACTIVE_TAB_COLOR_HEX = "#007AFF"
 
 val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
@@ -60,6 +60,8 @@ val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
 data class AppSettings(
     val liquidGlassEnabled: Boolean = false,
     val frostedGlassEnabled: Boolean = false,
+    val progressiveStatusBlurEnabled: Boolean = false,
+    val amoledEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.EN,
     val hapticsEnabled: Boolean = true,
@@ -89,6 +91,8 @@ object AppPreferences {
     private const val PREFS_NAME = "hyperion_prefs"
     private const val KEY_LIQUID_GLASS = "liquid_glass_enabled"
     private const val KEY_FROSTED_GLASS = "frosted_glass_enabled"
+    private const val KEY_PROGRESSIVE_STATUS_BLUR = "progressive_status_blur_enabled"
+    private const val KEY_AMOLED = "amoled_enabled"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_HAPTICS = "haptics_enabled"
@@ -111,6 +115,8 @@ object AppPreferences {
     private fun read(sp: SharedPreferences): AppSettings = AppSettings(
         liquidGlassEnabled = sp.getBoolean(KEY_LIQUID_GLASS, false),
         frostedGlassEnabled = sp.getBoolean(KEY_FROSTED_GLASS, false),
+        progressiveStatusBlurEnabled = sp.getBoolean(KEY_PROGRESSIVE_STATUS_BLUR, false),
+        amoledEnabled = sp.getBoolean(KEY_AMOLED, false),
         themeMode = ThemeMode.fromKey(sp.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key)),
         language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.EN.code)),
         hapticsEnabled = sp.getBoolean(KEY_HAPTICS, true),
@@ -139,6 +145,16 @@ object AppPreferences {
     fun setFrostedGlassEnabled(enabled: Boolean) = update { ed, cur ->
         ed.putBoolean(KEY_FROSTED_GLASS, enabled)
         cur.copy(frostedGlassEnabled = enabled)
+    }
+
+    fun setProgressiveStatusBlurEnabled(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_PROGRESSIVE_STATUS_BLUR, enabled)
+        cur.copy(progressiveStatusBlurEnabled = enabled)
+    }
+
+    fun setAmoledEnabled(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_AMOLED, enabled)
+        cur.copy(amoledEnabled = enabled)
     }
 
     fun setThemeMode(mode: ThemeMode) = update { ed, cur ->

@@ -22,6 +22,9 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
@@ -50,13 +54,24 @@ fun LiquidApplePullToRefresh(
     val state = rememberPullToRefreshState()
     val chromeState = LocalHyperionChromeState.current
     val density = LocalDensity.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
 
     val pullFraction = state.distanceFraction.coerceIn(0f, 1.5f)
     val dragShiftPx = with(density) { 58.dp.toPx() }
     val restingShiftPx = with(density) { 56.dp.toPx() }
+    var triggerTicked by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing) chromeState?.show()
+    LaunchedEffect(pullFraction, isRefreshing) {
+        if (isRefreshing) {
+            chromeState?.show()
+            triggerTicked = true
+        } else if (pullFraction >= 1f && !triggerTicked) {
+            triggerTicked = true
+            performEdgeHaptic(view, hapticsEnabled)
+        } else if (pullFraction < 0.2f) {
+            triggerTicked = false
+        }
     }
 
     val targetShiftPx = if (isRefreshing) {

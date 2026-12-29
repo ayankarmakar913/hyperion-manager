@@ -122,6 +122,7 @@ fun LiquidSegmentedTabs(
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
         var currentIndex by remember { mutableIntStateOf(safeSelected) }
+        var lastTickIndex by remember { mutableIntStateOf(safeSelected) }
 
         val dampedDragAnimation = remember(animationScope, count) {
             DampedDragAnimation(
@@ -131,14 +132,15 @@ fun LiquidSegmentedTabs(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = SEG_DRAG_SCALE_MARKER,
-                onDragStarted = {},
+                onDragStarted = {
+                    lastTickIndex = targetValue.fastRoundToInt().fastCoerceIn(0, count - 1)
+                },
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, count - 1)
                     val changed = targetIndex != currentIndex
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
                     if (changed) {
-                        performLightToggleHaptic(view, true, hapticsEnabled)
                         curOnSelected(targetIndex)
                     }
                     animationScope.launch {
@@ -146,10 +148,14 @@ fun LiquidSegmentedTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / itemWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (count - 1).toFloat())
-                    )
+                    val next = (targetValue + dragAmount.x / itemWidth * if (isLtr) 1f else -1f)
+                        .fastCoerceIn(0f, (count - 1).toFloat())
+                    val hovered = next.fastRoundToInt().fastCoerceIn(0, count - 1)
+                    if (hovered != lastTickIndex) {
+                        lastTickIndex = hovered
+                        performLightToggleHaptic(view, true, hapticsEnabled)
+                    }
+                    updateValue(next)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }

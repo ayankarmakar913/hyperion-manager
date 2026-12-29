@@ -9,8 +9,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
 import io.github.ayankarmakar913.hyperion.data.AppSettings
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACCENT_COLOR_HEX
@@ -29,14 +33,21 @@ import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColorScheme
 
 // Semantic defaults shared across screens
-val HyperionAccent = Color(0xFFFFCC00)
+val HyperionAccent = Color(0xFFFF9500)
 val HyperionGreen = Color(0xFF34C759)
 val HyperionAmber = Color(0xFFF59E0B)
 val HyperionRed = Color(0xFFFF3B30)
 
 val LocalLiquidGlassEnabled = compositionLocalOf { false }
 val LocalFrostedGlassEnabled = compositionLocalOf { false }
+val LocalProgressiveStatusBlurEnabled = compositionLocalOf { false }
+val LocalAmoledEnabled = compositionLocalOf { false }
 val LocalAppSettings = compositionLocalOf { AppSettings() }
+
+/** Suppresses internal Compose/Miuix haptic feedback when app Haptics toggle is OFF (or replaced). */
+object NoOpHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
 
 /** Returns dark ink on bright fills (e.g. yellow accent), white ink on dark/saturated fills. */
 fun contrastOn(background: Color): Color =
@@ -54,6 +65,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
 
     val base = if (isDark) DarkGlassColors else LightGlassColors
     val frosted = settings.frostedGlassEnabled
+    val amoled = isDark && settings.amoledEnabled
     val accent = parseHexColor(settings.accentColorHex, parseHexColor(DEFAULT_ACCENT_COLOR_HEX, HyperionAccent))
     val toggle = parseHexColor(settings.toggleColorHex, parseHexColor(DEFAULT_TOGGLE_COLOR_HEX, HyperionGreen))
     val activeTab = parseHexColor(settings.activeTabColorHex, parseHexColor(DEFAULT_ACTIVE_TAB_COLOR_HEX, Color(0xFF007AFF)))
@@ -63,6 +75,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         toggle = toggle,
         activeTab = activeTab,
         background = when {
+            amoled -> Color(0xFF000000)
             frosted && !isDark -> Color(0xFFECEFF5)
             frosted && isDark -> Color(0xFF000000)
             settings.liquidGlassEnabled -> base.background
@@ -70,6 +83,8 @@ fun HyperionTheme(content: @Composable () -> Unit) {
             else -> Color(0xFFF7F7F7)
         },
         cardSurface = when {
+            amoled && frosted -> Color(0xFF0B0B0F).copy(alpha = 0.66f)
+            amoled -> Color(0xFF000000)
             frosted && !isDark -> Color(0xFFFFFFFF).copy(alpha = 0.62f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.56f)
             settings.liquidGlassEnabled -> base.cardSurface
@@ -77,25 +92,33 @@ fun HyperionTheme(content: @Composable () -> Unit) {
             else -> Color(0xFFFFFFFF)
         },
         cardBorder = when {
+            amoled && frosted -> Color.White.copy(alpha = 0.18f)
+            amoled -> Color.White.copy(alpha = 0.14f)
             frosted && !isDark -> Color.White.copy(alpha = 0.72f)
             frosted && isDark -> Color.White.copy(alpha = 0.22f)
             else -> base.cardBorder
         },
         chromeSurface = when {
+            amoled && frosted -> Color(0xFF0A0A0D).copy(alpha = 0.60f)
+            amoled -> Color(0xFF000000).copy(alpha = 0.96f)
             frosted && !isDark -> Color.White.copy(alpha = 0.58f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.54f)
             else -> base.chromeSurface
         },
         dialogSurface = when {
+            amoled && frosted -> Color(0xFF0C0C10).copy(alpha = 0.72f)
+            amoled -> Color(0xFF08080A)
             frosted && !isDark -> Color(0xFFFAFAFC).copy(alpha = 0.68f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.64f)
             else -> base.dialogSurface
         },
         fieldSurface = when {
+            amoled -> Color.White.copy(alpha = 0.08f)
             frosted && !isDark -> Color.White.copy(alpha = 0.45f)
             frosted && isDark -> Color.White.copy(alpha = 0.10f)
             else -> base.fieldSurface
         },
+        divider = if (amoled) Color.White.copy(alpha = 0.12f) else base.divider,
     )
 
     val m3Scheme = if (isDark) {
@@ -124,11 +147,19 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         miuixLightColorScheme(primary = accent)
     }
 
+    val systemHaptics = LocalHapticFeedback.current
+    val effectiveHaptics = remember(settings.hapticsEnabled, systemHaptics) {
+        if (settings.hapticsEnabled) systemHaptics else NoOpHapticFeedback
+    }
+
     CompositionLocalProvider(
         LocalHyperionColors provides resolvedColors,
         LocalLiquidGlassEnabled provides settings.liquidGlassEnabled,
         LocalFrostedGlassEnabled provides frosted,
+        LocalProgressiveStatusBlurEnabled provides settings.progressiveStatusBlurEnabled,
+        LocalAmoledEnabled provides amoled,
         LocalHapticsEnabled provides settings.hapticsEnabled,
+        LocalHapticFeedback provides effectiveHaptics,
         LocalHyperionStrings provides stringsFor(settings.language),
         LocalAppSettings provides settings,
     ) {
