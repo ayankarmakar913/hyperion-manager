@@ -326,10 +326,10 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                     )
                 }
                 Icon(
-                    imageVector = Icons.Filled.ChevronRight,
+                    imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
                     tint = colors.contentSecondary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
             HyperionDivider()
