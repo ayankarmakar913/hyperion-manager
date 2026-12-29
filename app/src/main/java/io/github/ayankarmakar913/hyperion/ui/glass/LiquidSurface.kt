@@ -87,6 +87,8 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -217,6 +219,7 @@ fun LiquidGlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalHyperionColors.current
+    val frosted = LocalFrostedGlassEnabled.current
     val fill = if (surfaceColor != Color.Unspecified) surfaceColor else colors.cardSurface
     val shape = remember(cornerRadius) { RoundedRectangle(cornerRadius) }
 
@@ -226,10 +229,10 @@ fun LiquidGlassCard(
             .then(
                 if (colors.isLight) {
                     Modifier.shadow(
-                        elevation = 4.dp,
+                        elevation = if (frosted) 8.dp else 4.dp,
                         shape = shape,
-                        ambientColor = Color.Black.copy(alpha = 0.06f),
-                        spotColor = Color.Black.copy(alpha = 0.06f),
+                        ambientColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
+                        spotColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
                     )
                 } else {
                     Modifier
@@ -237,7 +240,7 @@ fun LiquidGlassCard(
             )
             .clip(shape)
             .background(fill, shape)
-            .border(0.75.dp, colors.cardBorder, shape)
+            .border(if (frosted) 1.dp else 0.75.dp, colors.cardBorder, shape)
             .padding(vertical = 4.dp),
         content = content,
     )
@@ -732,8 +735,10 @@ fun LiquidDialogCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalHyperionColors.current
+    val frosted = LocalFrostedGlassEnabled.current
     val effectiveTitleColor = if (titleColor != Color.Unspecified) titleColor else colors.content
     val shape = remember { RoundedRectangle(34.dp) }
+    val dlgBlur = if (frosted) 26.dp else if (colors.isLight) 20.dp else 18.dp
 
     Column(
         modifier = modifier
@@ -746,7 +751,7 @@ fun LiquidDialogCard(
                         brightness = if (colors.isLight) 0.12f else 0f,
                         saturation = 1.35f,
                     )
-                    blur(if (colors.isLight) 20.dp.toPx() else 18.dp.toPx())
+                    blur(dlgBlur.toPx())
                     lens(18.dp.toPx(), 32.dp.toPx(), depthEffect = true)
                 },
                 highlight = { Highlight.Plain },
@@ -817,7 +822,7 @@ fun LiquidResultDialog(
             ) {
                 BasicText(
                     text = "OK",
-                    style = TextStyle(Color.White, 14.5.sp, FontWeight.SemiBold),
+                    style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
                 )
             }
         },

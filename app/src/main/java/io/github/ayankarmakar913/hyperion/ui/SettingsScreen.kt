@@ -50,12 +50,16 @@ import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.BuildConfig
 import io.github.ayankarmakar913.hyperion.data.AppLanguage
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
+import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACCENT_COLOR_HEX
+import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACTIVE_TAB_COLOR_HEX
+import io.github.ayankarmakar913.hyperion.data.DEFAULT_TOGGLE_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DeviceInfoRepository
 import io.github.ayankarmakar913.hyperion.data.HYPERION_COLOR_SWATCHES
 import io.github.ayankarmakar913.hyperion.data.ReleaseInfo
 import io.github.ayankarmakar913.hyperion.data.ThemeMode
 import io.github.ayankarmakar913.hyperion.data.UpdateRepository
 import io.github.ayankarmakar913.hyperion.data.normalizeHexOrEmpty
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
@@ -137,6 +141,34 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             }
             HyperionDivider()
 
+            // Frosted Glass toggle (applies across both Liquid Glass and Miuix modes)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    BasicText(
+                        text = s.frostedGlass,
+                        style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        text = s.frostedGlassSub,
+                        style = TextStyle(colors.contentSecondary, 12.sp),
+                    )
+                }
+                HyperionToggle(
+                    checked = settings.frostedGlassEnabled,
+                    onCheckedChange = { AppPreferences.setFrostedGlassEnabled(it) },
+                    backdrop = backdrop,
+                    accentColor = colors.toggle,
+                )
+            }
+            HyperionDivider()
+
             // Theme Mode: System / Light / Dark
             Column(
                 modifier = Modifier
@@ -166,6 +198,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             ColorPickerSection(
                 title = s.toggleColor,
                 selectedHex = settings.toggleColorHex,
+                defaultHex = DEFAULT_TOGGLE_COLOR_HEX,
                 defaultLabel = s.defaultColor,
                 applyLabel = s.applyHex,
                 hexPlaceholder = s.hexPlaceholder,
@@ -177,6 +210,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             ColorPickerSection(
                 title = s.buttonAccentColor,
                 selectedHex = settings.accentColorHex,
+                defaultHex = DEFAULT_ACCENT_COLOR_HEX,
                 defaultLabel = s.defaultColor,
                 applyLabel = s.applyHex,
                 hexPlaceholder = s.hexPlaceholder,
@@ -188,6 +222,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             ColorPickerSection(
                 title = s.activeTabColor,
                 selectedHex = settings.activeTabColorHex,
+                defaultHex = DEFAULT_ACTIVE_TAB_COLOR_HEX,
                 defaultLabel = s.defaultColor,
                 applyLabel = s.applyHex,
                 hexPlaceholder = s.hexPlaceholder,
@@ -273,12 +308,12 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                         val res = UpdateRepository.checkLatestRelease()
                         checkingUpdate = false
                         res.onSuccess { rel ->
-                            if (rel.isNewer) {
+                            if (rel != null && rel.isNewer) {
                                 pendingRelease = rel
                             } else {
                                 dialogResult = Triple(
                                     s.upToDateTitle,
-                                    "${s.upToDateBody}\n(v${BuildConfig.VERSION_NAME} / ${rel.tagName})",
+                                    s.upToDateBody,
                                     colors.green,
                                 )
                             }
@@ -329,21 +364,14 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
         HyperionCard {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
                 HyperionInfoRow(s.version, "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                HyperionInfoRow(s.developer, "ayankarmakar913 (@Khabylame7)")
+                HyperionInfoRow(s.developer, "Zed On")
                 HyperionInfoRow(s.license, "MIT License")
-                HyperionInfoRow(s.uiCredits, "AndroidLiquidGlass, Miuix, libsu")
             }
             HyperionDivider()
             LinkRow(
                 title = s.repository,
-                url = UpdateRepository.REPO_URL,
+                url = null,
                 onClick = { openUrl(UpdateRepository.REPO_URL) },
-            )
-            HyperionDivider()
-            LinkRow(
-                title = s.kernelReleases,
-                url = UpdateRepository.KERNELS_REPO_URL,
-                onClick = { openUrl(UpdateRepository.KERNELS_REPO_URL) },
             )
         }
     }
@@ -438,6 +466,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
 private fun ColorPickerSection(
     title: String,
     selectedHex: String,
+    defaultHex: String,
     defaultLabel: String,
     applyLabel: String,
     hexPlaceholder: String,
@@ -462,11 +491,11 @@ private fun ColorPickerSection(
                 text = title,
                 style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
             )
-            if (selectedHex.isNotBlank()) {
+            if (!selectedHex.equals(defaultHex, ignoreCase = true)) {
                 BasicText(
                     text = defaultLabel,
                     style = TextStyle(colors.accent, 12.sp, FontWeight.Medium),
-                    modifier = Modifier.clickable { onSelectHex("") },
+                    modifier = Modifier.clickable { onSelectHex(defaultHex) },
                 )
             }
         }
@@ -496,7 +525,7 @@ private fun ColorPickerSection(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = swatch.name,
-                            tint = Color.White,
+                            tint = contrastOn(swatch.color),
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -584,7 +613,7 @@ private fun ActionRow(
 @Composable
 private fun LinkRow(
     title: String,
-    url: String,
+    url: String?,
     onClick: () -> Unit,
 ) {
     val colors = LocalHyperionColors.current
@@ -592,7 +621,7 @@ private fun LinkRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -600,10 +629,12 @@ private fun LinkRow(
                 text = title,
                 style = TextStyle(colors.content, 14.5.sp, FontWeight.Medium),
             )
-            BasicText(
-                text = url,
-                style = TextStyle(colors.accent, 11.sp, fontFamily = FontFamily.Monospace),
-            )
+            if (!url.isNullOrBlank()) {
+                BasicText(
+                    text = url,
+                    style = TextStyle(colors.accent, 11.sp, fontFamily = FontFamily.Monospace),
+                )
+            }
         }
         Icon(
             imageVector = Icons.Filled.ChevronRight,

@@ -35,6 +35,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
 
 @Composable
@@ -121,7 +122,7 @@ fun UpdateAvailableDialog(
             ) {
                 BasicText(
                     text = s.download,
-                    style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold),
+                    style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold),
                 )
             }
         },

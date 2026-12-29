@@ -57,6 +57,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -84,13 +85,15 @@ fun LiquidSegmentedTabs(
     val safeSelected = selectedIndex.coerceIn(0, count - 1)
     val colors = LocalHyperionColors.current
     val isLightTheme = colors.isLight
+    val frosted = LocalFrostedGlassEnabled.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
-    val containerColor = if (isLightTheme) {
-        Color.Black.copy(alpha = 0.06f)
-    } else {
-        Color.White.copy(alpha = 0.10f)
+    val containerColor = when {
+        frosted -> colors.chromeSurface
+        isLightTheme -> Color.Black.copy(alpha = 0.06f)
+        else -> Color.White.copy(alpha = 0.10f)
     }
+    val segBlur = if (frosted) 12.dp else 2.dp
     val innerHeight = (barHeight - 8.dp).coerceAtLeast(24.dp)
 
     val segBackdrop = rememberLayerBackdrop()
@@ -187,7 +190,7 @@ fun LiquidSegmentedTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(2.dp.toPx())
+                        blur(segBlur.toPx())
                         lens(10.dp.toPx(), 20.dp.toPx())
                     },
                     highlight = { Highlight.Default },

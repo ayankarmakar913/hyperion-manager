@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -125,7 +126,9 @@ import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 
@@ -161,6 +164,7 @@ private fun HyperionRootGate() {
     val s = LocalHyperionStrings.current
     val settings = LocalAppSettings.current
     val glassEnabled = LocalLiquidGlassEnabled.current
+    val frosted = LocalFrostedGlassEnabled.current
     val view = LocalView.current
 
     // Sync system bar icon contrast with active Light/Dark theme (including forced overrides)
@@ -287,7 +291,7 @@ private fun HyperionRootGate() {
                                     shape = { Capsule() },
                                     effects = {
                                         vibrancy()
-                                        blur(2.dp.toPx())
+                                        blur((if (frosted) 16.dp else 2.dp).toPx())
                                         lens(12.dp.toPx(), 24.dp.toPx())
                                     },
                                     highlight = { Highlight.Default },
@@ -402,17 +406,25 @@ private fun HyperionRootGate() {
                     }
                 }
             } else {
-                // === NATIVE MIUIX MODE (floating opaque pill top bar + Miuix FloatingNavigationBar) ===
+                // === NATIVE MIUIX MODE (floating pill top bar + draggable Miuix pill bottom bar) ===
                 val pillBg = if (colors.isLight) Color(0xFFFFFFFF) else Color(0xFF1C1C1E)
                 val pillShadowAlpha = if (colors.isLight) 0.12f else 0.45f
+                val iconBtnBg = when {
+                    frosted && colors.isLight -> Color.White.copy(alpha = 0.58f)
+                    frosted && !colors.isLight -> Color(0xFF2C2C32).copy(alpha = 0.54f)
+                    colors.isLight -> Color(0xFFEBEBF0)
+                    else -> Color(0xFF2C2C2E)
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(colors.background),
+                        .layerBackdrop(dialogBackdrop),
                 ) {
-                    Box(
+                    LiquidGlassBackground(
+                        backdrop = bgBackdrop,
                         modifier = Modifier
                             .fillMaxSize()
+                            .layerBackdrop(contentBackdrop)
                             .nestedScroll(chromeState.nestedScrollConnection),
                     ) {
                         HyperionBodyContent(
@@ -433,7 +445,7 @@ private fun HyperionRootGate() {
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
-                    // Floating Miuix opaque pill top bar
+                    // Floating Miuix pill top bar (solid opaque or live blurred frosted glass)
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -449,15 +461,38 @@ private fun HyperionRootGate() {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(
-                                    elevation = 6.dp,
-                                    shape = CircleShape,
-                                    ambientColor = Color.Black.copy(alpha = pillShadowAlpha),
-                                    spotColor = Color.Black.copy(alpha = pillShadowAlpha),
+                                .then(
+                                    if (frosted) {
+                                        Modifier
+                                            .drawBackdrop(
+                                                backdrop = contentBackdrop,
+                                                shape = { CircleShape },
+                                                effects = {
+                                                    vibrancy()
+                                                    blur(16.dp.toPx())
+                                                },
+                                                shadow = {
+                                                    Shadow(
+                                                        radius = 12.dp,
+                                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
+                                                    )
+                                                },
+                                                onDrawSurface = { drawRect(colors.chromeSurface) },
+                                            )
+                                            .border(0.75.dp, colors.cardBorder, CircleShape)
+                                    } else {
+                                        Modifier
+                                            .shadow(
+                                                elevation = 6.dp,
+                                                shape = CircleShape,
+                                                ambientColor = Color.Black.copy(alpha = pillShadowAlpha),
+                                                spotColor = Color.Black.copy(alpha = pillShadowAlpha),
+                                            )
+                                            .clip(CircleShape)
+                                            .background(pillBg, CircleShape)
+                                            .border(0.75.dp, colors.cardBorder, CircleShape)
+                                    }
                                 )
-                                .clip(CircleShape)
-                                .background(pillBg, CircleShape)
-                                .border(0.75.dp, colors.cardBorder, CircleShape)
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -470,7 +505,7 @@ private fun HyperionRootGate() {
                                     MiuixIconButton(
                                         onClick = { showSettings = false },
                                         enabled = chromeState.barsVisible,
-                                        backgroundColor = if (colors.isLight) Color(0xFFEBEBF0) else Color(0xFF2C2C2E),
+                                        backgroundColor = iconBtnBg,
                                         cornerRadius = 17.dp,
                                         minWidth = 34.dp,
                                         minHeight = 34.dp,
@@ -506,7 +541,7 @@ private fun HyperionRootGate() {
                                 MiuixIconButton(
                                     onClick = { showSettings = true },
                                     enabled = chromeState.barsVisible,
-                                    backgroundColor = if (colors.isLight) Color(0xFFEBEBF0) else Color(0xFF2C2C2E),
+                                    backgroundColor = iconBtnBg,
                                     cornerRadius = 18.dp,
                                     minWidth = 36.dp,
                                     minHeight = 36.dp,
@@ -531,6 +566,8 @@ private fun HyperionRootGate() {
                             enabled = chromeState.barsVisible,
                             pillBg = pillBg,
                             shadowAlpha = pillShadowAlpha,
+                            backdrop = contentBackdrop,
+                            frosted = frosted,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
@@ -570,6 +607,8 @@ private fun MiuixPillBottomBar(
     enabled: Boolean,
     pillBg: Color,
     shadowAlpha: Float,
+    backdrop: Backdrop,
+    frosted: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHyperionColors.current
@@ -607,15 +646,38 @@ private fun MiuixPillBottomBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 6.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = shadowAlpha),
-                spotColor = Color.Black.copy(alpha = shadowAlpha),
+            .then(
+                if (frosted) {
+                    Modifier
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { CircleShape },
+                            effects = {
+                                vibrancy()
+                                blur(16.dp.toPx())
+                            },
+                            shadow = {
+                                Shadow(
+                                    radius = 12.dp,
+                                    color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
+                                )
+                            },
+                            onDrawSurface = { drawRect(colors.chromeSurface) },
+                        )
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                } else {
+                    Modifier
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = shadowAlpha),
+                            spotColor = Color.Black.copy(alpha = shadowAlpha),
+                        )
+                        .clip(CircleShape)
+                        .background(pillBg, CircleShape)
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                }
             )
-            .clip(CircleShape)
-            .background(pillBg, CircleShape)
-            .border(0.75.dp, colors.cardBorder, CircleShape)
             .height(54.dp)
             .padding(4.dp),
     ) {
@@ -698,10 +760,11 @@ private fun MiuixPillBottomBar(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val selectedInk = contrastOn(colors.activeTab)
                     tabs.forEachIndexed { index, tab ->
                         val selected = index == activeVisualIndex
                         val tint by animateColorAsState(
-                            targetValue = if (selected) Color.White else colors.contentSecondary,
+                            targetValue = if (selected) selectedInk else colors.contentSecondary,
                             label = "miuix_nav_item_tint",
                         )
                         Column(
@@ -854,7 +917,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                     ) {
                         BasicText(
                             text = s.retryRoot,
-                            style = TextStyle(Color.White, 14.5.sp, FontWeight.SemiBold),
+                            style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
                         )
                     }
                 }

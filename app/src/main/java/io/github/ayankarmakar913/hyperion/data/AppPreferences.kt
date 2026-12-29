@@ -41,8 +41,13 @@ enum class AppLanguage(val code: String, val nativeName: String, val englishName
 
 data class ColorSwatch(val name: String, val hex: String, val color: Color)
 
+const val DEFAULT_TOGGLE_COLOR_HEX = "#34C759"
+const val DEFAULT_ACCENT_COLOR_HEX = "#FFCC00"
+const val DEFAULT_ACTIVE_TAB_COLOR_HEX = "#007AFF"
+
 val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
     ColorSwatch("Green", "#34C759", Color(0xFF34C759)),
+    ColorSwatch("Yellow", "#FFCC00", Color(0xFFFFCC00)),
     ColorSwatch("Blue", "#007AFF", Color(0xFF007AFF)),
     ColorSwatch("Cyan", "#00B8D9", Color(0xFF00B8D9)),
     ColorSwatch("Indigo", "#5856D6", Color(0xFF5856D6)),
@@ -53,13 +58,14 @@ val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
 )
 
 data class AppSettings(
-    val liquidGlassEnabled: Boolean = true,
+    val liquidGlassEnabled: Boolean = false,
+    val frostedGlassEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.EN,
     val hapticsEnabled: Boolean = true,
-    val toggleColorHex: String = "",
-    val accentColorHex: String = "",
-    val activeTabColorHex: String = "",
+    val toggleColorHex: String = DEFAULT_TOGGLE_COLOR_HEX,
+    val accentColorHex: String = DEFAULT_ACCENT_COLOR_HEX,
+    val activeTabColorHex: String = DEFAULT_ACTIVE_TAB_COLOR_HEX,
     val dismissedUpdateTag: String = "",
 )
 
@@ -82,6 +88,7 @@ fun normalizeHexOrEmpty(input: String): String {
 object AppPreferences {
     private const val PREFS_NAME = "hyperion_prefs"
     private const val KEY_LIQUID_GLASS = "liquid_glass_enabled"
+    private const val KEY_FROSTED_GLASS = "frosted_glass_enabled"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_HAPTICS = "haptics_enabled"
@@ -102,13 +109,17 @@ object AppPreferences {
     }
 
     private fun read(sp: SharedPreferences): AppSettings = AppSettings(
-        liquidGlassEnabled = sp.getBoolean(KEY_LIQUID_GLASS, true),
+        liquidGlassEnabled = sp.getBoolean(KEY_LIQUID_GLASS, false),
+        frostedGlassEnabled = sp.getBoolean(KEY_FROSTED_GLASS, false),
         themeMode = ThemeMode.fromKey(sp.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key)),
         language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.EN.code)),
         hapticsEnabled = sp.getBoolean(KEY_HAPTICS, true),
-        toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, "").orEmpty(),
-        accentColorHex = sp.getString(KEY_ACCENT_COLOR, "").orEmpty(),
-        activeTabColorHex = sp.getString(KEY_ACTIVE_TAB_COLOR, "").orEmpty(),
+        toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, DEFAULT_TOGGLE_COLOR_HEX)
+            .orEmpty().ifBlank { DEFAULT_TOGGLE_COLOR_HEX },
+        accentColorHex = sp.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR_HEX)
+            .orEmpty().ifBlank { DEFAULT_ACCENT_COLOR_HEX },
+        activeTabColorHex = sp.getString(KEY_ACTIVE_TAB_COLOR, DEFAULT_ACTIVE_TAB_COLOR_HEX)
+            .orEmpty().ifBlank { DEFAULT_ACTIVE_TAB_COLOR_HEX },
         dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
     )
 
@@ -123,6 +134,11 @@ object AppPreferences {
     fun setLiquidGlassEnabled(enabled: Boolean) = update { ed, cur ->
         ed.putBoolean(KEY_LIQUID_GLASS, enabled)
         cur.copy(liquidGlassEnabled = enabled)
+    }
+
+    fun setFrostedGlassEnabled(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_FROSTED_GLASS, enabled)
+        cur.copy(frostedGlassEnabled = enabled)
     }
 
     fun setThemeMode(mode: ThemeMode) = update { ed, cur ->

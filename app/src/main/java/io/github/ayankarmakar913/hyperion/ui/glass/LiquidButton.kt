@@ -29,6 +29,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -50,7 +51,14 @@ fun LiquidButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val isLight = LocalHyperionColors.current.isLight
-    val defaultSurface = if (isLight) Color(0xFFFAFAFA).copy(alpha = 0.55f) else Color(0xFF22242B).copy(alpha = 0.45f)
+    val frosted = LocalFrostedGlassEnabled.current
+    val defaultSurface = when {
+        frosted && isLight -> Color.White.copy(alpha = 0.62f)
+        frosted && !isLight -> Color(0xFF282A33).copy(alpha = 0.56f)
+        isLight -> Color(0xFFFAFAFA).copy(alpha = 0.55f)
+        else -> Color(0xFF22242B).copy(alpha = 0.45f)
+    }
+    val btnBlur = if (frosted) 12.dp else 2.dp
     val effectiveSurface = if (surfaceColor.isSpecified) surfaceColor else if (tint.isSpecified) Color.Unspecified else defaultSurface
     val animationScope = rememberCoroutineScope()
     val interactiveHighlight = remember(animationScope) {
@@ -66,7 +74,7 @@ fun LiquidButton(
                 shape = { Capsule() },
                 effects = {
                     vibrancy()
-                    blur(2.dp.toPx())
+                    blur(btnBlur.toPx())
                     lens(12.dp.toPx(), 24.dp.toPx())
                 },
                 highlight = { Highlight.Default },

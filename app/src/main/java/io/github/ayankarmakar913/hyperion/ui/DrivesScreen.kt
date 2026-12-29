@@ -76,6 +76,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
 
 @Composable
@@ -536,13 +537,13 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = contrastOn(colors.accent),
                                 modifier = Modifier.size(18.dp),
                             )
                             BasicText(
                                 text = strings.addDirToSaf,
                                 style = TextStyle(
-                                    color = Color.White,
+                                    color = contrastOn(colors.accent),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -770,7 +771,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     tint = colors.accent,
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText(strings.unmount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                    BasicText(strings.unmount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
                 }
             },
         ) {
@@ -863,7 +864,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     enabled = customPath.isNotBlank(),
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText(strings.add, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                    BasicText(strings.add, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
                 }
             },
         ) {
@@ -935,7 +936,7 @@ private fun MountDeviceDialog(
                 tint = colors.accent,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText(strings.mount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
@@ -1061,7 +1062,7 @@ private fun CifsMountDialog(
                 tint = colors.accent,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText(strings.mount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
@@ -1127,7 +1128,7 @@ private fun NfsMountDialog(
                 tint = colors.accent,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText(strings.mount, style = TextStyle(Color.White, 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
             }
         },
     ) {

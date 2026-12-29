@@ -86,9 +86,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import com.kyant.backdrop.Backdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBadge
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidButton
@@ -107,12 +110,15 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidTextField
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -147,8 +153,15 @@ fun HyperionCard(
         LiquidGlassCard(modifier = modifier, content = content)
     } else {
         val colors = LocalHyperionColors.current
+        val frosted = LocalFrostedGlassEnabled.current
+        val cardShape = RoundedCornerShape(16.dp)
         MiuixCard(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .then(
+                    if (frosted) Modifier.border(0.75.dp, colors.cardBorder, cardShape)
+                    else Modifier
+                ),
             cornerRadius = 16.dp,
             colors = MiuixCardDefaults.defaultColors(color = colors.cardSurface),
             content = {
@@ -343,15 +356,26 @@ fun HyperionButton(
         )
     } else {
         val colors = LocalHyperionColors.current
+        val frosted = LocalFrostedGlassEnabled.current
         val bg = when {
             tint.isSpecified -> tint
+            frosted && colors.isLight -> Color.White.copy(alpha = 0.62f)
+            frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = 0.56f)
             colors.isLight -> Color(0xFFE5E5EA)
             else -> Color(0xFF2C2C2E)
         }
-        val fg = if (tint.isSpecified) Color.White else colors.content
+        val fg = if (tint.isSpecified) contrastOn(bg) else colors.content
         MiuixButton(
             onClick = onClick,
-            modifier = modifier.alpha(if (enabled) 1f else 0.55f),
+            modifier = modifier
+                .alpha(if (enabled) 1f else 0.55f)
+                .then(
+                    if (frosted && !tint.isSpecified) {
+                        Modifier.border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                    } else {
+                        Modifier
+                    }
+                ),
             enabled = enabled,
             cornerRadius = 14.dp,
             minWidth = 0.dp,
@@ -392,10 +416,19 @@ fun HyperionIconButton(
         )
     } else {
         val colors = LocalHyperionColors.current
-        val bg = if (colors.isLight) Color(0xFFEBEBF0) else Color(0xFF2C2C2E)
+        val frosted = LocalFrostedGlassEnabled.current
+        val bg = when {
+            frosted && colors.isLight -> Color.White.copy(alpha = 0.58f)
+            frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = 0.54f)
+            colors.isLight -> Color(0xFFEBEBF0)
+            else -> Color(0xFF2C2C2E)
+        }
         MiuixIconButton(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.then(
+                if (frosted) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
+                else Modifier
+            ),
             enabled = enabled,
             backgroundColor = bg,
             cornerRadius = size / 2,
@@ -436,10 +469,16 @@ fun HyperionTextField(
         )
     } else {
         val colors = LocalHyperionColors.current
+        val frosted = LocalFrostedGlassEnabled.current
         MiuixTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .then(
+                    if (frosted) Modifier.border(0.75.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                    else Modifier
+                ),
             insideMargin = DpSize(14.dp, 12.dp),
             backgroundColor = colors.fieldSurface,
             cornerRadius = 12.dp,
@@ -698,6 +737,7 @@ fun HyperionPullToRefresh(
                 content = content,
             )
             if (showIndicator) {
+                val frosted = LocalFrostedGlassEnabled.current
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -711,7 +751,18 @@ fun HyperionPullToRefresh(
                         .size(indicatorSize)
                         .shadow(4.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(if (colors.isLight) Color.White else Color(0xFF232326)),
+                        .background(
+                            when {
+                                frosted && colors.isLight -> Color.White.copy(alpha = 0.68f)
+                                frosted && !colors.isLight -> Color(0xFF23232A).copy(alpha = 0.64f)
+                                colors.isLight -> Color.White
+                                else -> Color(0xFF232326)
+                            },
+                        )
+                        .then(
+                            if (frosted) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
+                            else Modifier
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isRefreshing) {
@@ -775,11 +826,14 @@ private fun MiuixDraggableSegmentedBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHyperionColors.current
+    val frosted = LocalFrostedGlassEnabled.current
+    val backdrop = LocalAppBackdrop.current
     val view = LocalView.current
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val hapticsEnabled = LocalHapticsEnabled.current
     val scope = rememberCoroutineScope()
+    val onAccent = contrastOn(accent)
 
     val count = options.size.coerceAtLeast(1)
     val safeIndex = selectedIndex.coerceIn(0, count - 1)
@@ -810,8 +864,23 @@ private fun MiuixDraggableSegmentedBar(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(CircleShape)
-            .background(colors.fieldSurface, CircleShape)
+            .then(
+                if (frosted) {
+                    Modifier.drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { CircleShape },
+                        effects = {
+                            vibrancy()
+                            blur(12.dp.toPx())
+                        },
+                        onDrawSurface = { drawRect(colors.chromeSurface) },
+                    )
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(colors.fieldSurface, CircleShape)
+                }
+            )
             .border(0.75.dp, colors.cardBorder, CircleShape)
             .padding(4.dp),
     ) {
@@ -895,7 +964,7 @@ private fun MiuixDraggableSegmentedBar(
                     options.forEachIndexed { index, label ->
                         val selected = index == activeVisualIndex
                         val textColor by animateColorAsState(
-                            targetValue = if (selected) Color.White else colors.content,
+                            targetValue = if (selected) onAccent else colors.content,
                             label = "miuix_seg_text_color",
                         )
                         Box(
@@ -969,7 +1038,10 @@ fun HyperionDialog(
         val modalContent: @Composable () -> Unit = remember(key) {
             {
                 val c = LocalHyperionColors.current
+                val frosted = LocalFrostedGlassEnabled.current
+                val dlgBgBackdrop = LocalDialogBackdrop.current
                 val tColor = if (curTitleColor.isSpecified) curTitleColor else c.content
+                val dlgShape = RoundedCornerShape(28.dp)
                 BackHandler(onBack = { if (curBackdropDismiss) curDismiss() })
                 Box(
                     modifier = Modifier
@@ -989,8 +1061,25 @@ fun HyperionDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(if (c.isLight) Color(0xFFFFFFFF) else Color(0xFF1C1C1E))
+                            .then(
+                                if (frosted) {
+                                    Modifier
+                                        .drawBackdrop(
+                                            backdrop = dlgBgBackdrop,
+                                            shape = { dlgShape },
+                                            effects = {
+                                                vibrancy()
+                                                blur(22.dp.toPx())
+                                            },
+                                            onDrawSurface = { drawRect(c.dialogSurface) },
+                                        )
+                                        .border(0.75.dp, c.cardBorder, dlgShape)
+                                } else {
+                                    Modifier
+                                        .clip(dlgShape)
+                                        .background(if (c.isLight) Color(0xFFFFFFFF) else Color(0xFF1C1C1E))
+                                }
+                            )
                             .clickable(interactionSource = null, indication = null, onClick = {})
                             .padding(24.dp),
                     ) {
@@ -1067,7 +1156,7 @@ fun HyperionResultDialog(
                 ) {
                     BasicText(
                         text = strings.ok,
-                        style = TextStyle(Color.White, 14.5.sp, FontWeight.SemiBold),
+                        style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
                     )
                 }
             },

@@ -42,6 +42,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidTextField
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 
@@ -187,11 +188,11 @@ class UnlockLuksActivity : ComponentActivity() {
                                 },
                             ) {
                                 if (busy) {
-                                    LiquidSpinner(size = 16.dp, strokeWidth = 2.dp, color = Color.White)
+                                    LiquidSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.accent))
                                 } else {
                                     BasicText(
                                         text = "Unlock & Mount",
-                                        style = TextStyle(Color.White, 13.5.sp, FontWeight.SemiBold),
+                                        style = TextStyle(contrastOn(colors.accent), 13.5.sp, FontWeight.SemiBold),
                                     )
                                 }
                             }

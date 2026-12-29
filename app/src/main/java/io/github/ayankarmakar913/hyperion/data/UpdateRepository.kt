@@ -29,7 +29,7 @@ object UpdateRepository {
     const val KERNELS_REPO_URL = "https://github.com/ayankarmakar913/onclite-kernels"
     private const val LATEST_API = "https://api.github.com/repos/ayankarmakar913/hyperion-manager/releases/latest"
 
-    suspend fun checkLatestRelease(): Result<ReleaseInfo> = withContext(Dispatchers.IO) {
+    suspend fun checkLatestRelease(): Result<ReleaseInfo?> = withContext(Dispatchers.IO) {
         runCatching {
             val conn = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
@@ -39,7 +39,8 @@ object UpdateRepository {
             }
             val code = conn.responseCode
             if (code == 404) {
-                throw IllegalStateException("No published GitHub release found yet.")
+                conn.disconnect()
+                return@runCatching null
             }
             if (code !in 200..299) {
                 throw IllegalStateException("GitHub API returned HTTP $code")

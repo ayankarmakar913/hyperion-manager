@@ -57,6 +57,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -108,9 +109,11 @@ fun LiquidBottomTabs(
 ) {
     val colors = LocalHyperionColors.current
     val isLightTheme = colors.isLight
+    val frosted = LocalFrostedGlassEnabled.current
     val accentColor = colors.activeTab
-    // Truly frosted translucent panel that visibly blurs content scrolling underneath
+    // Frosted mode deepens blur and surface translucency while keeping all drag/pill physics untouched
     val containerColor = colors.chromeSurface
+    val barBlurDp = if (frosted) 16.dp else 2.dp
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -207,7 +210,7 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(2.dp.toPx())
+                        blur(barBlurDp.toPx())
                         lens(12.dp.toPx(), 24.dp.toPx())
                     },
                     highlight = { Highlight.Default },
