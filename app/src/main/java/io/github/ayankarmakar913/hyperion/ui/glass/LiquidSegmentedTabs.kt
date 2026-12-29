@@ -88,6 +88,7 @@ fun LiquidSegmentedTabs(
     val frosted = LocalFrostedGlassEnabled.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
     val containerColor = when {
         frosted -> colors.chromeSurface
         isLightTheme -> Color.Black.copy(alpha = 0.06f)
@@ -141,6 +142,7 @@ fun LiquidSegmentedTabs(
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
                     if (changed) {
+                        playClickSound(view, soundEnabled)
                         curOnSelected(targetIndex)
                     }
                     animationScope.launch {
@@ -239,6 +241,7 @@ fun LiquidSegmentedTabs(
                             if (index != currentIndex) {
                                 currentIndex = index
                                 performLightToggleHaptic(view, true, hapticsEnabled)
+                                playClickSound(view, soundEnabled)
                                 animationScope.launch {
                                     dampedDragAnimation.animateToValue(index.toFloat())
                                 }

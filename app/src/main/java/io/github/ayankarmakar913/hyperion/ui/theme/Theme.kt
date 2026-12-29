@@ -26,6 +26,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.DarkGlassColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LightGlassColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalTouchSoundsEnabled
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.i18n.stringsFor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -92,14 +93,15 @@ fun HyperionTheme(content: @Composable () -> Unit) {
             else -> Color(0xFFFFFFFF)
         },
         cardBorder = when {
-            amoled && frosted -> Color.White.copy(alpha = 0.18f)
-            amoled -> Color.White.copy(alpha = 0.14f)
+            amoled && frosted -> Color.White.copy(alpha = 0.24f)
+            amoled -> Color.White.copy(alpha = 0.20f)
             frosted && !isDark -> Color.White.copy(alpha = 0.72f)
             frosted && isDark -> Color.White.copy(alpha = 0.22f)
             else -> base.cardBorder
         },
         chromeSurface = when {
-            amoled && frosted -> Color(0xFF0A0A0D).copy(alpha = 0.60f)
+            amoled && frosted -> Color(0xFF0A0A0D).copy(alpha = 0.56f)
+            amoled && settings.liquidGlassEnabled -> Color(0xFF0C0C10).copy(alpha = 0.28f)
             amoled -> Color(0xFF000000).copy(alpha = 0.96f)
             frosted && !isDark -> Color.White.copy(alpha = 0.58f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.54f)
@@ -107,6 +109,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         },
         dialogSurface = when {
             amoled && frosted -> Color(0xFF0C0C10).copy(alpha = 0.72f)
+            amoled && settings.liquidGlassEnabled -> Color(0xFF0C0C10).copy(alpha = 0.66f)
             amoled -> Color(0xFF08080A)
             frosted && !isDark -> Color(0xFFFAFAFC).copy(alpha = 0.68f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.64f)
@@ -118,7 +121,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
             frosted && isDark -> Color.White.copy(alpha = 0.10f)
             else -> base.fieldSurface
         },
-        divider = if (amoled) Color.White.copy(alpha = 0.12f) else base.divider,
+        divider = if (amoled) Color.White.copy(alpha = 0.16f) else base.divider,
     )
 
     val m3Scheme = if (isDark) {
@@ -159,6 +162,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         LocalProgressiveStatusBlurEnabled provides settings.progressiveStatusBlurEnabled,
         LocalAmoledEnabled provides amoled,
         LocalHapticsEnabled provides settings.hapticsEnabled,
+        LocalTouchSoundsEnabled provides settings.touchSoundsEnabled,
         LocalHapticFeedback provides effectiveHaptics,
         LocalHyperionStrings provides stringsFor(settings.language),
         LocalAppSettings provides settings,

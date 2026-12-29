@@ -2,6 +2,7 @@ package io.github.ayankarmakar913.hyperion.ui.glass
 
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.view.SoundEffectConstants
 import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -52,6 +53,13 @@ import com.kyant.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
 
 val LocalHapticsEnabled = compositionLocalOf { true }
+val LocalTouchSoundsEnabled = compositionLocalOf { true }
+
+/** Plays standard Android UI click sound when app toggle is ON (still respects system sound settings). */
+fun playClickSound(view: View, soundEnabled: Boolean = true) {
+    if (!soundEnabled) return
+    view.playSoundEffect(SoundEffectConstants.CLICK)
+}
 
 // Adapted from Kyant0/AndroidLiquidGlass (Apache-2.0)
 fun performLightToggleHaptic(view: View, nextChecked: Boolean, hapticsEnabled: Boolean = true) {
@@ -111,6 +119,7 @@ fun LiquidToggle(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val view = LocalView.current
     val hapticsEnabled by rememberUpdatedState(LocalHapticsEnabled.current)
+    val touchSoundsEnabled by rememberUpdatedState(LocalTouchSoundsEnabled.current)
     val dragWidth = with(density) { 20.dp.toPx() }
     val animationScope = rememberCoroutineScope()
     var didDrag by remember { mutableStateOf(false) }
@@ -138,6 +147,7 @@ fun LiquidToggle(
                 didDrag = false
                 if (desired != currentChecked) {
                     performLightToggleHaptic(view, desired, hapticsEnabled)
+                    playClickSound(view, touchSoundsEnabled)
                 }
                 currentOnChange(desired)
                 // Always keep visual thumb synced to source-of-truth `checked`
@@ -186,6 +196,7 @@ fun LiquidToggle(
                 onClick = {
                     val next = !checked
                     performLightToggleHaptic(view, next, hapticsEnabled)
+                    playClickSound(view, touchSoundsEnabled)
                     onCheckedChange(next)
                 },
             ),

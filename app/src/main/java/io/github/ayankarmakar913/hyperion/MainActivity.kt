@@ -126,9 +126,11 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalTouchSoundsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.performEdgeHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAmoledEnabled
@@ -177,12 +179,13 @@ private fun HyperionRootGate() {
     val amoled = LocalAmoledEnabled.current
     val view = LocalView.current
 
-    // Sync system bar icon contrast with active Light/Dark theme (including forced overrides)
+    // Sync system bar icon contrast and per-window touch sound state (never modifies system settings)
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         val controller = WindowCompat.getInsetsController(window, view)
         controller.isAppearanceLightStatusBars = colors.isLight
         controller.isAppearanceLightNavigationBars = colors.isLight
+        view.isSoundEffectsEnabled = settings.touchSoundsEnabled
     }
 
     var checking by remember { mutableStateOf(true) }
@@ -526,6 +529,7 @@ private fun HyperionRootGate() {
                                     MiuixIconButton(
                                         onClick = {
                                             performClickHaptic(view, settings.hapticsEnabled)
+                                            playClickSound(view, settings.touchSoundsEnabled)
                                             showSettings = false
                                         },
                                         enabled = chromeState.barsVisible,
@@ -565,6 +569,7 @@ private fun HyperionRootGate() {
                                 MiuixIconButton(
                                     onClick = {
                                         performClickHaptic(view, settings.hapticsEnabled)
+                                        playClickSound(view, settings.touchSoundsEnabled)
                                         showSettings = true
                                     },
                                     enabled = chromeState.barsVisible,
@@ -643,6 +648,7 @@ private fun MiuixPillBottomBar(
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
     val scope = rememberCoroutineScope()
 
     val count = tabs.size.coerceAtLeast(1)
@@ -754,6 +760,7 @@ private fun MiuixPillBottomBar(
                                     )
                                 }
                                 if (targetIdx != curSafeIndex) {
+                                    playClickSound(view, soundEnabled)
                                     curOnSelect(targetIdx)
                                 }
                             },
@@ -807,6 +814,7 @@ private fun MiuixPillBottomBar(
                                 ) {
                                     if (index != safeIndex) {
                                         performLightToggleHaptic(view, true, hapticsEnabled)
+                                        playClickSound(view, soundEnabled)
                                         onSelect(index)
                                     }
                                 },

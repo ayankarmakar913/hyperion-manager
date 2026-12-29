@@ -116,10 +116,13 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalTouchSoundsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.performEdgeHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAmoledEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.NoOpHapticFeedback
@@ -159,13 +162,17 @@ fun HyperionCard(
     } else {
         val colors = LocalHyperionColors.current
         val frosted = LocalFrostedGlassEnabled.current
+        val amoled = LocalAmoledEnabled.current
         val cardShape = RoundedCornerShape(16.dp)
         MiuixCard(
             modifier = modifier
                 .fillMaxWidth()
                 .then(
-                    if (frosted) Modifier.border(0.75.dp, colors.cardBorder, cardShape)
-                    else Modifier
+                    if (frosted || amoled) {
+                        Modifier.border(if (amoled) 1.dp else 0.75.dp, colors.cardBorder, cardShape)
+                    } else {
+                        Modifier
+                    }
                 ),
             cornerRadius = 16.dp,
             colors = MiuixCardDefaults.defaultColors(color = colors.cardSurface),
@@ -201,6 +208,7 @@ fun HyperionCollapsibleCard(
         val colors = LocalHyperionColors.current
         val view = LocalView.current
         val haptics = LocalHapticsEnabled.current
+        val sound = LocalTouchSoundsEnabled.current
         var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
         val rotation by animateFloatAsState(
             targetValue = if (expanded) 180f else 0f,
@@ -212,6 +220,7 @@ fun HyperionCollapsibleCard(
                     .fillMaxWidth()
                     .clickable {
                         performClickHaptic(view, haptics)
+                        playClickSound(view, sound)
                         expanded = !expanded
                     }
                     .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -326,12 +335,14 @@ fun HyperionToggle(
     } else {
         val view = LocalView.current
         val haptics = LocalHapticsEnabled.current
+        val sound = LocalTouchSoundsEnabled.current
         // Suppress MiuixSwitch's internal haptic so ON fires one crisp toggle tick and OFF is 100% silent
         CompositionLocalProvider(LocalHapticFeedback provides NoOpHapticFeedback) {
             MiuixSwitch(
                 checked = checked,
                 onCheckedChange = { next ->
                     performLightToggleHaptic(view, next, haptics)
+                    playClickSound(view, sound)
                     onCheckedChange(next)
                 },
                 modifier = modifier,
@@ -359,8 +370,10 @@ fun HyperionButton(
 ) {
     val view = LocalView.current
     val haptics = LocalHapticsEnabled.current
+    val sound = LocalTouchSoundsEnabled.current
     val hapticClick = {
         performClickHaptic(view, haptics)
+        playClickSound(view, sound)
         onClick()
     }
     if (LocalLiquidGlassEnabled.current) {
@@ -376,10 +389,12 @@ fun HyperionButton(
     } else {
         val colors = LocalHyperionColors.current
         val frosted = LocalFrostedGlassEnabled.current
+        val amoled = LocalAmoledEnabled.current
         val bg = when {
             tint.isSpecified -> tint
             frosted && colors.isLight -> Color.White.copy(alpha = 0.62f)
             frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = 0.56f)
+            amoled -> Color(0xFF141418)
             colors.isLight -> Color(0xFFE5E5EA)
             else -> Color(0xFF2C2C2E)
         }
@@ -389,7 +404,7 @@ fun HyperionButton(
             modifier = modifier
                 .alpha(if (enabled) 1f else 0.55f)
                 .then(
-                    if (frosted && !tint.isSpecified) {
+                    if ((frosted || amoled) && !tint.isSpecified) {
                         Modifier.border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                     } else {
                         Modifier
@@ -427,8 +442,10 @@ fun HyperionIconButton(
 ) {
     val view = LocalView.current
     val haptics = LocalHapticsEnabled.current
+    val sound = LocalTouchSoundsEnabled.current
     val hapticClick = {
         performClickHaptic(view, haptics)
+        playClickSound(view, sound)
         onClick()
     }
     if (LocalLiquidGlassEnabled.current) {
@@ -442,16 +459,18 @@ fun HyperionIconButton(
     } else {
         val colors = LocalHyperionColors.current
         val frosted = LocalFrostedGlassEnabled.current
+        val amoled = LocalAmoledEnabled.current
         val bg = when {
             frosted && colors.isLight -> Color.White.copy(alpha = 0.58f)
             frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = 0.54f)
+            amoled -> Color(0xFF141418)
             colors.isLight -> Color(0xFFEBEBF0)
             else -> Color(0xFF2C2C2E)
         }
         MiuixIconButton(
             onClick = hapticClick,
             modifier = modifier.then(
-                if (frosted) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
+                if (frosted || amoled) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
                 else Modifier
             ),
             enabled = enabled,
@@ -495,13 +514,14 @@ fun HyperionTextField(
     } else {
         val colors = LocalHyperionColors.current
         val frosted = LocalFrostedGlassEnabled.current
+        val amoled = LocalAmoledEnabled.current
         MiuixTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier
                 .fillMaxWidth()
                 .then(
-                    if (frosted) Modifier.border(0.75.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                    if (frosted || amoled) Modifier.border(0.75.dp, colors.cardBorder, RoundedCornerShape(12.dp))
                     else Modifier
                 ),
             insideMargin = DpSize(14.dp, 12.dp),
@@ -546,12 +566,14 @@ fun HyperionRadioRow(
         val colors = LocalHyperionColors.current
         val view = LocalView.current
         val haptics = LocalHapticsEnabled.current
+        val sound = LocalTouchSoundsEnabled.current
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.RadioButton) {
                     performClickHaptic(view, haptics)
+                    playClickSound(view, sound)
                     onClick()
                 }
                 .padding(horizontal = 4.dp, vertical = 7.dp),
@@ -563,6 +585,7 @@ fun HyperionRadioRow(
                     selected = selected,
                     onClick = {
                         performClickHaptic(view, haptics)
+                        playClickSound(view, sound)
                         onClick()
                     },
                     colors = MiuixRadioButtonDefaults.radioButtonColors(
@@ -603,6 +626,7 @@ fun HyperionCheckboxRow(
         val colors = LocalHyperionColors.current
         val view = LocalView.current
         val haptics = LocalHapticsEnabled.current
+        val sound = LocalTouchSoundsEnabled.current
         val uncheckedBg = if (colors.isLight) Color(0xFFD1D1D6) else Color(0xFF39393D)
         Row(
             modifier = modifier
@@ -612,6 +636,7 @@ fun HyperionCheckboxRow(
                 .clickable(enabled = enabled, role = Role.Checkbox) {
                     val next = !checked
                     performLightToggleHaptic(view, next, haptics)
+                    playClickSound(view, sound)
                     onCheckedChange(next)
                 }
                 .padding(horizontal = 4.dp, vertical = 7.dp),
@@ -624,6 +649,7 @@ fun HyperionCheckboxRow(
                     onClick = {
                         val next = !checked
                         performLightToggleHaptic(view, next, haptics)
+                        playClickSound(view, sound)
                         onCheckedChange(next)
                     },
                     enabled = enabled,
@@ -778,6 +804,7 @@ fun HyperionPullToRefresh(
             )
             if (showIndicator) {
                 val frosted = LocalFrostedGlassEnabled.current
+                val amoled = LocalAmoledEnabled.current
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -795,12 +822,13 @@ fun HyperionPullToRefresh(
                             when {
                                 frosted && colors.isLight -> Color.White.copy(alpha = 0.68f)
                                 frosted && !colors.isLight -> Color(0xFF23232A).copy(alpha = 0.64f)
+                                amoled -> Color(0xFF101014)
                                 colors.isLight -> Color.White
                                 else -> Color(0xFF232326)
                             },
                         )
                         .then(
-                            if (frosted) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
+                            if (frosted || amoled) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
                             else Modifier
                         ),
                     contentAlignment = Alignment.Center,
@@ -872,6 +900,7 @@ private fun MiuixDraggableSegmentedBar(
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
     val scope = rememberCoroutineScope()
     val onAccent = contrastOn(accent)
 
@@ -969,6 +998,7 @@ private fun MiuixDraggableSegmentedBar(
                                     )
                                 }
                                 if (targetIdx != curSafeIndex) {
+                                    playClickSound(view, soundEnabled)
                                     curOnSelected(targetIdx)
                                 }
                             },
@@ -1019,6 +1049,7 @@ private fun MiuixDraggableSegmentedBar(
                                 ) {
                                     if (index != safeIndex) {
                                         performLightToggleHaptic(view, true, hapticsEnabled)
+                                        playClickSound(view, soundEnabled)
                                         onSelected(index)
                                     }
                                 },
@@ -1079,6 +1110,7 @@ fun HyperionDialog(
             {
                 val c = LocalHyperionColors.current
                 val frosted = LocalFrostedGlassEnabled.current
+                val amoled = LocalAmoledEnabled.current
                 val dlgBgBackdrop = LocalDialogBackdrop.current
                 val tColor = if (curTitleColor.isSpecified) curTitleColor else c.content
                 val dlgShape = RoundedCornerShape(28.dp)
@@ -1117,7 +1149,17 @@ fun HyperionDialog(
                                 } else {
                                     Modifier
                                         .clip(dlgShape)
-                                        .background(if (c.isLight) Color(0xFFFFFFFF) else Color(0xFF1C1C1E))
+                                        .background(
+                                            when {
+                                                amoled -> Color(0xFF08080A)
+                                                c.isLight -> Color(0xFFFFFFFF)
+                                                else -> Color(0xFF1C1C1E)
+                                            },
+                                        )
+                                        .then(
+                                            if (amoled) Modifier.border(1.dp, c.cardBorder, dlgShape)
+                                            else Modifier
+                                        )
                                 }
                             )
                             .clickable(interactionSource = null, indication = null, onClick = {})

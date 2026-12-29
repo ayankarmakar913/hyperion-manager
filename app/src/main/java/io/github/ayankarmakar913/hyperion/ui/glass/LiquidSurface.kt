@@ -258,6 +258,7 @@ fun LiquidCollapsibleCard(
     val colors = LocalHyperionColors.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -271,6 +272,7 @@ fun LiquidCollapsibleCard(
                 .clip(RoundedRectangle(20.dp))
                 .clickable {
                     performClickHaptic(view, hapticsEnabled)
+                    playClickSound(view, soundEnabled)
                     expanded = !expanded
                 }
                 .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -570,6 +572,7 @@ fun LiquidRadioRow(
     val colors = LocalHyperionColors.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
     val ringColor by animateColorAsState(
         targetValue = if (selected) colors.toggle else colors.contentSecondary.copy(alpha = 0.55f),
         label = "glass_radio_ring",
@@ -580,6 +583,7 @@ fun LiquidRadioRow(
             .clip(RoundedRectangle(14.dp))
             .clickable(role = Role.RadioButton) {
                 performClickHaptic(view, hapticsEnabled)
+                playClickSound(view, soundEnabled)
                 onClick()
             }
             .padding(horizontal = 6.dp, vertical = 9.dp),
@@ -623,6 +627,7 @@ fun LiquidCheckboxRow(
     val colors = LocalHyperionColors.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
     val shape = remember { RoundedRectangle(7.dp) }
     val fill by animateColorAsState(
         targetValue = if (checked) colors.toggle else Color.Transparent,
@@ -640,6 +645,7 @@ fun LiquidCheckboxRow(
             .clickable(enabled = enabled, role = Role.Checkbox) {
                 val next = !checked
                 performLightToggleHaptic(view, next, hapticsEnabled)
+                playClickSound(view, soundEnabled)
                 onCheckedChange(next)
             }
             .padding(horizontal = 6.dp, vertical = 9.dp),

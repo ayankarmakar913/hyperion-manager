@@ -77,7 +77,9 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalTouchSoundsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
@@ -87,6 +89,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
     val context = LocalContext.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
     val strings = LocalHyperionStrings.current
@@ -242,6 +245,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                     .fillMaxWidth()
                                     .clickable {
                                         performClickHaptic(view, hapticsEnabled)
+                                        playClickSound(view, touchSoundsEnabled)
                                         detailTarget = dev
                                     }
                                     .padding(horizontal = 18.dp, vertical = 13.dp),
@@ -350,6 +354,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             .fillMaxWidth()
                             .clickable {
                                 performClickHaptic(view, hapticsEnabled)
+                                playClickSound(view, touchSoundsEnabled)
                                 showCifsDialog = true
                             }
                             .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -377,6 +382,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             .fillMaxWidth()
                             .clickable {
                                 performClickHaptic(view, hapticsEnabled)
+                                playClickSound(view, touchSoundsEnabled)
                                 showNfsDialog = true
                             }
                             .padding(horizontal = 18.dp, vertical = 14.dp),

@@ -76,7 +76,9 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalTouchSoundsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import kotlinx.coroutines.launch
@@ -86,6 +88,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
     val context = LocalContext.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
     val s = LocalHyperionStrings.current
@@ -299,6 +302,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                     .fillMaxWidth()
                     .clickable {
                         performClickHaptic(view, hapticsEnabled)
+                        playClickSound(view, touchSoundsEnabled)
                         showLanguageDialog = true
                     }
                     .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -350,6 +354,32 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                 HyperionToggle(
                     checked = settings.hapticsEnabled,
                     onCheckedChange = { AppPreferences.setHapticsEnabled(it) },
+                    backdrop = backdrop,
+                    accentColor = colors.toggle,
+                )
+            }
+            HyperionDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    BasicText(
+                        text = s.touchSounds,
+                        style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        text = s.touchSoundsSub,
+                        style = TextStyle(colors.contentSecondary, 12.sp),
+                    )
+                }
+                HyperionToggle(
+                    checked = settings.touchSoundsEnabled,
+                    onCheckedChange = { AppPreferences.setTouchSoundsEnabled(it) },
                     backdrop = backdrop,
                     accentColor = colors.toggle,
                 )
@@ -540,6 +570,7 @@ private fun ColorPickerSection(
     val backdrop = LocalAppBackdrop.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
     var hexDraft by remember(selectedHex) { mutableStateOf(selectedHex) }
 
     Column(
@@ -563,6 +594,7 @@ private fun ColorPickerSection(
                     style = TextStyle(colors.accent, 12.sp, FontWeight.Medium),
                     modifier = Modifier.clickable {
                         performClickHaptic(view, hapticsEnabled)
+                        playClickSound(view, touchSoundsEnabled)
                         onSelectHex(defaultHex)
                     },
                 )
@@ -589,6 +621,7 @@ private fun ColorPickerSection(
                         )
                         .clickable {
                             performClickHaptic(view, hapticsEnabled)
+                            playClickSound(view, touchSoundsEnabled)
                             onSelectHex(swatch.hex)
                         },
                     contentAlignment = Alignment.Center,
@@ -646,11 +679,13 @@ private fun ActionRow(
     val colors = LocalHyperionColors.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !busy) {
                 performClickHaptic(view, hapticsEnabled)
+                playClickSound(view, touchSoundsEnabled)
                 onClick()
             }
             .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -696,11 +731,13 @@ private fun LinkRow(
     val colors = LocalHyperionColors.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
                 performClickHaptic(view, hapticsEnabled)
+                playClickSound(view, touchSoundsEnabled)
                 onClick()
             }
             .padding(horizontal = 18.dp, vertical = 14.dp),

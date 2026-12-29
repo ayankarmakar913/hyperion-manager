@@ -79,6 +79,7 @@ fun RowScope.LiquidBottomTab(
     val scale = LocalLiquidBottomTabScale.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
     Column(
         modifier = modifier
             .clip(Capsule())
@@ -88,6 +89,7 @@ fun RowScope.LiquidBottomTab(
                 role = Role.Tab,
                 onClick = {
                     performClickHaptic(view, hapticsEnabled)
+                    playClickSound(view, soundEnabled)
                     onClick()
                 },
             )

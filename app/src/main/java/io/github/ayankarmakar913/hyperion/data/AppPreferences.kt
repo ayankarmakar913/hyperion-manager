@@ -65,6 +65,7 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.EN,
     val hapticsEnabled: Boolean = true,
+    val touchSoundsEnabled: Boolean = true,
     val toggleColorHex: String = DEFAULT_TOGGLE_COLOR_HEX,
     val accentColorHex: String = DEFAULT_ACCENT_COLOR_HEX,
     val activeTabColorHex: String = DEFAULT_ACTIVE_TAB_COLOR_HEX,
@@ -96,6 +97,7 @@ object AppPreferences {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_HAPTICS = "haptics_enabled"
+    private const val KEY_TOUCH_SOUNDS = "touch_sounds_enabled"
     private const val KEY_TOGGLE_COLOR = "toggle_color_hex"
     private const val KEY_ACCENT_COLOR = "accent_color_hex"
     private const val KEY_ACTIVE_TAB_COLOR = "active_tab_color_hex"
@@ -120,6 +122,7 @@ object AppPreferences {
         themeMode = ThemeMode.fromKey(sp.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key)),
         language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.EN.code)),
         hapticsEnabled = sp.getBoolean(KEY_HAPTICS, true),
+        touchSoundsEnabled = sp.getBoolean(KEY_TOUCH_SOUNDS, true),
         toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, DEFAULT_TOGGLE_COLOR_HEX)
             .orEmpty().ifBlank { DEFAULT_TOGGLE_COLOR_HEX },
         accentColorHex = sp.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR_HEX)
@@ -170,6 +173,11 @@ object AppPreferences {
     fun setHapticsEnabled(enabled: Boolean) = update { ed, cur ->
         ed.putBoolean(KEY_HAPTICS, enabled)
         cur.copy(hapticsEnabled = enabled)
+    }
+
+    fun setTouchSoundsEnabled(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_TOUCH_SOUNDS, enabled)
+        cur.copy(touchSoundsEnabled = enabled)
     }
 
     fun setToggleColorHex(hex: String) = update { ed, cur ->
