@@ -94,6 +94,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidInfoRow
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidRadioRow
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidResultDialog
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSegmentedTabs
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidTextField
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
@@ -718,39 +719,14 @@ fun HyperionSegmentedControl(
 ) {
     val colors = LocalHyperionColors.current
     if (LocalLiquidGlassEnabled.current) {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                val shape = RoundedCornerShape(50)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(shape)
-                        .background(if (selected) accent else colors.fieldSurface, shape)
-                        .border(
-                            width = 0.75.dp,
-                            color = if (selected) accent else colors.cardBorder,
-                            shape = shape,
-                        )
-                        .clickable { onSelected(index) }
-                        .padding(vertical = 9.dp, horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        text = label,
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = if (selected) Color.White else colors.content,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                    )
-                }
-            }
-        }
+        LiquidSegmentedTabs(
+            options = options,
+            selectedIndex = selectedIndex,
+            onSelected = onSelected,
+            backdrop = LocalAppBackdrop.current,
+            accent = accent,
+            modifier = modifier,
+        )
     } else {
         MiuixTabRow(
             tabs = options,
