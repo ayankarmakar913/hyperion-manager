@@ -168,7 +168,7 @@ HYPERION_CONFIG_GROUPS: list[tuple[str, list[str]]] = [
         "CONFIG_DEVKMEM",
         "CONFIG_PROC_KCORE",
     ]),
-    ("DroidSpaces / Containers", [
+    ("Namespaces & Containers", [
         "CONFIG_NAMESPACES",
         "CONFIG_PID_NS",
         "CONFIG_NET_NS",

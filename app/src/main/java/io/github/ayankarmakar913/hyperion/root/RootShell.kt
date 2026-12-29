@@ -18,8 +18,22 @@ object RootShell {
 
     fun shQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    suspend fun hasRoot(): Boolean = withContext(Dispatchers.IO) {
-        runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+    suspend fun hasRoot(forceRefresh: Boolean = false): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            if (forceRefresh) {
+                Shell.getCachedShell()?.let { cached ->
+                    if (!cached.isRoot) {
+                        runCatching { cached.close() }
+                    }
+                }
+            }
+            var shell = Shell.getShell()
+            if (!shell.isRoot && forceRefresh) {
+                runCatching { shell.close() }
+                shell = Shell.getShell()
+            }
+            shell.isRoot
+        }.getOrDefault(false)
     }
 
     suspend fun exec(command: String): CmdResult = withContext(Dispatchers.IO) {

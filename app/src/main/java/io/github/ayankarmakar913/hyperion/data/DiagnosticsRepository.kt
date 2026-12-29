@@ -62,7 +62,7 @@ object DiagnosticsRepository {
             "CONFIG_DEVKMEM",
             "CONFIG_PROC_KCORE",
         ),
-        "DroidSpaces / Containers" to listOf(
+        "Namespaces & Containers" to listOf(
             "CONFIG_NAMESPACES",
             "CONFIG_PID_NS",
             "CONFIG_NET_NS",

@@ -221,10 +221,10 @@ private fun HyperionRootGate() {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val headerClearance = statusBarTop + 76.dp
 
-    fun checkRoot() {
+    fun checkRoot(forceRefresh: Boolean = false) {
         scope.launch {
             checking = true
-            rooted = RootShell.hasRoot()
+            rooted = RootShell.hasRoot(forceRefresh = forceRefresh)
             checking = false
         }
     }
@@ -273,7 +273,7 @@ private fun HyperionRootGate() {
                             showSettings = showSettings,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
-                            onRetryRoot = { checkRoot() },
+                            onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
                     }
 
@@ -455,7 +455,7 @@ private fun HyperionRootGate() {
                             showSettings = showSettings,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
-                            onRetryRoot = { checkRoot() },
+                            onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
                     }
 

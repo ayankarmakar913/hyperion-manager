@@ -40,7 +40,6 @@ data class HomeDeviceInfo(
     val noMountEnabled: String,
     val wireguardEnabled: String,
     val dmCryptEnabled: String,
-    val droidSpacesSummary: String,
     val ramUsage: String,
     val dataStorage: String,
     val externalMountsCount: Int,
@@ -148,13 +147,6 @@ object DeviceInfoRepository {
             "unavailable"
         }
 
-        val nsKeys = listOf(
-            "CONFIG_NAMESPACES", "CONFIG_PID_NS", "CONFIG_NET_NS", "CONFIG_USER_NS",
-            "CONFIG_UTS_NS", "CONFIG_IPC_NS", "CONFIG_SYSVIPC", "CONFIG_OVERLAY_FS",
-            "CONFIG_CGROUP_DEVICE", "CONFIG_MEMCG", "CONFIG_SECCOMP_FILTER",
-        )
-        val nsOn = nsKeys.count { cfgMap[it] == "y" || cfgMap[it] == "m" }
-
         val mountsCount = DrivesRepository.getExternalMounts().size
         val safCount = HyperionStateStore.getSafRoots().size
         val amEnabled = HyperionStateStore.getAutoMountEnabled()
@@ -185,7 +177,6 @@ object DeviceInfoRepository {
             noMountEnabled = badgeVal("CONFIG_NOMOUNT"),
             wireguardEnabled = badgeVal("CONFIG_WIREGUARD"),
             dmCryptEnabled = badgeVal("CONFIG_DM_CRYPT"),
-            droidSpacesSummary = "$nsOn / ${nsKeys.size} ON",
             ramUsage = ramUsage,
             dataStorage = dataStorage,
             externalMountsCount = mountsCount,
@@ -433,7 +424,6 @@ object DeviceInfoRepository {
                 appendLine("  Root Provider  : ${home.rootProvider}")
                 appendLine("  AutoMount Mod  : ${home.autoMountModule} (shared toggle=${if (home.autoMountEnabled) "ON" else "OFF"})")
                 appendLine("  Key Flags      : KSU=${home.ksuEnabled} SuSFS=${home.susfsEnabled} NoMount=${home.noMountEnabled} WG=${home.wireguardEnabled} DM_CRYPT=${home.dmCryptEnabled}")
-                appendLine("  DroidSpaces    : ${home.droidSpacesSummary}")
                 appendLine("  External Mounts: ${home.externalMountsCount}")
                 appendLine("  SAF Roots (ON) : ${home.enabledSafCount}")
                 appendLine("  USB HID        : ${home.activeHidSummary}")

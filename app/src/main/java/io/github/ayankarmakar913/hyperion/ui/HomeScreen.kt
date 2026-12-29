@@ -39,6 +39,7 @@ import io.github.ayankarmakar913.hyperion.data.DeviceInfoRepository
 import io.github.ayankarmakar913.hyperion.data.HomeDeviceInfo
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionBadge
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
@@ -153,94 +154,97 @@ fun HomeScreen(topClearance: Dp = 84.dp) {
                 }
             }
 
-            // 1. Device & OS
-            HyperionSectionTitle(s.homeDeviceOs)
-            HyperionCard {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                    val d = info
-                    if (d == null) {
-                        BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
-                    } else {
-                        HyperionInfoRow(s.model, d.model)
-                        HyperionInfoRow(s.codename, d.codename)
-                        HyperionInfoRow(s.androidVersion, d.androidVersion)
-                        HyperionInfoRow(s.securityPatch, d.securityPatch)
-                        HyperionInfoRow(s.romBuild, d.romBuild)
-                        HyperionInfoRow(s.architecture, d.arch)
-                        HyperionInfoRow(s.selinux, d.selinux)
-                        HyperionInfoRow(s.uptime, d.uptime)
-                    }
+            // 1. Device & OS (collapsible)
+            HyperionCollapsibleCard(
+                title = s.homeDeviceOs,
+                subtitle = info?.let { "${it.model} • Android ${it.androidVersion}" } ?: s.loading,
+                initiallyExpanded = false,
+            ) {
+                val d = info
+                if (d == null) {
+                    BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
+                } else {
+                    HyperionInfoRow(s.model, d.model)
+                    HyperionInfoRow(s.codename, d.codename)
+                    HyperionInfoRow(s.androidVersion, d.androidVersion)
+                    HyperionInfoRow(s.securityPatch, d.securityPatch)
+                    HyperionInfoRow(s.romBuild, d.romBuild)
+                    HyperionInfoRow(s.architecture, d.arch)
+                    HyperionInfoRow(s.selinux, d.selinux)
+                    HyperionInfoRow(s.uptime, d.uptime)
                 }
             }
 
-            // 2. Kernel & Compiler
-            HyperionSectionTitle(s.homeKernel)
-            HyperionCard {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                    val d = info
-                    if (d == null) {
-                        BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
-                    } else {
-                        HyperionInfoRow(s.kernelRelease, d.kernelRelease, colors.accent)
-                        HyperionInfoRow(s.kernelCompiler, d.kernelCompiler)
-                        Spacer(Modifier.height(4.dp))
-                        BasicText(
-                            text = d.kernelFullVersion,
-                            style = TextStyle(
-                                color = colors.contentSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 15.sp,
-                            ),
-                        )
-                    }
+            // 2. Kernel & Compiler (collapsible)
+            HyperionCollapsibleCard(
+                title = s.homeKernel,
+                subtitle = info?.kernelRelease ?: s.loading,
+                initiallyExpanded = false,
+            ) {
+                val d = info
+                if (d == null) {
+                    BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
+                } else {
+                    HyperionInfoRow(s.kernelRelease, d.kernelRelease, colors.accent)
+                    HyperionInfoRow(s.kernelCompiler, d.kernelCompiler)
+                    Spacer(Modifier.height(4.dp))
+                    BasicText(
+                        text = d.kernelFullVersion,
+                        style = TextStyle(
+                            color = colors.contentSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            lineHeight = 15.sp,
+                        ),
+                    )
                 }
             }
 
-            // 3. Hyperion Stack
-            HyperionSectionTitle(s.homeStack)
-            HyperionCard {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                    val d = info
-                    if (d == null) {
-                        BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
-                    } else {
-                        HyperionInfoRow(s.rootProvider, d.rootProvider, colors.green)
-                        HyperionInfoRow(s.automountModule, d.autoMountModule)
-                        HyperionDivider(modifier = Modifier.padding(vertical = 6.dp))
-                        StackBadgeRow("KSU / BakaSU", d.ksuEnabled, colors.green, colors.amber, colors.red)
-                        StackBadgeRow("SuSFS", d.susfsEnabled, colors.green, colors.amber, colors.red)
-                        StackBadgeRow("NoMount", d.noMountEnabled, colors.green, colors.amber, colors.red)
-                        StackBadgeRow("WireGuard", d.wireguardEnabled, colors.green, colors.amber, colors.red)
-                        StackBadgeRow("dm-crypt (LUKS2)", d.dmCryptEnabled, colors.green, colors.amber, colors.red)
-                        HyperionInfoRow(s.droidSpacesNs, d.droidSpacesSummary, colors.accent)
-                    }
+            // 3. Hyperion Stack (collapsible)
+            HyperionCollapsibleCard(
+                title = s.homeStack,
+                subtitle = info?.rootProvider ?: s.loading,
+                initiallyExpanded = false,
+            ) {
+                val d = info
+                if (d == null) {
+                    BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
+                } else {
+                    HyperionInfoRow(s.rootProvider, d.rootProvider, colors.green)
+                    HyperionInfoRow(s.automountModule, d.autoMountModule)
+                    HyperionDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    StackBadgeRow("KSU / BakaSU", d.ksuEnabled, colors.green, colors.amber, colors.red)
+                    StackBadgeRow("SuSFS", d.susfsEnabled, colors.green, colors.amber, colors.red)
+                    StackBadgeRow("NoMount", d.noMountEnabled, colors.green, colors.amber, colors.red)
+                    StackBadgeRow("WireGuard", d.wireguardEnabled, colors.green, colors.amber, colors.red)
+                    StackBadgeRow("dm-crypt (LUKS2)", d.dmCryptEnabled, colors.green, colors.amber, colors.red)
                 }
             }
 
-            // 4. Quick Status
-            HyperionSectionTitle(s.homeQuickStatus)
-            HyperionCard {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                    val d = info
-                    if (d == null) {
-                        BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
-                    } else {
-                        HyperionInfoRow(s.ramUsage, d.ramUsage)
-                        HyperionInfoRow(s.internalStorage, d.dataStorage)
-                        HyperionInfoRow(s.externalMounts, "${d.externalMountsCount}")
-                        HyperionInfoRow(
-                            s.activeHidNodes,
-                            d.activeHidSummary,
-                            if (d.activeHidSummary != "off") colors.green else colors.contentSecondary,
-                        )
-                        HyperionInfoRow(s.enabledSafRoots, "${d.enabledSafCount}")
-                        HyperionInfoRow(
-                            s.automountState,
-                            if (d.autoMountEnabled) s.onLabel else s.offLabel,
-                            if (d.autoMountEnabled) colors.green else colors.contentSecondary,
-                        )
-                    }
+            // 4. Quick Status (collapsible)
+            HyperionCollapsibleCard(
+                title = s.homeQuickStatus,
+                subtitle = info?.let { "RAM ${it.ramUsage}" } ?: s.loading,
+                initiallyExpanded = false,
+            ) {
+                val d = info
+                if (d == null) {
+                    BasicText(s.loading, style = TextStyle(color = colors.contentSecondary, fontSize = 12.5.sp))
+                } else {
+                    HyperionInfoRow(s.ramUsage, d.ramUsage)
+                    HyperionInfoRow(s.internalStorage, d.dataStorage)
+                    HyperionInfoRow(s.externalMounts, "${d.externalMountsCount}")
+                    HyperionInfoRow(
+                        s.activeHidNodes,
+                        d.activeHidSummary,
+                        if (d.activeHidSummary != "off") colors.green else colors.contentSecondary,
+                    )
+                    HyperionInfoRow(s.enabledSafRoots, "${d.enabledSafCount}")
+                    HyperionInfoRow(
+                        s.automountState,
+                        if (d.autoMountEnabled) s.onLabel else s.offLabel,
+                        if (d.autoMountEnabled) colors.green else colors.contentSecondary,
+                    )
                 }
             }
         }
