@@ -11,15 +11,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,7 +34,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,15 +70,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -568,9 +574,35 @@ private fun MiuixPillBottomBar(
 ) {
     val colors = LocalHyperionColors.current
     val view = LocalView.current
+    val density = LocalDensity.current
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val hapticsEnabled = LocalHapticsEnabled.current
+    val scope = rememberCoroutineScope()
+
     val count = tabs.size.coerceAtLeast(1)
     val safeIndex = selectedIndex.coerceIn(0, count - 1)
+    val pos = remember(count) { Animatable(safeIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+
+    val curEnabled by rememberUpdatedState(enabled)
+    val curSafeIndex by rememberUpdatedState(safeIndex)
+    val curOnSelect by rememberUpdatedState(onSelect)
+
+    LaunchedEffect(safeIndex, dragging) {
+        if (!dragging) {
+            pos.animateTo(
+                targetValue = safeIndex.toFloat(),
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+            )
+        }
+    }
+
+    val pillScale by animateFloatAsState(
+        targetValue = if (dragging) 1.045f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "miuix_nav_pill_scale",
+    )
+    val activeVisualIndex = if (dragging) pos.value.roundToInt().coerceIn(0, count - 1) else safeIndex
 
     Box(
         modifier = modifier
@@ -589,69 +621,124 @@ private fun MiuixPillBottomBar(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val slotWidth = maxWidth / count
-            val pillOffset by animateDpAsState(
-                targetValue = slotWidth * safeIndex,
-                animationSpec = spring(
-                    dampingRatio = 0.86f,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                label = "miuix_nav_pill_offset",
-            )
+            val totalWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+            val slotWidthPx = (totalWidthPx / count).coerceAtLeast(1f)
 
-            // Sliding active pill matching Settings Theme Mode TabRow style
             Box(
                 modifier = Modifier
-                    .offset(x = pillOffset)
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(colors.activeTab, CircleShape),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    val selected = index == safeIndex
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) Color.White else colors.contentSecondary,
-                        label = "miuix_nav_item_tint",
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .clickable(
-                                enabled = enabled,
-                                interactionSource = null,
-                                indication = null,
-                                role = Role.Tab,
-                            ) {
-                                if (index != safeIndex) {
-                                    performLightToggleHaptic(view, true, hapticsEnabled)
-                                    onSelect(index)
+                    .fillMaxSize()
+                    .pointerInput(count, slotWidthPx, isLtr) {
+                        var lastTickIdx = curSafeIndex
+                        detectHorizontalDragGestures(
+                            onDragStart = { startOffset ->
+                                if (!curEnabled) return@detectHorizontalDragGestures
+                                dragging = true
+                                val xEff = if (isLtr) startOffset.x else (totalWidthPx - startOffset.x)
+                                val touchIdx = (xEff / slotWidthPx).toInt().coerceIn(0, count - 1)
+                                lastTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
+                                if (touchIdx != lastTickIdx) {
+                                    val jump = (xEff / slotWidthPx - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                                    lastTickIdx = jump.roundToInt().coerceIn(0, count - 1)
+                                    scope.launch { pos.snapTo(jump) }
                                 }
                             },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = tint,
-                            modifier = Modifier.size(18.dp),
+                            onHorizontalDrag = { change, dragAmount ->
+                                if (!curEnabled || !dragging) return@detectHorizontalDragGestures
+                                change.consume()
+                                val delta = (dragAmount / slotWidthPx) * if (isLtr) 1f else -1f
+                                val next = (pos.value + delta).coerceIn(0f, (count - 1).toFloat())
+                                val hovered = next.roundToInt().coerceIn(0, count - 1)
+                                if (hovered != lastTickIdx) {
+                                    lastTickIdx = hovered
+                                    performLightToggleHaptic(view, true, hapticsEnabled)
+                                }
+                                scope.launch { pos.snapTo(next) }
+                            },
+                            onDragEnd = {
+                                if (!dragging) return@detectHorizontalDragGestures
+                                dragging = false
+                                val targetIdx = pos.value.roundToInt().coerceIn(0, count - 1)
+                                scope.launch {
+                                    pos.animateTo(
+                                        targetValue = targetIdx.toFloat(),
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                                if (targetIdx != curSafeIndex) {
+                                    curOnSelect(targetIdx)
+                                }
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                scope.launch {
+                                    pos.animateTo(
+                                        targetValue = curSafeIndex.toFloat(),
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                            },
                         )
-                        BasicText(
-                            text = tab.label,
-                            style = TextStyle(
-                                color = tint,
-                                fontSize = 9.5.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            maxLines = 1,
+                    },
+            ) {
+                // Draggable sliding active pill matching Theme Mode style (GPU translationX)
+                Box(
+                    modifier = Modifier
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = pos.value * slotWidthPx * if (isLtr) 1f else -1f
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
+                        .clip(CircleShape)
+                        .background(colors.activeTab, CircleShape),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        val selected = index == activeVisualIndex
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) Color.White else colors.contentSecondary,
+                            label = "miuix_nav_item_tint",
                         )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable(
+                                    enabled = enabled,
+                                    interactionSource = null,
+                                    indication = null,
+                                    role = Role.Tab,
+                                ) {
+                                    if (index != safeIndex) {
+                                        performLightToggleHaptic(view, true, hapticsEnabled)
+                                        onSelect(index)
+                                    }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = tint,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            BasicText(
+                                text = tab.label,
+                                style = TextStyle(
+                                    color = tint,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
