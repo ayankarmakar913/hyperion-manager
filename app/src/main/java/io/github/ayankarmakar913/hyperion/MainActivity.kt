@@ -12,21 +12,28 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -64,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,18 +112,16 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidOverlayController
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidOverlayHost
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
+import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBar as MiuixFloatingNavigationBar
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem as MiuixFloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class NavTab(val label: String, val icon: ImageVector)
 
@@ -510,42 +516,25 @@ private fun HyperionRootGate() {
                         }
                     }
 
-                    // Floating native Miuix FloatingNavigationBar pill
+                    // Floating Miuix pill bottom bar matching Settings Theme Mode TabRow pill style
                     if (rooted && !showSettings) {
-                        val navBarScheme = MiuixTheme.colorScheme.copy(
-                            onSurfaceContainer = colors.activeTab,
-                        )
-                        MiuixTheme(colors = navBarScheme) {
-                            MiuixFloatingNavigationBar(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .onSizeChanged { bottomBarHeightPx = it.height }
-                                    .graphicsLayer {
-                                        translationY = bottomBarHeightPx * hideProgress
-                                        alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
-                                    }
-                                    .navigationBarsPadding()
-                                    .padding(bottom = 12.dp),
-                                color = pillBg,
-                                cornerRadius = 32.dp,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                horizontalOutSidePadding = 16.dp,
-                                shadowElevation = 6.dp,
-                                showDivider = false,
-                                defaultWindowInsetsPadding = false,
-                                mode = FloatingNavigationBarDisplayMode.IconAndText,
-                            ) {
-                                tabs.forEachIndexed { index, tab ->
-                                    MiuixFloatingNavigationBarItem(
-                                        selected = index == selectedTab,
-                                        onClick = { selectedTab = index },
-                                        icon = tab.icon,
-                                        label = tab.label,
-                                        enabled = chromeState.barsVisible,
-                                    )
+                        MiuixPillBottomBar(
+                            tabs = tabs,
+                            selectedIndex = selectedTab,
+                            onSelect = { selectedTab = it },
+                            enabled = chromeState.barsVisible,
+                            pillBg = pillBg,
+                            shadowAlpha = pillShadowAlpha,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .onSizeChanged { bottomBarHeightPx = it.height }
+                                .graphicsLayer {
+                                    translationY = bottomBarHeightPx * hideProgress
+                                    alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
                                 }
-                            }
-                        }
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
                     }
                 }
             }
@@ -564,6 +553,109 @@ private fun HyperionRootGate() {
             },
             onDismiss = { autoUpdateRelease = null },
         )
+    }
+}
+
+@Composable
+private fun MiuixPillBottomBar(
+    tabs: List<NavTab>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    enabled: Boolean,
+    pillBg: Color,
+    shadowAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHyperionColors.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val count = tabs.size.coerceAtLeast(1)
+    val safeIndex = selectedIndex.coerceIn(0, count - 1)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 6.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = shadowAlpha),
+                spotColor = Color.Black.copy(alpha = shadowAlpha),
+            )
+            .clip(CircleShape)
+            .background(pillBg, CircleShape)
+            .border(0.75.dp, colors.cardBorder, CircleShape)
+            .height(54.dp)
+            .padding(4.dp),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val slotWidth = maxWidth / count
+            val pillOffset by animateDpAsState(
+                targetValue = slotWidth * safeIndex,
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                label = "miuix_nav_pill_offset",
+            )
+
+            // Sliding active pill matching Settings Theme Mode TabRow style
+            Box(
+                modifier = Modifier
+                    .offset(x = pillOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(colors.activeTab, CircleShape),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    val selected = index == safeIndex
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) Color.White else colors.contentSecondary,
+                        label = "miuix_nav_item_tint",
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = enabled,
+                                interactionSource = null,
+                                indication = null,
+                                role = Role.Tab,
+                            ) {
+                                if (index != safeIndex) {
+                                    performLightToggleHaptic(view, true, hapticsEnabled)
+                                    onSelect(index)
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = tint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        BasicText(
+                            text = tab.label,
+                            style = TextStyle(
+                                color = tint,
+                                fontSize = 9.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
