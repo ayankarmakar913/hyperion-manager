@@ -2,12 +2,17 @@ package io.github.ayankarmakar913.hyperion.ui.glass
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +20,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,14 +28,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
-// Classic Apple UIRefreshControl 12-tick radial spinner replacing Material 3 circular arrow
+// Classic Apple UIRefreshControl 12-tick radial spinner with smooth content shift
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiquidApplePullToRefresh(
@@ -40,35 +48,75 @@ fun LiquidApplePullToRefresh(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val state = rememberPullToRefreshState()
+    val chromeState = LocalHyperionChromeState.current
+    val density = LocalDensity.current
+
+    val pullFraction = state.distanceFraction.coerceIn(0f, 1.5f)
+    val dragShiftPx = with(density) { 58.dp.toPx() }
+    val restingShiftPx = with(density) { 56.dp.toPx() }
+
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) chromeState?.show()
+    }
+
+    val targetShiftPx = if (isRefreshing) {
+        maxOf(restingShiftPx, pullFraction.coerceIn(0f, 1.25f) * dragShiftPx)
+    } else {
+        pullFraction.coerceIn(0f, 1.25f) * dragShiftPx
+    }
+    val contentShiftY by animateFloatAsState(
+        targetValue = targetShiftPx,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = if (isRefreshing || pullFraction > 0.01f) {
+                Spring.StiffnessHigh
+            } else {
+                Spring.StiffnessMediumLow
+            },
+        ),
+        label = "apple_pull_content_shift",
+    )
+
     PullToRefreshBox(
         isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
+        onRefresh = {
+            chromeState?.show()
+            onRefresh()
+        },
         state = state,
         modifier = modifier,
         indicator = {
             AppleRefreshIndicator(
                 isRefreshing = isRefreshing,
-                state = state,
+                pullFraction = pullFraction,
+                contentShiftPx = contentShiftY,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = topInset),
             )
         },
-        content = content,
+        content = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationY = contentShiftY },
+                content = content,
+            )
+        },
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppleRefreshIndicator(
     isRefreshing: Boolean,
-    state: PullToRefreshState,
+    pullFraction: Float,
+    contentShiftPx: Float,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHyperionColors.current
+    val density = LocalDensity.current
     val tickColor = if (colors.isLight) Color(0xFF3C3C43) else Color(0xFFEBEBF5)
-    val pullFraction = state.distanceFraction.coerceIn(0f, 1.5f)
-    if (!isRefreshing && pullFraction <= 0.02f) return
+    if (!isRefreshing && contentShiftPx <= 1f && pullFraction <= 0.02f) return
 
     val infinite = rememberInfiniteTransition(label = "apple_refresh")
     val spinStep by infinite.animateFloat(
@@ -81,19 +129,22 @@ private fun AppleRefreshIndicator(
         label = "apple_refresh_step",
     )
 
-    val visibleFraction = if (isRefreshing) 1f else pullFraction.coerceIn(0f, 1f)
-    val offsetYDp = if (isRefreshing) 14.dp else (pullFraction.coerceIn(0f, 1.2f) * 32f).dp
+    val spinnerSize = 28.dp
+    val spinnerSizePx = with(density) { spinnerSize.toPx() }
+    val visibleFraction = if (isRefreshing) 1f else (contentShiftPx / with(density) { 52.dp.toPx() }).coerceIn(0f, 1f)
     val scale = if (isRefreshing) 1f else (0.76f + 0.24f * visibleFraction)
+    // Center spinner cleanly inside the gap between topInset and shifted content
+    val centeredY = ((contentShiftPx - spinnerSizePx) / 2f).coerceAtLeast(with(density) { 4.dp.toPx() })
 
     Canvas(
         modifier = modifier
             .graphicsLayer {
-                translationY = offsetYDp.toPx()
+                translationY = centeredY
                 scaleX = scale
                 scaleY = scale
                 alpha = if (isRefreshing) 1f else (visibleFraction * 1.15f).coerceIn(0f, 1f)
             }
-            .size(28.dp),
+            .size(spinnerSize),
     ) {
         val tickCount = 12
         val cx = size.width / 2f

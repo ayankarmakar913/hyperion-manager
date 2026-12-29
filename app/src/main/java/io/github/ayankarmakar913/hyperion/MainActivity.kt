@@ -11,10 +11,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,12 +55,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -82,6 +95,8 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
+import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
+import io.github.ayankarmakar913.hyperion.ui.design.rememberHyperionChromeState
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTab
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTabs
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassBackground
@@ -96,12 +111,10 @@ import io.github.ayankarmakar913.hyperion.ui.theme.HyperionTheme
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBar as MiuixFloatingNavigationBar
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBarDisplayMode
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem as MiuixFloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.NavigationBar as MiuixNavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiuixNavigationBarItem
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar as MiuixSmallTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class NavTab(val label: String, val icon: ImageVector)
@@ -152,6 +165,22 @@ private fun HyperionRootGate() {
     var showSettings by remember { mutableStateOf(false) }
     var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
+    // Scroll-linked auto-hide state shared across all tabs, Settings, and pull-to-refresh
+    val chromeState = rememberHyperionChromeState()
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+
+    // Always reset floating bars to visible on tab switch, Settings navigation, or engine toggle
+    LaunchedEffect(selectedTab, showSettings, glassEnabled) {
+        chromeState.show()
+    }
+
+    val hideProgress by animateFloatAsState(
+        targetValue = if (chromeState.barsVisible) 0f else 1f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "chrome_hide_progress",
+    )
+
     // Separate backdrop layers prevent recursive GraphicsLayer capture in Liquid Glass mode:
     val bgBackdrop = rememberLayerBackdrop()
     val contentBackdrop = rememberLayerBackdrop()
@@ -190,10 +219,11 @@ private fun HyperionRootGate() {
         LocalAppBackdrop provides bgBackdrop,
         LocalDialogBackdrop provides dialogBackdrop,
         LocalLiquidOverlay provides overlayController,
+        LocalHyperionChromeState provides chromeState,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (glassEnabled) {
-                // === LIQUID GLASS MODE (floating frosted top & bottom pills, preserved untouched) ===
+                // === LIQUID GLASS MODE (floating frosted top & bottom pills; optics/drag untouched) ===
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -203,7 +233,8 @@ private fun HyperionRootGate() {
                         backdrop = bgBackdrop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(contentBackdrop),
+                            .layerBackdrop(contentBackdrop)
+                            .nestedScroll(chromeState.nestedScrollConnection),
                     ) {
                         HyperionBodyContent(
                             checking = checking,
@@ -215,15 +246,28 @@ private fun HyperionRootGate() {
                         )
                     }
 
+                    // Subtle status bar scrim fading in only when the top bar slides off-screen
+                    StatusBarScrim(
+                        statusBarTop = statusBarTop,
+                        color = colors.background,
+                        hideProgress = hideProgress,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+
                     // Floating Liquid Glass top pill
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
+                            .onSizeChanged { topBarHeightPx = it.height }
+                            .graphicsLayer {
+                                translationY = -topBarHeightPx * hideProgress
+                                alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                            }
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        androidx.compose.foundation.layout.Row(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .drawBackdrop(
@@ -247,7 +291,7 @@ private fun HyperionRootGate() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            androidx.compose.foundation.layout.Row(
+                            Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -255,6 +299,7 @@ private fun HyperionRootGate() {
                                     HyperionIconButton(
                                         onClick = { showSettings = false },
                                         size = 34.dp,
+                                        enabled = chromeState.barsVisible,
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -287,6 +332,7 @@ private fun HyperionRootGate() {
                                 HyperionIconButton(
                                     onClick = { showSettings = true },
                                     size = 36.dp,
+                                    enabled = chromeState.barsVisible,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Settings,
@@ -299,7 +345,7 @@ private fun HyperionRootGate() {
                         }
                     }
 
-                    // Floating Liquid Glass bottom pill
+                    // Floating Liquid Glass bottom pill (preserved 52.dp / 44.dp optics & drag physics)
                     if (rooted && !showSettings) {
                         LiquidBottomTabs(
                             selectedTabIndex = { selectedTab },
@@ -308,6 +354,11 @@ private fun HyperionRootGate() {
                             tabsCount = tabs.size,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .onSizeChanged { bottomBarHeightPx = it.height }
+                                .graphicsLayer {
+                                    translationY = bottomBarHeightPx * hideProgress
+                                    alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                                }
                                 .navigationBarsPadding()
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                         ) {
@@ -339,88 +390,158 @@ private fun HyperionRootGate() {
                     }
                 }
             } else {
-                // === NATIVE MIUIX MODE (solid full-bleed top bar covering status bar + Miuix NavigationBar) ===
-                Column(
+                // === NATIVE MIUIX MODE (floating opaque pill top bar + Miuix FloatingNavigationBar) ===
+                val pillBg = if (colors.isLight) Color(0xFFFFFFFF) else Color(0xFF1C1C1E)
+                val pillShadowAlpha = if (colors.isLight) 0.12f else 0.45f
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(colors.background),
                 ) {
-                    MiuixSmallTopAppBar(
-                        title = if (showSettings) s.settings else s.appName,
-                        subtitle = if (showSettings) s.appName else s.appSubtitle,
-                        color = colors.background,
-                        titleColor = colors.content,
-                        subtitleColor = colors.contentSecondary,
-                        defaultWindowInsetsPadding = true,
-                        navigationIcon = {
-                            if (showSettings) {
-                                MiuixIconButton(
-                                    onClick = { showSettings = false },
-                                    backgroundColor = Color.Transparent,
-                                    minWidth = 40.dp,
-                                    minHeight = 40.dp,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = s.back,
-                                        tint = colors.content,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                        },
-                        actions = {
-                            if (!showSettings) {
-                                MiuixIconButton(
-                                    onClick = { showSettings = true },
-                                    backgroundColor = Color.Transparent,
-                                    minWidth = 40.dp,
-                                    minHeight = 40.dp,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Settings,
-                                        contentDescription = s.settings,
-                                        tint = colors.content,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                    MiuixHorizontalDivider(thickness = 0.75.dp, color = colors.divider)
-
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
+                            .fillMaxSize()
+                            .nestedScroll(chromeState.nestedScrollConnection),
                     ) {
                         HyperionBodyContent(
                             checking = checking,
                             rooted = rooted,
                             showSettings = showSettings,
                             selectedTab = selectedTab,
-                            topClearance = 0.dp,
+                            topClearance = headerClearance,
                             onRetryRoot = { checkRoot() },
                         )
                     }
 
+                    // Subtle status bar scrim fading in only when the top pill slides off-screen
+                    StatusBarScrim(
+                        statusBarTop = statusBarTop,
+                        color = colors.background,
+                        hideProgress = hideProgress,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+
+                    // Floating Miuix opaque pill top bar
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { topBarHeightPx = it.height }
+                            .graphicsLayer {
+                                translationY = -topBarHeightPx * hideProgress
+                                alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                            }
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(
+                                    elevation = 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = Color.Black.copy(alpha = pillShadowAlpha),
+                                    spotColor = Color.Black.copy(alpha = pillShadowAlpha),
+                                )
+                                .clip(CircleShape)
+                                .background(pillBg, CircleShape)
+                                .border(0.75.dp, colors.cardBorder, CircleShape)
+                                .padding(horizontal = 18.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (showSettings) {
+                                    MiuixIconButton(
+                                        onClick = { showSettings = false },
+                                        enabled = chromeState.barsVisible,
+                                        backgroundColor = if (colors.isLight) Color(0xFFEBEBF0) else Color(0xFF2C2C2E),
+                                        cornerRadius = 17.dp,
+                                        minWidth = 34.dp,
+                                        minHeight = 34.dp,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = s.back,
+                                            tint = colors.content,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                }
+                                Column {
+                                    BasicText(
+                                        text = if (showSettings) s.settings else s.appName,
+                                        style = TextStyle(
+                                            color = colors.content,
+                                            fontSize = 18.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                    )
+                                    BasicText(
+                                        text = if (showSettings) s.appName else s.appSubtitle,
+                                        style = TextStyle(
+                                            color = colors.contentSecondary,
+                                            fontSize = 11.sp,
+                                        ),
+                                    )
+                                }
+                            }
+                            if (!showSettings) {
+                                MiuixIconButton(
+                                    onClick = { showSettings = true },
+                                    enabled = chromeState.barsVisible,
+                                    backgroundColor = if (colors.isLight) Color(0xFFEBEBF0) else Color(0xFF2C2C2E),
+                                    cornerRadius = 18.dp,
+                                    minWidth = 36.dp,
+                                    minHeight = 36.dp,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Settings,
+                                        contentDescription = s.settings,
+                                        tint = colors.content,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Floating native Miuix FloatingNavigationBar pill
                     if (rooted && !showSettings) {
                         val navBarScheme = MiuixTheme.colorScheme.copy(
                             onSurfaceContainer = colors.activeTab,
                         )
                         MiuixTheme(colors = navBarScheme) {
-                            MiuixNavigationBar(
-                                color = if (colors.isLight) Color(0xFFF9F9FB) else Color(0xFF141416),
-                                showDivider = true,
-                                defaultWindowInsetsPadding = true,
-                                mode = NavigationBarDisplayMode.IconAndText,
+                            MiuixFloatingNavigationBar(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .onSizeChanged { bottomBarHeightPx = it.height }
+                                    .graphicsLayer {
+                                        translationY = bottomBarHeightPx * hideProgress
+                                        alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                                    }
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 12.dp),
+                                color = pillBg,
+                                cornerRadius = 32.dp,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                horizontalOutSidePadding = 16.dp,
+                                shadowElevation = 6.dp,
+                                showDivider = false,
+                                defaultWindowInsetsPadding = false,
+                                mode = FloatingNavigationBarDisplayMode.IconAndText,
                             ) {
                                 tabs.forEachIndexed { index, tab ->
-                                    MiuixNavigationBarItem(
+                                    MiuixFloatingNavigationBarItem(
                                         selected = index == selectedTab,
                                         onClick = { selectedTab = index },
                                         icon = tab.icon,
                                         label = tab.label,
+                                        enabled = chromeState.barsVisible,
                                     )
                                 }
                             }
@@ -429,7 +550,7 @@ private fun HyperionRootGate() {
                 }
             }
 
-            // Same-window modal overlay host (used by Liquid Glass dialogs)
+            // Same-window modal overlay host (used by both Liquid Glass & crash-free Miuix dialogs)
             LiquidOverlayHost(controller = overlayController)
         }
     }
@@ -447,12 +568,37 @@ private fun HyperionRootGate() {
 }
 
 @Composable
+private fun StatusBarScrim(
+    statusBarTop: Dp,
+    color: Color,
+    hideProgress: Float,
+    modifier: Modifier = Modifier,
+) {
+    if (hideProgress <= 0.01f) return
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(statusBarTop + 8.dp)
+            .graphicsLayer { alpha = hideProgress }
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        color.copy(alpha = 0.90f),
+                        color.copy(alpha = 0.65f),
+                        Color.Transparent,
+                    ),
+                ),
+            ),
+    )
+}
+
+@Composable
 private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     checking: Boolean,
     rooted: Boolean,
     showSettings: Boolean,
     selectedTab: Int,
-    topClearance: androidx.compose.ui.unit.Dp,
+    topClearance: Dp,
     onRetryRoot: () -> Unit,
 ) {
     val colors = LocalHyperionColors.current

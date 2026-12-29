@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -610,23 +611,28 @@ fun HyperionPullToRefresh(
         )
     } else {
         // Non-blocking Miuix-styled pull-to-refresh:
-        // Uses Miuix InfiniteProgressIndicator & NEVER blocks scrolling, tapping, or tab switching while refreshing.
+        // Shifts content down smoothly, centers Miuix InfiniteProgressIndicator in the revealed gap,
+        // and NEVER blocks scrolling, tapping, or tab switching while refreshing.
         val colors = LocalHyperionColors.current
+        val chromeState = LocalHyperionChromeState.current
         val density = LocalDensity.current
         val scope = rememberCoroutineScope()
         val curRefreshing by rememberUpdatedState(isRefreshing)
         val curOnRefresh by rememberUpdatedState(onRefresh)
 
         val triggerPx = with(density) { 68.dp.toPx() }
-        val restingPx = with(density) { 52.dp.toPx() }
+        val restingPx = with(density) { 56.dp.toPx() }
         val maxDragPx = with(density) { 108.dp.toPx() }
+        val indicatorSize = 36.dp
+        val indicatorSizePx = with(density) { indicatorSize.toPx() }
         val pullOffset = remember { Animatable(0f) }
 
         LaunchedEffect(isRefreshing) {
             if (isRefreshing) {
-                pullOffset.animateTo(restingPx, spring(stiffness = Spring.StiffnessMediumLow))
+                chromeState?.show()
+                pullOffset.animateTo(restingPx, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
             } else {
-                pullOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                pullOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
             }
         }
 
@@ -648,6 +654,7 @@ fun HyperionPullToRefresh(
                     source: NestedScrollSource,
                 ): Offset {
                     if (source == NestedScrollSource.UserInput && available.y > 0f && !curRefreshing) {
+                        chromeState?.show()
                         val next = (pullOffset.value + available.y * 0.52f).coerceIn(0f, maxDragPx)
                         scope.launch { pullOffset.snapTo(next) }
                         return Offset(0f, available.y)
@@ -658,10 +665,11 @@ fun HyperionPullToRefresh(
                 override suspend fun onPreFling(available: Velocity): Velocity {
                     if (!curRefreshing) {
                         if (pullOffset.value >= triggerPx) {
+                            chromeState?.show()
                             curOnRefresh()
-                            pullOffset.animateTo(restingPx, spring(stiffness = Spring.StiffnessMediumLow))
+                            pullOffset.animateTo(restingPx, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
                         } else if (pullOffset.value > 0f) {
-                            pullOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                            pullOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
                         }
                     }
                     return Velocity.Zero
@@ -670,17 +678,30 @@ fun HyperionPullToRefresh(
         }
 
         val progress = (pullOffset.value / triggerPx).coerceIn(0f, 1f)
+        val indicatorAlpha = (pullOffset.value / (restingPx * 0.55f)).coerceIn(0f, 1f)
+        val indicatorScale = 0.72f + 0.28f * indicatorAlpha
         val showIndicator = pullOffset.value > 1f || isRefreshing
+        val indicatorY = ((pullOffset.value - indicatorSizePx) / 2f).coerceAtLeast(with(density) { 4.dp.toPx() })
 
         Box(modifier = modifier.fillMaxSize().nestedScroll(nestedScroll)) {
-            content()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationY = pullOffset.value },
+                content = content,
+            )
             if (showIndicator) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = topInset + 10.dp)
-                        .offset { IntOffset(0, ((pullOffset.value - restingPx) * 0.45f).roundToInt().coerceAtLeast(0)) }
-                        .size(36.dp)
+                        .padding(top = topInset)
+                        .graphicsLayer {
+                            translationY = indicatorY
+                            scaleX = indicatorScale
+                            scaleY = indicatorScale
+                            alpha = if (isRefreshing) 1f else indicatorAlpha
+                        }
+                        .size(indicatorSize)
                         .shadow(4.dp, CircleShape)
                         .clip(CircleShape)
                         .background(if (colors.isLight) Color.White else Color(0xFF232326)),
