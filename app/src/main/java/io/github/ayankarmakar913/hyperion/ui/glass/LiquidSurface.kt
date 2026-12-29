@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -573,9 +574,14 @@ fun LiquidRadioRow(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val soundEnabled = LocalTouchSoundsEnabled.current
-    val ringColor by animateColorAsState(
-        targetValue = if (selected) colors.toggle else colors.contentSecondary.copy(alpha = 0.55f),
-        label = "glass_radio_ring",
+    val unselectedBorder = if (colors.isLight) Color.Black.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.42f)
+    val fill by animateColorAsState(
+        targetValue = if (selected) colors.toggle else Color.Transparent,
+        label = "glass_radio_fill",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.toggle else unselectedBorder,
+        label = "glass_radio_border",
     )
     Row(
         modifier = modifier
@@ -591,19 +597,21 @@ fun LiquidRadioRow(
     ) {
         Box(
             modifier = Modifier
-                .size(20.dp)
-                .border(width = if (selected) 2.dp else 1.5.dp, color = ringColor, shape = Capsule()),
+                .size(22.dp)
+                .background(fill, Capsule())
+                .border(width = 1.5.dp, color = borderColor, shape = Capsule()),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .background(colors.toggle, Capsule()),
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = contrastOn(colors.toggle),
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(12.dp))
         BasicText(
             text = label,
             style = TextStyle(

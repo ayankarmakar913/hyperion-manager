@@ -1,6 +1,8 @@
 package io.github.ayankarmakar913.hyperion.ui
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,14 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,9 +38,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +81,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionTextField
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalTouchSoundsEnabled
@@ -488,8 +495,40 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.red.copy(alpha = 0.14f), CircleShape)
+                                            .border(0.75.dp, colors.red.copy(alpha = 0.36f), CircleShape)
+                                            .clickable(role = Role.Button) {
+                                                performClickHaptic(view, hapticsEnabled)
+                                                playClickSound(view, touchSoundsEnabled)
+                                                val prev = safEntries
+                                                safEntries = safEntries.filterNot { it.path == rootPath }
+                                                scope.launch {
+                                                    val res = HyperionStateStore.removeSafRoot(rootPath)
+                                                    if (res.isSuccess) {
+                                                        addLog("Removed SAF root: $rootPath")
+                                                        HyperionDocumentsProvider.notifyRootsChanged(context)
+                                                    } else {
+                                                        safEntries = prev
+                                                        addLog("Failed to remove SAF root: ${res.text}")
+                                                        dialogResult = Triple("SAF Error", res.text, colors.red)
+                                                    }
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = strings.removeSafDir,
+                                            tint = colors.red,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     HyperionToggle(
                                         checked = entry.enabled,
                                         backdrop = backdrop,
@@ -511,31 +550,6 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                                             }
                                         },
                                     )
-                                    HyperionIconButton(
-                                        size = 34.dp,
-                                        onClick = {
-                                            val prev = safEntries
-                                            safEntries = safEntries.filterNot { it.path == rootPath }
-                                            scope.launch {
-                                                val res = HyperionStateStore.removeSafRoot(rootPath)
-                                                if (res.isSuccess) {
-                                                    addLog("Removed SAF root: $rootPath")
-                                                    HyperionDocumentsProvider.notifyRootsChanged(context)
-                                                } else {
-                                                    safEntries = prev
-                                                    addLog("Failed to remove SAF root: ${res.text}")
-                                                    dialogResult = Triple("SAF Error", res.text, colors.red)
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.DeleteOutline,
-                                            contentDescription = strings.removeSafDir,
-                                            tint = colors.red,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
                                 }
                             }
                             if (idx < safEntries.lastIndex) HyperionDivider()
@@ -966,12 +980,35 @@ private fun MountDeviceDialog(
             placeholder = strings.mountpoint,
             monospace = true,
         )
-        HyperionCheckboxRow(
-            checked = ro || selectedFs == "iso9660" || selectedFs == "udf",
-            label = strings.readOnlyOpt,
-            onCheckedChange = { ro = it },
-            enabled = selectedFs != "iso9660" && selectedFs != "udf",
-        )
+        val roForced = selectedFs == "iso9660" || selectedFs == "udf"
+        val dialogBackdrop = LocalDialogBackdrop.current
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (roForced) 0.55f else 1f)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = strings.readOnlyOpt,
+                style = TextStyle(
+                    color = colors.content,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+            )
+            HyperionToggle(
+                checked = ro || roForced,
+                onCheckedChange = { ro = it },
+                backdrop = dialogBackdrop,
+                enabled = !roForced,
+                accentColor = colors.toggle,
+            )
+        }
         for ((key, label) in DrivesRepository.MOUNT_FS_OPTIONS) {
             HyperionRadioRow(
                 selected = selectedFs == key,

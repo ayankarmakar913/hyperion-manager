@@ -25,10 +25,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -390,10 +390,10 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
         HyperionSectionTitle(s.sectionToolsUpdates)
         HyperionCard {
             ActionRow(
-                icon = Icons.Filled.SystemUpdate,
+                icon = Icons.Rounded.CloudDownload,
                 title = s.checkForUpdates,
                 subtitle = if (checkingUpdate) s.checkingUpdates else "${s.currentVersionPrefix}: v${BuildConfig.VERSION_NAME}",
-                tint = colors.accent,
+                tint = colors.activeTab,
                 busy = checkingUpdate,
                 onClick = {
                     if (checkingUpdate) return@ActionRow
@@ -423,7 +423,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             )
             HyperionDivider()
             ActionRow(
-                icon = Icons.Filled.Description,
+                icon = Icons.Rounded.IosShare,
                 title = s.exportReport,
                 subtitle = s.exportReportSub,
                 tint = colors.accent,
@@ -444,7 +444,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             )
             HyperionDivider()
             ActionRow(
-                icon = Icons.Filled.RestartAlt,
+                icon = Icons.Rounded.Restore,
                 title = s.resetSettings,
                 subtitle = s.resetSettingsSub,
                 tint = colors.red,
@@ -691,12 +691,21 @@ private fun ActionRow(
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tint.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                .border(0.75.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             BasicText(
@@ -713,10 +722,10 @@ private fun ActionRow(
             HyperionSpinner(size = 18.dp, strokeWidth = 2.dp, color = tint)
         } else {
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = colors.contentSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
     }
@@ -756,10 +765,10 @@ private fun LinkRow(
             }
         }
         Icon(
-            imageVector = Icons.Filled.ChevronRight,
+            imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
             tint = colors.contentSecondary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(19.dp),
         )
     }
 }

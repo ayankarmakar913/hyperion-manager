@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -405,13 +406,13 @@ fun HyperionButton(
                 .alpha(if (enabled) 1f else 0.55f)
                 .then(
                     if ((frosted || amoled) && !tint.isSpecified) {
-                        Modifier.border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                        Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
                     } else {
                         Modifier
                     }
                 ),
             enabled = enabled,
-            cornerRadius = 14.dp,
+            cornerRadius = height / 2,
             minWidth = 0.dp,
             minHeight = height,
             colors = MiuixButtonDefaults.buttonColors(
@@ -567,32 +568,43 @@ fun HyperionRadioRow(
         val view = LocalView.current
         val haptics = LocalHapticsEnabled.current
         val sound = LocalTouchSoundsEnabled.current
+        val unselectedBorder = if (colors.isLight) Color.Black.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.42f)
+        val fill by animateColorAsState(
+            targetValue = if (selected) colors.toggle else Color.Transparent,
+            label = "miuix_radio_fill",
+        )
+        val borderColor by animateColorAsState(
+            targetValue = if (selected) colors.toggle else unselectedBorder,
+            label = "miuix_radio_border",
+        )
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(role = Role.RadioButton) {
                     performClickHaptic(view, haptics)
                     playClickSound(view, sound)
                     onClick()
                 }
-                .padding(horizontal = 4.dp, vertical = 7.dp),
+                .padding(horizontal = 6.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CompositionLocalProvider(LocalHapticFeedback provides NoOpHapticFeedback) {
-                MiuixRadioButton(
-                    selected = selected,
-                    onClick = {
-                        performClickHaptic(view, haptics)
-                        playClickSound(view, sound)
-                        onClick()
-                    },
-                    colors = MiuixRadioButtonDefaults.radioButtonColors(
-                        selectedColor = colors.toggle,
-                        disabledSelectedColor = colors.toggle.copy(alpha = 0.45f),
-                    ),
-                )
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .background(fill, CircleShape)
+                    .border(width = 1.5.dp, color = borderColor, shape = CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = contrastOn(colors.toggle),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
             BasicText(
                 text = label,
@@ -600,6 +612,7 @@ fun HyperionRadioRow(
                     color = colors.content,
                     fontSize = 13.5.sp,
                     fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 ),
             )
         }
