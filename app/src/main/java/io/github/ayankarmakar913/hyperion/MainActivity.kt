@@ -138,6 +138,7 @@ import io.github.ayankarmakar913.hyperion.ui.GlassSettingsScreen
 import io.github.ayankarmakar913.hyperion.ui.HomeScreen
 import io.github.ayankarmakar913.hyperion.ui.OnlineCategoryBottomBar
 import io.github.ayankarmakar913.hyperion.ui.OnlineWallpapersScreen
+import io.github.ayankarmakar913.hyperion.ui.SelectedWallpapersScreen
 import io.github.ayankarmakar913.hyperion.ui.SettingsScreen
 import io.github.ayankarmakar913.hyperion.ui.ThemeScreen
 import io.github.ayankarmakar913.hyperion.ui.UpdateAvailableDialog
