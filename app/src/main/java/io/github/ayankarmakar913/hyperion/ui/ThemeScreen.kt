@@ -9,13 +9,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,14 +22,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
@@ -45,19 +35,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -246,137 +231,6 @@ fun ThemeScreen(
             AnimatedVisibility(visible = settings.wallpaperEnabled) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HyperionDivider()
-
-                    // Saved Wallpaper Thumbnails + Local / Online buttons
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (settings.wallpapers.isEmpty()) {
-                            BasicText(
-                                text = s.noWallpapers,
-                                style = TextStyle(colors.contentSecondary, 12.5.sp, lineHeight = 18.sp),
-                            )
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                val previewItems = remember(settings.wallpapers, settings.activeWallpaperIndex) {
-                                    val indexed = settings.wallpapers.withIndex().toList()
-                                    if (indexed.size <= 12) {
-                                        indexed
-                                    } else {
-                                        val activeIdx = settings.activeWallpaperIndex.coerceIn(0, indexed.lastIndex)
-                                        val base = indexed.take(12).toMutableList()
-                                        if (base.none { it.index == activeIdx }) {
-                                            base[base.lastIndex] = indexed[activeIdx]
-                                        }
-                                        base
-                                    }
-                                }
-                                previewItems.forEach { indexed ->
-                                    val idx = indexed.index
-                                    val fileName = indexed.value
-                                    val isActive = idx == settings.activeWallpaperIndex.coerceIn(0, settings.wallpapers.lastIndex)
-                                    WallpaperThumbCard(
-                                        fileName = fileName,
-                                        selected = isActive,
-                                        onSelect = {
-                                            performLightToggleHaptic(view, true, hapticsEnabled)
-                                            playClickSound(view, touchSoundsEnabled)
-                                            AppPreferences.selectWallpaper(idx)
-                                        },
-                                        onDelete = {
-                                            performClickHaptic(view, hapticsEnabled)
-                                            playClickSound(view, touchSoundsEnabled)
-                                            AppPreferences.removeWallpaper(fileName)
-                                            WallpaperRepository.deleteWallpaper(context, fileName)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                HyperionButton(
-                                    onClick = { multiPicker.launch(arrayOf("image/*")) },
-                                    backdrop = backdrop,
-                                    tint = colors.button,
-                                    enabled = !importing,
-                                    height = 42.dp,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    if (importingSource == "files") {
-                                        HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.button))
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                                            contentDescription = null,
-                                            tint = contrastOn(colors.button),
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
-                                    BasicText(
-                                        text = s.addWallpaper,
-                                        maxLines = 1,
-                                        style = TextStyle(contrastOn(colors.button), 12.5.sp, FontWeight.SemiBold),
-                                    )
-                                }
-                                HyperionButton(
-                                    onClick = { folderPicker.launch(null) },
-                                    backdrop = backdrop,
-                                    enabled = !importing,
-                                    height = 42.dp,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    if (importingSource == "folder") {
-                                        HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = colors.content)
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.FolderOpen,
-                                            contentDescription = null,
-                                            tint = colors.content,
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
-                                    BasicText(
-                                        text = "Local Folder",
-                                        maxLines = 1,
-                                        style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
-                                    )
-                                }
-                            }
-                            HyperionButton(
-                                onClick = onOpenOnlineWallpapers,
-                                backdrop = backdrop,
-                                height = 42.dp,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CloudDownload,
-                                    contentDescription = null,
-                                    tint = colors.content,
-                                    modifier = Modifier.size(17.dp),
-                                )
-                                BasicText(
-                                    text = s.onlineWallpaper,
-                                    maxLines = 1,
-                                    style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
-                                )
-                            }
-                        }
-                    }
-
-                    HyperionDivider()
                     val localCount = remember(settings.wallpapers) {
                         settings.wallpapers.count { !it.startsWith("online_") }
                     }
@@ -420,6 +274,85 @@ fun ThemeScreen(
                             tint = colors.contentSecondary,
                             modifier = Modifier.size(19.dp),
                         )
+                    }
+
+                    HyperionDivider()
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            HyperionButton(
+                                onClick = { multiPicker.launch(arrayOf("image/*")) },
+                                backdrop = backdrop,
+                                enabled = !importing,
+                                height = 42.dp,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (importingSource == "files") {
+                                    HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = colors.content)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = colors.content,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                                BasicText(
+                                    text = s.addWallpaper,
+                                    maxLines = 1,
+                                    style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+                                )
+                            }
+                            HyperionButton(
+                                onClick = { folderPicker.launch(null) },
+                                backdrop = backdrop,
+                                enabled = !importing,
+                                height = 42.dp,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (importingSource == "folder") {
+                                    HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = colors.content)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = colors.content,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                                BasicText(
+                                    text = "Local Folder",
+                                    maxLines = 1,
+                                    style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+                                )
+                            }
+                        }
+                        HyperionButton(
+                            onClick = onOpenOnlineWallpapers,
+                            backdrop = backdrop,
+                            height = 42.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDownload,
+                                contentDescription = null,
+                                tint = colors.content,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            BasicText(
+                                text = s.onlineWallpaper,
+                                maxLines = 1,
+                                style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+                            )
+                        }
                     }
                 }
             }
@@ -780,78 +713,3 @@ private fun formatCacheBytes(bytes: Long): String {
 
 private fun formatCacheLimitMb(mb: Int): String =
     if (mb >= 1024) String.format(Locale.US, "%.1f GB", mb / 1024.0) else "$mb MB"
-
-@Composable
-private fun WallpaperThumbCard(
-    fileName: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val context = LocalContext.current
-    val colors = LocalHyperionColors.current
-    val shape = RoundedCornerShape(14.dp)
-
-    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = fileName) {
-        value = WallpaperRepository.loadThumbnail(context, fileName)
-    }
-
-    Box(
-        modifier = Modifier
-            .width(86.dp)
-            .height(136.dp)
-            .clip(shape)
-            .background(colors.fieldSurface, shape)
-            .border(
-                width = if (selected) 2.5.dp else 0.75.dp,
-                color = if (selected) colors.accent else colors.cardBorder,
-                shape = shape,
-            )
-            .clickable(onClick = onSelect),
-    ) {
-        val img = thumb
-        if (img != null) {
-            Image(
-                bitmap = img,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(5.dp)
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.60f), CircleShape)
-                .clickable(role = Role.Button, onClick = onDelete),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Delete,
-                contentDescription = "Remove wallpaper",
-                tint = colors.red,
-                modifier = Modifier.size(14.dp),
-            )
-        }
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Active wallpaper",
-                    tint = contrastOn(colors.accent),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-    }
-}
