@@ -6,6 +6,28 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+
+enum class WallpaperSwitchMode(val key: String) {
+    MANUAL("manual"),
+    ON_OPEN("on_open"),
+    TIMED_1M("1m"),
+    TIMED_5M("5m"),
+    TIMED_15M("15m");
+
+    val intervalMs: Long?
+        get() = when (this) {
+            TIMED_1M -> 60_000L
+            TIMED_5M -> 300_000L
+            TIMED_15M -> 900_000L
+            else -> null
+        }
+
+    companion object {
+        fun fromKey(key: String?): WallpaperSwitchMode =
+            entries.firstOrNull { it.key == key } ?: MANUAL
+    }
+}
 
 enum class ThemeMode(val key: String) {
     SYSTEM("system"),
@@ -69,8 +91,21 @@ data class AppSettings(
     val toggleColorHex: String = DEFAULT_TOGGLE_COLOR_HEX,
     val accentColorHex: String = DEFAULT_ACCENT_COLOR_HEX,
     val activeTabColorHex: String = DEFAULT_ACTIVE_TAB_COLOR_HEX,
+    val wallpaperEnabled: Boolean = false,
+    val wallpapers: List<String> = emptyList(),
+    val activeWallpaperIndex: Int = 0,
+    val wallpaperDim: Float = 0.40f,
+    val wallpaperBlur: Float = 0f,
+    val wallpaperSwitchMode: WallpaperSwitchMode = WallpaperSwitchMode.MANUAL,
     val dismissedUpdateTag: String = "",
-)
+) {
+    val activeWallpaperFile: String?
+        get() = if (wallpaperEnabled && wallpapers.isNotEmpty()) {
+            wallpapers[activeWallpaperIndex.coerceIn(0, wallpapers.lastIndex)]
+        } else {
+            null
+        }
+}
 
 fun parseHexColor(hex: String, fallback: Color): Color {
     val clean = hex.trim().removePrefix("#")
@@ -101,6 +136,12 @@ object AppPreferences {
     private const val KEY_TOGGLE_COLOR = "toggle_color_hex"
     private const val KEY_ACCENT_COLOR = "accent_color_hex"
     private const val KEY_ACTIVE_TAB_COLOR = "active_tab_color_hex"
+    private const val KEY_WP_ENABLED = "wallpaper_enabled"
+    private const val KEY_WP_LIST = "wallpaper_list_json"
+    private const val KEY_WP_INDEX = "wallpaper_active_index"
+    private const val KEY_WP_DIM = "wallpaper_dim"
+    private const val KEY_WP_BLUR = "wallpaper_blur"
+    private const val KEY_WP_SWITCH = "wallpaper_switch_mode"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_tag"
 
     private var prefs: SharedPreferences? = null
@@ -114,23 +155,50 @@ object AppPreferences {
         _settings.value = read(sp)
     }
 
-    private fun read(sp: SharedPreferences): AppSettings = AppSettings(
-        liquidGlassEnabled = sp.getBoolean(KEY_LIQUID_GLASS, false),
-        frostedGlassEnabled = sp.getBoolean(KEY_FROSTED_GLASS, false),
-        progressiveStatusBlurEnabled = sp.getBoolean(KEY_PROGRESSIVE_STATUS_BLUR, false),
-        amoledEnabled = sp.getBoolean(KEY_AMOLED, false),
-        themeMode = ThemeMode.fromKey(sp.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key)),
-        language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.EN.code)),
-        hapticsEnabled = sp.getBoolean(KEY_HAPTICS, true),
-        touchSoundsEnabled = sp.getBoolean(KEY_TOUCH_SOUNDS, true),
-        toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, DEFAULT_TOGGLE_COLOR_HEX)
-            .orEmpty().ifBlank { DEFAULT_TOGGLE_COLOR_HEX },
-        accentColorHex = sp.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR_HEX)
-            .orEmpty().ifBlank { DEFAULT_ACCENT_COLOR_HEX },
-        activeTabColorHex = sp.getString(KEY_ACTIVE_TAB_COLOR, DEFAULT_ACTIVE_TAB_COLOR_HEX)
-            .orEmpty().ifBlank { DEFAULT_ACTIVE_TAB_COLOR_HEX },
-        dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
-    )
+    private fun parseWallpapersJson(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val s = arr.optString(i).trim()
+                    if (s.isNotEmpty()) add(s)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeWallpapersJson(list: List<String>): String =
+        JSONArray().apply { list.forEach { put(it) } }.toString()
+
+    private fun read(sp: SharedPreferences): AppSettings {
+        val wpList = parseWallpapersJson(sp.getString(KEY_WP_LIST, null))
+        val rawIdx = sp.getInt(KEY_WP_INDEX, 0)
+        val safeIdx = if (wpList.isEmpty()) 0 else rawIdx.coerceIn(0, wpList.lastIndex)
+        return AppSettings(
+            liquidGlassEnabled = sp.getBoolean(KEY_LIQUID_GLASS, false),
+            frostedGlassEnabled = sp.getBoolean(KEY_FROSTED_GLASS, false),
+            progressiveStatusBlurEnabled = sp.getBoolean(KEY_PROGRESSIVE_STATUS_BLUR, false),
+            amoledEnabled = sp.getBoolean(KEY_AMOLED, false),
+            themeMode = ThemeMode.fromKey(sp.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key)),
+            language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.EN.code)),
+            hapticsEnabled = sp.getBoolean(KEY_HAPTICS, true),
+            touchSoundsEnabled = sp.getBoolean(KEY_TOUCH_SOUNDS, true),
+            toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, DEFAULT_TOGGLE_COLOR_HEX)
+                .orEmpty().ifBlank { DEFAULT_TOGGLE_COLOR_HEX },
+            accentColorHex = sp.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR_HEX)
+                .orEmpty().ifBlank { DEFAULT_ACCENT_COLOR_HEX },
+            activeTabColorHex = sp.getString(KEY_ACTIVE_TAB_COLOR, DEFAULT_ACTIVE_TAB_COLOR_HEX)
+                .orEmpty().ifBlank { DEFAULT_ACTIVE_TAB_COLOR_HEX },
+            wallpaperEnabled = sp.getBoolean(KEY_WP_ENABLED, false),
+            wallpapers = wpList,
+            activeWallpaperIndex = safeIdx,
+            wallpaperDim = sp.getFloat(KEY_WP_DIM, 0.40f).coerceIn(0f, 0.90f),
+            wallpaperBlur = sp.getFloat(KEY_WP_BLUR, 0f).coerceIn(0f, 30f),
+            wallpaperSwitchMode = WallpaperSwitchMode.fromKey(sp.getString(KEY_WP_SWITCH, WallpaperSwitchMode.MANUAL.key)),
+            dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
+        )
+    }
 
     private inline fun update(block: (SharedPreferences.Editor, AppSettings) -> AppSettings) {
         val sp = prefs ?: return
@@ -196,6 +264,71 @@ object AppPreferences {
         val norm = normalizeHexOrEmpty(hex)
         ed.putString(KEY_ACTIVE_TAB_COLOR, norm)
         cur.copy(activeTabColorHex = norm)
+    }
+
+    fun setWallpaperEnabled(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_WP_ENABLED, enabled)
+        cur.copy(wallpaperEnabled = enabled)
+    }
+
+    fun addWallpapers(newFiles: List<String>) = update { ed, cur ->
+        if (newFiles.isEmpty()) return@update cur
+        val merged = (cur.wallpapers + newFiles).distinct()
+        val wasEmpty = cur.wallpapers.isEmpty()
+        val nextEnabled = if (wasEmpty) true else cur.wallpaperEnabled
+        val nextIndex = if (wasEmpty) 0 else cur.activeWallpaperIndex.coerceIn(0, merged.lastIndex)
+        ed.putString(KEY_WP_LIST, encodeWallpapersJson(merged))
+            .putBoolean(KEY_WP_ENABLED, nextEnabled)
+            .putInt(KEY_WP_INDEX, nextIndex)
+        cur.copy(wallpapers = merged, wallpaperEnabled = nextEnabled, activeWallpaperIndex = nextIndex)
+    }
+
+    fun removeWallpaper(fileName: String) = update { ed, cur ->
+        val idx = cur.wallpapers.indexOf(fileName)
+        if (idx < 0) return@update cur
+        val nextList = cur.wallpapers.filterNot { it == fileName }
+        val nextIdx = if (nextList.isEmpty()) {
+            0
+        } else {
+            val adjusted = if (idx < cur.activeWallpaperIndex) cur.activeWallpaperIndex - 1 else cur.activeWallpaperIndex
+            adjusted.coerceIn(0, nextList.lastIndex)
+        }
+        val nextEnabled = if (nextList.isEmpty()) false else cur.wallpaperEnabled
+        ed.putString(KEY_WP_LIST, encodeWallpapersJson(nextList))
+            .putInt(KEY_WP_INDEX, nextIdx)
+            .putBoolean(KEY_WP_ENABLED, nextEnabled)
+        cur.copy(wallpapers = nextList, activeWallpaperIndex = nextIdx, wallpaperEnabled = nextEnabled)
+    }
+
+    fun selectWallpaper(index: Int) = update { ed, cur ->
+        if (cur.wallpapers.isEmpty()) return@update cur
+        val safe = index.coerceIn(0, cur.wallpapers.lastIndex)
+        ed.putInt(KEY_WP_INDEX, safe).putBoolean(KEY_WP_ENABLED, true)
+        cur.copy(activeWallpaperIndex = safe, wallpaperEnabled = true)
+    }
+
+    fun nextWallpaper() = update { ed, cur ->
+        if (cur.wallpapers.size < 2) return@update cur
+        val nextIdx = (cur.activeWallpaperIndex + 1) % cur.wallpapers.size
+        ed.putInt(KEY_WP_INDEX, nextIdx)
+        cur.copy(activeWallpaperIndex = nextIdx)
+    }
+
+    fun setWallpaperDim(dim: Float) = update { ed, cur ->
+        val clamped = dim.coerceIn(0f, 0.90f)
+        ed.putFloat(KEY_WP_DIM, clamped)
+        cur.copy(wallpaperDim = clamped)
+    }
+
+    fun setWallpaperBlur(blur: Float) = update { ed, cur ->
+        val clamped = blur.coerceIn(0f, 30f)
+        ed.putFloat(KEY_WP_BLUR, clamped)
+        cur.copy(wallpaperBlur = clamped)
+    }
+
+    fun setWallpaperSwitchMode(mode: WallpaperSwitchMode) = update { ed, cur ->
+        ed.putString(KEY_WP_SWITCH, mode.key)
+        cur.copy(wallpaperSwitchMode = mode)
     }
 
     fun setDismissedUpdateTag(tag: String) = update { ed, cur ->

@@ -2,6 +2,7 @@ package io.github.ayankarmakar913.hyperion.ui.glass
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +54,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -65,8 +68,11 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -89,8 +95,11 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
+import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
+import kotlin.math.roundToInt
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -202,13 +211,52 @@ fun LiquidGlassBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val bg = LocalHyperionColors.current.background
+    val settings = LocalAppSettings.current
+    val context = LocalContext.current
+    val activeFile = settings.activeWallpaperFile
+    val blurBucket = settings.wallpaperBlur.coerceIn(0f, 30f).roundToInt().toFloat()
+
+    val activeBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = activeFile,
+        key2 = blurBucket,
+    ) {
+        value = if (activeFile != null) {
+            WallpaperRepository.loadWallpaperBitmap(context, activeFile, blurBucket)
+        } else {
+            null
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop)
                 .background(bg),
-        )
+        ) {
+            Crossfade(
+                targetState = activeBitmap,
+                animationSpec = tween(durationMillis = 480),
+                label = "wallpaper_crossfade",
+            ) { bmp ->
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            if (activeFile != null && settings.wallpaperDim > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = settings.wallpaperDim.coerceIn(0f, 0.90f))),
+                )
+            }
+        }
         content()
     }
 }

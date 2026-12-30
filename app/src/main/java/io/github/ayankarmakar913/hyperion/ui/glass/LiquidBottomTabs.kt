@@ -309,8 +309,8 @@ fun LiquidBottomTabs(
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
                         lens(
-                            12.dp.toPx() * progress,
-                            18.dp.toPx() * progress,
+                            12.dp.toPx(),
+                            lerp(24.dp.toPx(), 18.dp.toPx(), progress),
                             depthEffect = true,
                             chromaticAberration = true,
                         )

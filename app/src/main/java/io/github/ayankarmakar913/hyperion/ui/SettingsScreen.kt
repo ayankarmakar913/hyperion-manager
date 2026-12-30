@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -59,10 +60,12 @@ import io.github.ayankarmakar913.hyperion.data.HYPERION_COLOR_SWATCHES
 import io.github.ayankarmakar913.hyperion.data.ReleaseInfo
 import io.github.ayankarmakar913.hyperion.data.ThemeMode
 import io.github.ayankarmakar913.hyperion.data.UpdateRepository
+import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.normalizeHexOrEmpty
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
@@ -84,7 +87,10 @@ import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(topClearance: Dp = 84.dp) {
+fun SettingsScreen(
+    topClearance: Dp = 84.dp,
+    onOpenTheme: () -> Unit = {},
+) {
     val context = LocalContext.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
@@ -118,14 +124,29 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 1. Appearance
-        HyperionSectionTitle(s.sectionAppearance)
-        HyperionCard {
+        // 1. Appearance (collapsible, closed by default)
+        val appearanceSummary = buildString {
+            append(if (settings.liquidGlassEnabled) "Liquid Glass" else "Miuix")
+            append(" • ")
+            append(
+                when (settings.themeMode) {
+                    ThemeMode.SYSTEM -> s.themeSystem
+                    ThemeMode.LIGHT -> s.themeLight
+                    ThemeMode.DARK -> s.themeDark
+                }
+            )
+            if (settings.amoledEnabled) append(" • AMOLED")
+        }
+        HyperionCollapsibleCard(
+            title = s.sectionAppearance,
+            subtitle = appearanceSummary,
+            initiallyExpanded = false,
+        ) {
             // Enable Liquid Glass toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -153,7 +174,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -181,7 +202,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -209,7 +230,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BasicText(
@@ -234,7 +255,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(top = 10.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -256,47 +277,36 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                     accentColor = colors.toggle,
                 )
             }
-            HyperionDivider()
+        }
 
-            // Toggle Color Picker
-            ColorPickerSection(
-                title = s.toggleColor,
-                selectedHex = settings.toggleColorHex,
-                defaultHex = DEFAULT_TOGGLE_COLOR_HEX,
-                defaultLabel = s.defaultColor,
-                applyLabel = s.applyHex,
-                hexPlaceholder = s.hexPlaceholder,
-                onSelectHex = { AppPreferences.setToggleColorHex(it) },
-            )
-            HyperionDivider()
-
-            // Button & Accent Color Picker
-            ColorPickerSection(
-                title = s.buttonAccentColor,
-                selectedHex = settings.accentColorHex,
-                defaultHex = DEFAULT_ACCENT_COLOR_HEX,
-                defaultLabel = s.defaultColor,
-                applyLabel = s.applyHex,
-                hexPlaceholder = s.hexPlaceholder,
-                onSelectHex = { AppPreferences.setAccentColorHex(it) },
-            )
-            HyperionDivider()
-
-            // Active Tab Color Picker
-            ColorPickerSection(
-                title = s.activeTabColor,
-                selectedHex = settings.activeTabColorHex,
-                defaultHex = DEFAULT_ACTIVE_TAB_COLOR_HEX,
-                defaultLabel = s.defaultColor,
-                applyLabel = s.applyHex,
-                hexPlaceholder = s.hexPlaceholder,
-                onSelectHex = { AppPreferences.setActiveTabColorHex(it) },
+        // Theme sub-page entry (colors + custom multi-wallpapers, dim & blur)
+        HyperionCard {
+            ActionRow(
+                icon = Icons.Rounded.Palette,
+                title = s.themeSection,
+                subtitle = if (settings.wallpaperEnabled && settings.wallpapers.isNotEmpty()) {
+                    "${s.themeSectionSub} (${settings.wallpapers.size})"
+                } else {
+                    s.themeSectionSub
+                },
+                tint = colors.accent,
+                busy = false,
+                onClick = onOpenTheme,
             )
         }
 
-        // 2. Language & Behavior
-        HyperionSectionTitle(s.sectionLanguageBehavior)
-        HyperionCard {
+        // 2. Language & Behavior (collapsible, closed by default)
+        val curLang = settings.language
+        val langDisplay = if (curLang.nativeName == curLang.englishName) {
+            curLang.nativeName
+        } else {
+            "${curLang.nativeName} (${curLang.englishName})"
+        }
+        HyperionCollapsibleCard(
+            title = s.sectionLanguageBehavior,
+            subtitle = langDisplay,
+            initiallyExpanded = false,
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,7 +315,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                         playClickSound(view, touchSoundsEnabled)
                         showLanguageDialog = true
                     }
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
@@ -314,14 +324,8 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                         style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
                     )
                     Spacer(Modifier.height(2.dp))
-                    val curLang = settings.language
-                    val subtitle = if (curLang.nativeName == curLang.englishName) {
-                        curLang.nativeName
-                    } else {
-                        "${curLang.nativeName} (${curLang.englishName})"
-                    }
                     BasicText(
-                        text = subtitle,
+                        text = langDisplay,
                         style = TextStyle(colors.contentSecondary, 12.sp),
                     )
                 }
@@ -336,7 +340,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -362,7 +366,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(top = 10.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -529,6 +533,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
                 HyperionButton(
                     onClick = {
                         AppPreferences.resetToDefaults()
+                        WallpaperRepository.clearAllWallpapers(context)
                         showResetConfirm = false
                     },
                     backdrop = dlgBackdrop,
@@ -557,7 +562,7 @@ fun SettingsScreen(topClearance: Dp = 84.dp) {
 }
 
 @Composable
-private fun ColorPickerSection(
+internal fun ColorPickerSection(
     title: String,
     selectedHex: String,
     defaultHex: String,

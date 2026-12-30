@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -264,6 +265,134 @@ fun HyperionCollapsibleCard(
                         .fillMaxWidth()
                         .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
                     content = content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HyperionSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    label: String,
+    valueLabel: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val colors = LocalHyperionColors.current
+    val frosted = LocalFrostedGlassEnabled.current
+    val amoled = LocalAmoledEnabled.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val density = LocalDensity.current
+
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val frac = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val trackBg = when {
+        frosted && colors.isLight -> Color.Black.copy(alpha = 0.14f)
+        frosted && !colors.isLight -> Color.White.copy(alpha = 0.22f)
+        colors.isLight -> Color(0xFFD8D8DC)
+        amoled -> Color(0xFF26262C)
+        else -> Color(0xFF3A3A3E)
+    }
+
+    val curOnChange by rememberUpdatedState(onValueChange)
+    val curOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val curStart by rememberUpdatedState(valueRange.start)
+    val curSpan by rememberUpdatedState(span)
+    val curHaptics by rememberUpdatedState(hapticsEnabled)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = label,
+                style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
+            )
+            BasicText(
+                text = valueLabel,
+                style = TextStyle(accent, 12.5.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace),
+            )
+        }
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val thumbSize = 22.dp
+            val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+            val thumbPx = with(density) { thumbSize.toPx() }
+            val usablePx = (widthPx - thumbPx).coerceAtLeast(1f)
+
+            fun emitFromX(x: Float, lastBucket: Int): Int {
+                val f = ((x - thumbPx / 2f) / usablePx).coerceIn(0f, 1f)
+                val bucket = (f * 10f).roundToInt()
+                if (bucket != lastBucket) {
+                    performLightToggleHaptic(view, f > 0.01f, curHaptics)
+                }
+                curOnChange(curStart + f * curSpan)
+                return bucket
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
+                            emitFromX(offset.x, -1)
+                            curOnFinished?.invoke()
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        var lastBucket = -1
+                        detectHorizontalDragGestures(
+                            onDragStart = { start -> lastBucket = emitFromX(start.x, -1) },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                lastBucket = emitFromX(change.position.x, lastBucket)
+                            },
+                            onDragEnd = { curOnFinished?.invoke() },
+                            onDragCancel = { curOnFinished?.invoke() },
+                        )
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape)
+                        .background(trackBg, CircleShape),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(frac.coerceAtLeast(0.02f))
+                        .height(6.dp)
+                        .clip(CircleShape)
+                        .background(accent, CircleShape),
+                )
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer { translationX = usablePx * frac }
+                        .size(thumbSize)
+                        .shadow(4.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White, CircleShape)
+                        .border(
+                            width = 1.dp,
+                            color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.32f),
+                            shape = CircleShape,
+                        ),
                 )
             }
         }

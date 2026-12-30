@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +91,9 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -109,6 +113,7 @@ import io.github.ayankarmakar913.hyperion.ui.DrivesScreen
 import io.github.ayankarmakar913.hyperion.ui.HidGadgetScreen
 import io.github.ayankarmakar913.hyperion.ui.HomeScreen
 import io.github.ayankarmakar913.hyperion.ui.SettingsScreen
+import io.github.ayankarmakar913.hyperion.ui.ThemeScreen
 import io.github.ayankarmakar913.hyperion.ui.UpdateAvailableDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
@@ -139,6 +144,7 @@ import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalProgressiveStatusBlurEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 
@@ -192,6 +198,7 @@ private fun HyperionRootGate() {
     var rooted by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
+    var showTheme by remember { mutableStateOf(false) }
     var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     // Scroll-linked auto-hide state + top/bottom overscroll haptic bounce
@@ -201,9 +208,44 @@ private fun HyperionRootGate() {
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
-    // Always reset floating bars to visible on tab switch, Settings navigation, or engine toggle
-    LaunchedEffect(selectedTab, showSettings, glassEnabled) {
+    // Always reset floating bars to visible on tab switch, Settings/Theme navigation, or engine toggle
+    LaunchedEffect(selectedTab, showSettings, showTheme, glassEnabled) {
         chromeState.show()
+    }
+
+    // Multi-wallpaper auto-switch: timed rotation
+    LaunchedEffect(settings.wallpaperEnabled, settings.wallpaperSwitchMode, settings.wallpapers.size) {
+        val intervalMs = settings.wallpaperSwitchMode.intervalMs
+        if (settings.wallpaperEnabled && settings.wallpapers.size >= 2 && intervalMs != null) {
+            while (true) {
+                delay(intervalMs)
+                AppPreferences.nextWallpaper()
+            }
+        }
+    }
+
+    // Multi-wallpaper auto-switch: cycle on app resume (skips initial composition resume)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val curSettings by rememberUpdatedState(settings)
+    var sawFirstResume by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (sawFirstResume) {
+                    val st = curSettings
+                    if (st.wallpaperEnabled &&
+                        st.wallpapers.size >= 2 &&
+                        st.wallpaperSwitchMode == io.github.ayankarmakar913.hyperion.data.WallpaperSwitchMode.ON_OPEN
+                    ) {
+                        AppPreferences.nextWallpaper()
+                    }
+                } else {
+                    sawFirstResume = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val hideProgress by animateFloatAsState(
@@ -237,7 +279,9 @@ private fun HyperionRootGate() {
         }
     }
 
-    BackHandler(enabled = showSettings) { showSettings = false }
+    BackHandler(enabled = showSettings || showTheme) {
+        if (showTheme) showTheme = false else showSettings = false
+    }
 
     val tabs = listOf(
         NavTab(s.tabHome, Icons.Filled.Home),
@@ -271,8 +315,10 @@ private fun HyperionRootGate() {
                             checking = checking,
                             rooted = rooted,
                             showSettings = showSettings,
+                            showTheme = showTheme,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
+                            onOpenTheme = { showTheme = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
                     }
@@ -328,9 +374,9 @@ private fun HyperionRootGate() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                if (showSettings) {
+                                if (showSettings || showTheme) {
                                     HyperionIconButton(
-                                        onClick = { showSettings = false },
+                                        onClick = { if (showTheme) showTheme = false else showSettings = false },
                                         size = 34.dp,
                                         enabled = chromeState.barsVisible,
                                     ) {
@@ -345,7 +391,11 @@ private fun HyperionRootGate() {
                                 }
                                 Column {
                                     BasicText(
-                                        text = if (showSettings) s.settings else s.appName,
+                                        text = when {
+                                            showTheme -> s.themeSection
+                                            showSettings -> s.settings
+                                            else -> s.appName
+                                        },
                                         style = TextStyle(
                                             color = colors.content,
                                             fontSize = 18.5.sp,
@@ -353,7 +403,11 @@ private fun HyperionRootGate() {
                                         ),
                                     )
                                     BasicText(
-                                        text = if (showSettings) s.appName else s.appSubtitle,
+                                        text = when {
+                                            showTheme -> s.settings
+                                            showSettings -> s.appName
+                                            else -> s.appSubtitle
+                                        },
                                         style = TextStyle(
                                             color = colors.contentSecondary,
                                             fontSize = 11.sp,
@@ -361,7 +415,7 @@ private fun HyperionRootGate() {
                                     )
                                 }
                             }
-                            if (!showSettings) {
+                            if (!showSettings && !showTheme) {
                                 HyperionIconButton(
                                     onClick = { showSettings = true },
                                     size = 36.dp,
@@ -379,7 +433,7 @@ private fun HyperionRootGate() {
                     }
 
                     // Floating Liquid Glass bottom pill (preserved 52.dp / 44.dp optics & drag physics)
-                    if (rooted && !showSettings) {
+                    if (rooted && !showSettings && !showTheme) {
                         LiquidBottomTabs(
                             selectedTabIndex = { selectedTab },
                             onTabSelected = { selectedTab = it },
@@ -453,8 +507,10 @@ private fun HyperionRootGate() {
                             checking = checking,
                             rooted = rooted,
                             showSettings = showSettings,
+                            showTheme = showTheme,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
+                            onOpenTheme = { showTheme = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
                     }
@@ -525,12 +581,12 @@ private fun HyperionRootGate() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                if (showSettings) {
+                                if (showSettings || showTheme) {
                                     MiuixIconButton(
                                         onClick = {
                                             performClickHaptic(view, settings.hapticsEnabled)
                                             playClickSound(view, settings.touchSoundsEnabled)
-                                            showSettings = false
+                                            if (showTheme) showTheme = false else showSettings = false
                                         },
                                         enabled = chromeState.barsVisible,
                                         backgroundColor = iconBtnBg,
@@ -549,7 +605,11 @@ private fun HyperionRootGate() {
                                 }
                                 Column {
                                     BasicText(
-                                        text = if (showSettings) s.settings else s.appName,
+                                        text = when {
+                                            showTheme -> s.themeSection
+                                            showSettings -> s.settings
+                                            else -> s.appName
+                                        },
                                         style = TextStyle(
                                             color = colors.content,
                                             fontSize = 18.5.sp,
@@ -557,7 +617,11 @@ private fun HyperionRootGate() {
                                         ),
                                     )
                                     BasicText(
-                                        text = if (showSettings) s.appName else s.appSubtitle,
+                                        text = when {
+                                            showTheme -> s.settings
+                                            showSettings -> s.appName
+                                            else -> s.appSubtitle
+                                        },
                                         style = TextStyle(
                                             color = colors.contentSecondary,
                                             fontSize = 11.sp,
@@ -565,7 +629,7 @@ private fun HyperionRootGate() {
                                     )
                                 }
                             }
-                            if (!showSettings) {
+                            if (!showSettings && !showTheme) {
                                 MiuixIconButton(
                                     onClick = {
                                         performClickHaptic(view, settings.hapticsEnabled)
@@ -590,7 +654,7 @@ private fun HyperionRootGate() {
                     }
 
                     // Floating Miuix pill bottom bar matching Settings Theme Mode TabRow pill style
-                    if (rooted && !showSettings) {
+                    if (rooted && !showSettings && !showTheme) {
                         MiuixPillBottomBar(
                             tabs = tabs,
                             selectedIndex = selectedTab,
@@ -688,6 +752,7 @@ private fun MiuixPillBottomBar(
                             effects = {
                                 vibrancy()
                                 blur(16.dp.toPx())
+                                lens(12.dp.toPx(), 24.dp.toPx())
                             },
                             shadow = {
                                 Shadow(
@@ -928,8 +993,10 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     checking: Boolean,
     rooted: Boolean,
     showSettings: Boolean,
+    showTheme: Boolean,
     selectedTab: Int,
     topClearance: Dp,
+    onOpenTheme: () -> Unit,
     onRetryRoot: () -> Unit,
 ) {
     val colors = LocalHyperionColors.current
@@ -1012,7 +1079,8 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                 }
             }
         }
-        showSettings -> SettingsScreen(topClearance = topClearance)
+        showTheme -> ThemeScreen(topClearance = topClearance)
+        showSettings -> SettingsScreen(topClearance = topClearance, onOpenTheme = onOpenTheme)
         else -> {
             when (selectedTab) {
                 0 -> HomeScreen(topClearance = topClearance)
