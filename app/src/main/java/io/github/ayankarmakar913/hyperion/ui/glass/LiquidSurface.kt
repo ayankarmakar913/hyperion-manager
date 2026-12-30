@@ -303,10 +303,12 @@ fun LiquidGlassCard(
                             if (cBlurDp > 0.1f) {
                                 blur(cBlurDp.dp.toPx())
                             }
-                            if (liquidGlass && settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
+                            val lh = settings.glassLensHeightDp * 0.833f
+                            val la = settings.glassLensAmountDp * 0.75f
+                            if (liquidGlass && lh > 0.1f && la > 0.1f) {
                                 lens(
-                                    settings.glassLensHeightDp.dp.toPx(),
-                                    settings.glassLensAmountDp.dp.toPx(),
+                                    lh.dp.toPx(),
+                                    la.dp.toPx(),
                                     depthEffect = settings.glassDepthEffect,
                                     chromaticAberration = settings.glassChromaticAberration,
                                 )
@@ -895,10 +897,12 @@ fun LiquidDialogCard(
                     if (baseBlurDp > 0.1f) {
                         blur(baseBlurDp.dp.toPx())
                     }
-                    if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
+                    val dlgLh = settings.glassLensHeightDp * 1.5f
+                    val dlgLa = settings.glassLensAmountDp * 1.333f
+                    if (dlgLh > 0.1f && dlgLa > 0.1f) {
                         lens(
-                            settings.glassLensHeightDp.dp.toPx(),
-                            settings.glassLensAmountDp.dp.toPx(),
+                            dlgLh.dp.toPx(),
+                            dlgLa.dp.toPx(),
                             depthEffect = settings.glassDepthEffect,
                             chromaticAberration = settings.glassChromaticAberration,
                         )

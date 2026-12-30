@@ -153,6 +153,8 @@ import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator as MiuixInfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
 import top.yukonga.miuix.kmp.basic.RadioButtonDefaults as MiuixRadioButtonDefaults
+import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
+import top.yukonga.miuix.kmp.basic.SliderDefaults as MiuixSliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
@@ -204,10 +206,12 @@ fun HyperionCard(
                                 if (cBlurDp > 0.1f) {
                                     blur(cBlurDp.dp.toPx())
                                 }
-                                if (liquidGlass && settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
+                                val lh = settings.glassLensHeightDp * 0.833f
+                                val la = settings.glassLensAmountDp * 0.75f
+                                if (liquidGlass && lh > 0.1f && la > 0.1f) {
                                     lens(
-                                        settings.glassLensHeightDp.dp.toPx(),
-                                        settings.glassLensAmountDp.dp.toPx(),
+                                        lh.dp.toPx(),
+                                        la.dp.toPx(),
                                         depthEffect = settings.glassDepthEffect,
                                         chromaticAberration = settings.glassChromaticAberration,
                                     )
@@ -481,83 +485,80 @@ fun HyperionSlider(
                 style = TextStyle(sliderColor, 12.5.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace),
             )
         }
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            val thumbW = if (liquidGlass) 38.dp else 22.dp
-            val thumbH = if (liquidGlass) 24.dp else 22.dp
-            val trackH = if (liquidGlass) 8.dp else 6.dp
-            val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-            val thumbPx = with(density) { thumbW.toPx() }
-            val usablePx = (widthPx - thumbPx).coerceAtLeast(1f)
-
-            fun emitFromX(x: Float, lastBucket: Int): Int {
-                val f = ((x - thumbPx / 2f) / usablePx).coerceIn(0f, 1f)
-                val bucket = (f * 10f).roundToInt()
-                if (bucket != lastBucket) {
-                    performLightToggleHaptic(view, f > 0.01f, curHaptics)
-                }
-                curOnChange(curStart + f * curSpan)
-                return bucket
-            }
-
-            Box(
+        if (liquidGlass) {
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(thumbPx, usablePx) {
-                        detectTapGestures { offset ->
-                            emitFromX(offset.x, -1)
-                            curOnFinished?.invoke()
-                        }
-                    }
-                    .pointerInput(thumbPx, usablePx) {
-                        var lastBucket = -1
-                        detectHorizontalDragGestures(
-                            onDragStart = { start ->
-                                pressed = true
-                                lastBucket = emitFromX(start.x, -1)
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                lastBucket = emitFromX(change.position.x, lastBucket)
-                            },
-                            onDragEnd = {
-                                pressed = false
-                                curOnFinished?.invoke()
-                            },
-                            onDragCancel = {
-                                pressed = false
-                                curOnFinished?.invoke()
-                            },
-                        )
-                    },
+                    .fillMaxWidth()
+                    .height(34.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                // Track bar (translucent glass bar in Liquid Glass mode)
+                val thumbW = 38.dp
+                val thumbH = 24.dp
+                val trackH = 8.dp
+                val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                val thumbPx = with(density) { thumbW.toPx() }
+                val usablePx = (widthPx - thumbPx).coerceAtLeast(1f)
+
+                fun emitFromX(x: Float, lastBucket: Int): Int {
+                    val f = ((x - thumbPx / 2f) / usablePx).coerceIn(0f, 1f)
+                    val bucket = (f * 10f).roundToInt()
+                    if (bucket != lastBucket) {
+                        performLightToggleHaptic(view, f > 0.01f, curHaptics)
+                    }
+                    curOnChange(curStart + f * curSpan)
+                    return bucket
+                }
+
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(trackH)
-                        .clip(CircleShape)
-                        .background(trackBg, CircleShape)
-                        .then(
-                            if (liquidGlass) Modifier.border(0.75.dp, colors.chromeBorder.copy(alpha = 0.45f), CircleShape)
-                            else Modifier
-                        ),
-                )
-                // Active filled track bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(frac.coerceAtLeast(0.03f))
-                        .height(trackH)
-                        .clip(CircleShape)
-                        .background(sliderColor, CircleShape),
-                )
-                // Head chip / thumb
-                if (liquidGlass) {
+                        .fillMaxSize()
+                        .pointerInput(thumbPx, usablePx) {
+                            detectTapGestures { offset ->
+                                emitFromX(offset.x, -1)
+                                curOnFinished?.invoke()
+                            }
+                        }
+                        .pointerInput(thumbPx, usablePx) {
+                            var lastBucket = -1
+                            detectHorizontalDragGestures(
+                                onDragStart = { start ->
+                                    pressed = true
+                                    lastBucket = emitFromX(start.x, -1)
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    lastBucket = emitFromX(change.position.x, lastBucket)
+                                },
+                                onDragEnd = {
+                                    pressed = false
+                                    curOnFinished?.invoke()
+                                },
+                                onDragCancel = {
+                                    pressed = false
+                                    curOnFinished?.invoke()
+                                },
+                            )
+                        },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    // Track bar (translucent glass bar in Liquid Glass mode)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(trackH)
+                            .clip(CircleShape)
+                            .background(trackBg, CircleShape)
+                            .border(0.75.dp, colors.chromeBorder.copy(alpha = 0.45f), CircleShape),
+                    )
+                    // Active filled track bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(frac.coerceAtLeast(0.03f))
+                            .height(trackH)
+                            .clip(CircleShape)
+                            .background(sliderColor, CircleShape),
+                    )
+                    // Head chip / thumb
                     Box(
                         modifier = Modifier
                             .graphicsLayer {
@@ -601,27 +602,24 @@ fun HyperionSlider(
                                 shape = Capsule(),
                             ),
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                translationX = usablePx * frac
-                                val s = lerp(1f, 1.12f, pressProgress)
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .size(thumbW, thumbH)
-                            .shadow(4.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(Color.White, CircleShape)
-                            .border(
-                                width = 1.dp,
-                                color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.32f),
-                                shape = CircleShape,
-                            ),
-                    )
                 }
             }
+        } else {
+            // Native Miuix v0.9.0 thick volume-style slider with inner draggable thumb ball
+            MiuixSlider(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                valueRange = valueRange,
+                onValueChangeFinished = onValueChangeFinished,
+                height = MiuixSliderDefaults.MinHeight,
+                colors = MiuixSliderDefaults.sliderColors(
+                    foregroundColor = sliderColor,
+                    backgroundColor = trackBg,
+                    thumbColor = Color.White,
+                ),
+                hapticEffect = MiuixSliderDefaults.SliderHapticEffect.Edge,
+            )
         }
     }
 }

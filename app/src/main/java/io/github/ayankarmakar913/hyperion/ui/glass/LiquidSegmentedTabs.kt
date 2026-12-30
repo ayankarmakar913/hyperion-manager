@@ -98,10 +98,10 @@ fun LiquidSegmentedTabs(
         else -> Color.White.copy(alpha = 0.10f)
     }
     val segBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
-    val barLensH = settings.glassLensHeightDp
-    val barLensAmt = settings.glassLensAmountDp
-    val pillLensH = settings.glassLensHeightDp
-    val pillLensAmt = settings.glassLensAmountDp
+    val barLensH = settings.glassLensHeightDp * 0.833f
+    val barLensAmt = settings.glassLensAmountDp * 0.833f
+    val pillLensH = settings.glassLensHeightDp * 0.833f
+    val pillLensAmt = settings.glassLensAmountDp * 0.667f
     val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
     val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect
