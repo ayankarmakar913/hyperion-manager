@@ -288,69 +288,85 @@ fun ThemeScreen(
                             }
                         }
                     }
+                }
+            }
+        }
 
-                    HyperionDivider()
+        // 2. Wallpaper Settings (separate collapsed card — Dim, Blur, Switching & Wallpaper Cache)
+        val usedStr = formatCacheBytes(cacheStats.totalBytes)
+        val limitStr = when (settings.wallpaperCacheLimitMode) {
+            CacheLimitMode.SIZE -> formatCacheLimitMb(settings.wallpaperCacheLimitMb)
+            CacheLimitMode.COUNT -> "${settings.wallpaperCacheLimitCount} wallpapers"
+        }
+        val switchLabel = when (settings.wallpaperSwitchMode) {
+            WallpaperSwitchMode.MANUAL -> s.wpSwitchManual
+            WallpaperSwitchMode.ON_OPEN -> s.wpSwitchOnOpen
+            WallpaperSwitchMode.TIMED -> buildString {
+                if (settings.wallpaperIntervalHours > 0) append("${settings.wallpaperIntervalHours}h ")
+                append("${settings.wallpaperIntervalMinutes}m")
+            }
+        }
+        AnimatedVisibility(visible = settings.wallpaperEnabled) {
+            HyperionCollapsibleCard(
+                title = "Wallpaper Settings",
+                subtitle = "Dim ${(settings.wallpaperDim * 100f).roundToInt()}% • Blur ${settings.wallpaperBlur.roundToInt()} dp • $switchLabel • Cache $usedStr",
+                initiallyExpanded = false,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    HyperionSlider(
+                        value = settings.wallpaperDim,
+                        onValueChange = { AppPreferences.setWallpaperDim(it) },
+                        valueRange = 0f..0.90f,
+                        label = s.wallpaperDim,
+                        valueLabel = "${(settings.wallpaperDim * 100f).roundToInt()}%",
+                    )
+                    HyperionSlider(
+                        value = settings.wallpaperBlur,
+                        onValueChange = { AppPreferences.setWallpaperBlur(it) },
+                        valueRange = 0f..30f,
+                        label = s.wallpaperBlur,
+                        valueLabel = "${settings.wallpaperBlur.roundToInt()} dp",
+                    )
 
-                    // Wallpaper Settings (Dim, Blur & Switching) right under Local / Online Wallpaper
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        BasicText(
-                            text = "Wallpaper Settings",
-                            style = TextStyle(colors.contentSecondary, 12.sp, FontWeight.SemiBold),
-                        )
-                        HyperionSlider(
-                            value = settings.wallpaperDim,
-                            onValueChange = { AppPreferences.setWallpaperDim(it) },
-                            valueRange = 0f..0.90f,
-                            label = s.wallpaperDim,
-                            valueLabel = "${(settings.wallpaperDim * 100f).roundToInt()}%",
-                        )
-                        HyperionSlider(
-                            value = settings.wallpaperBlur,
-                            onValueChange = { AppPreferences.setWallpaperBlur(it) },
-                            valueRange = 0f..30f,
-                            label = s.wallpaperBlur,
-                            valueLabel = "${settings.wallpaperBlur.roundToInt()} dp",
-                        )
+                    if (settings.wallpapers.size >= 2) {
+                        HyperionDivider()
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            BasicText(
+                                text = s.wallpaperSwitching,
+                                style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
+                            )
+                            val switchOptions = listOf(
+                                WallpaperSwitchMode.MANUAL to s.wpSwitchManual,
+                                WallpaperSwitchMode.ON_OPEN to s.wpSwitchOnOpen,
+                                WallpaperSwitchMode.TIMED to s.wpSwitchTimer,
+                            )
+                            HyperionSegmentedControl(
+                                options = switchOptions.map { it.second },
+                                selectedIndex = switchOptions.indexOfFirst { it.first == settings.wallpaperSwitchMode }.coerceAtLeast(0),
+                                onSelected = { AppPreferences.setWallpaperSwitchMode(switchOptions[it].first) },
+                                accent = colors.accent,
+                            )
 
-                        if (settings.wallpapers.size >= 2) {
-                            HyperionDivider()
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            AnimatedVisibility(
+                                visible = settings.wallpaperSwitchMode == WallpaperSwitchMode.TIMED,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
                             ) {
-                                BasicText(
-                                    text = s.wallpaperSwitching,
-                                    style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
-                                )
-                                val switchOptions = listOf(
-                                    WallpaperSwitchMode.MANUAL to s.wpSwitchManual,
-                                    WallpaperSwitchMode.ON_OPEN to s.wpSwitchOnOpen,
-                                    WallpaperSwitchMode.TIMED to s.wpSwitchTimer,
-                                )
-                                HyperionSegmentedControl(
-                                    options = switchOptions.map { it.second },
-                                    selectedIndex = switchOptions.indexOfFirst { it.first == settings.wallpaperSwitchMode }.coerceAtLeast(0),
-                                    onSelected = { AppPreferences.setWallpaperSwitchMode(switchOptions[it].first) },
-                                    accent = colors.accent,
-                                )
-
-                                AnimatedVisibility(
-                                    visible = settings.wallpaperSwitchMode == WallpaperSwitchMode.TIMED,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut(),
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp)
+                                        .animateContentSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 4.dp)
-                                            .animateContentSize(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -419,159 +435,116 @@ fun ThemeScreen(
                                         text = summary,
                                         style = TextStyle(colors.contentSecondary, 11.5.sp),
                                     )
-                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
-        }
 
-        // 2. Wallpaper Cache (collapsed by default — MB/GB or count limit + clear)
-        val usedStr = formatCacheBytes(cacheStats.totalBytes)
-        val limitStr = when (settings.wallpaperCacheLimitMode) {
-            CacheLimitMode.SIZE -> formatCacheLimitMb(settings.wallpaperCacheLimitMb)
-            CacheLimitMode.COUNT -> "${settings.wallpaperCacheLimitCount} wallpapers"
-        }
-        HyperionCollapsibleCard(
-            title = "Wallpaper Cache",
-            subtitle = "$usedStr • ${cacheStats.fullCount} cached (Limit: $limitStr)",
-            initiallyExpanded = false,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                BasicText(
-                    text = "Limit Mode",
-                    style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
-                )
-                val modes = listOf(
-                    CacheLimitMode.SIZE to "Size (MB / GB)",
-                    CacheLimitMode.COUNT to "Wallpaper Count",
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    modes.forEach { (mode, label) ->
-                        val selected = settings.wallpaperCacheLimitMode == mode
-                        val chipBg = if (selected) colors.accent else colors.fieldSurface
-                        val chipFg = if (selected) contrastOn(colors.accent) else colors.content
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(CircleShape)
-                                .background(chipBg, CircleShape)
-                                .border(
-                                    width = 0.75.dp,
-                                    color = if (selected) colors.accent else colors.cardBorder,
-                                    shape = CircleShape,
-                                )
-                                .clickable(role = Role.RadioButton) {
-                                    if (!selected) {
-                                        performLightToggleHaptic(view, true, hapticsEnabled)
-                                        playClickSound(view, touchSoundsEnabled)
-                                        AppPreferences.setWallpaperCacheLimitMode(mode)
-                                        scope.launch {
-                                            cacheStats = withContext(Dispatchers.IO) {
-                                                OnlineWallpaperRepository.enforceCacheLimit(context)
-                                                OnlineWallpaperRepository.getCacheStats(context)
-                                            }
-                                        }
+                    HyperionDivider()
+
+                    // Wallpaper Cache (right under Wallpaper Switching Timer)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        BasicText(
+                            text = "Wallpaper Cache",
+                            style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
+                        )
+                        val cacheModes = listOf(
+                            CacheLimitMode.SIZE to "Size (MB / GB)",
+                            CacheLimitMode.COUNT to "Wallpaper Count",
+                        )
+                        HyperionSegmentedControl(
+                            options = cacheModes.map { it.second },
+                            selectedIndex = cacheModes.indexOfFirst { it.first == settings.wallpaperCacheLimitMode }.coerceAtLeast(0),
+                            onSelected = { idx ->
+                                val mode = cacheModes[idx].first
+                                AppPreferences.setWallpaperCacheLimitMode(mode)
+                                scope.launch {
+                                    cacheStats = withContext(Dispatchers.IO) {
+                                        OnlineWallpaperRepository.enforceCacheLimit(context)
+                                        OnlineWallpaperRepository.getCacheStats(context)
                                     }
                                 }
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center,
+                            },
+                            accent = colors.accent,
+                        )
+                        if (settings.wallpaperCacheLimitMode == CacheLimitMode.SIZE) {
+                            HyperionSlider(
+                                value = settings.wallpaperCacheLimitMb.toFloat(),
+                                onValueChange = { raw ->
+                                    val snapped = if (raw < 200f) {
+                                        ((raw / 25f).roundToInt() * 25).coerceIn(25, 2048)
+                                    } else {
+                                        ((raw / 64f).roundToInt() * 64).coerceIn(25, 2048)
+                                    }
+                                    AppPreferences.setWallpaperCacheLimitMb(snapped)
+                                },
+                                onValueChangeFinished = {
+                                    scope.launch {
+                                        cacheStats = withContext(Dispatchers.IO) {
+                                            OnlineWallpaperRepository.enforceCacheLimit(context)
+                                            OnlineWallpaperRepository.getCacheStats(context)
+                                        }
+                                    }
+                                },
+                                valueRange = 25f..2048f,
+                                label = "Cache Size Limit",
+                                valueLabel = formatCacheLimitMb(settings.wallpaperCacheLimitMb),
+                            )
+                        } else {
+                            HyperionSlider(
+                                value = settings.wallpaperCacheLimitCount.toFloat(),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 10f).roundToInt() * 10).coerceIn(10, 500)
+                                    AppPreferences.setWallpaperCacheLimitCount(snapped)
+                                },
+                                onValueChangeFinished = {
+                                    scope.launch {
+                                        cacheStats = withContext(Dispatchers.IO) {
+                                            OnlineWallpaperRepository.enforceCacheLimit(context)
+                                            OnlineWallpaperRepository.getCacheStats(context)
+                                        }
+                                    }
+                                },
+                                valueRange = 10f..500f,
+                                label = "Wallpaper Count Limit",
+                                valueLabel = "${settings.wallpaperCacheLimitCount} wallpapers",
+                            )
+                        }
+                        BasicText(
+                            text = "Used: $usedStr (Limit: $limitStr) • Previews: ${cacheStats.thumbCount} • Full: ${cacheStats.fullCount}",
+                            style = TextStyle(colors.contentSecondary, 11.5.sp),
+                        )
+                        HyperionButton(
+                            onClick = {
+                                scope.launch {
+                                    val freedBytes = cacheStats.totalBytes
+                                    cacheStats = withContext(Dispatchers.IO) {
+                                        OnlineWallpaperRepository.clearCache(context)
+                                        OnlineWallpaperRepository.getCacheStats(context)
+                                    }
+                                    noticeDialog = "Cache Cleared" to "Freed ${formatCacheBytes(freedBytes)} of cached wallpaper previews and downloads."
+                                }
+                            },
+                            backdrop = backdrop,
+                            tint = colors.red,
+                            height = 42.dp,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp),
+                            )
                             BasicText(
-                                text = label,
-                                maxLines = 1,
-                                style = TextStyle(
-                                    color = chipFg,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
+                                text = "Clear Wallpaper Cache",
+                                style = TextStyle(Color.White, 13.sp, FontWeight.SemiBold),
                             )
                         }
                     }
-                }
-                if (settings.wallpaperCacheLimitMode == CacheLimitMode.SIZE) {
-                    HyperionSlider(
-                        value = settings.wallpaperCacheLimitMb.toFloat(),
-                        onValueChange = { raw ->
-                            val snapped = if (raw < 200f) {
-                                ((raw / 25f).roundToInt() * 25).coerceIn(25, 2048)
-                            } else {
-                                ((raw / 64f).roundToInt() * 64).coerceIn(25, 2048)
-                            }
-                            AppPreferences.setWallpaperCacheLimitMb(snapped)
-                        },
-                        onValueChangeFinished = {
-                            scope.launch {
-                                cacheStats = withContext(Dispatchers.IO) {
-                                    OnlineWallpaperRepository.enforceCacheLimit(context)
-                                    OnlineWallpaperRepository.getCacheStats(context)
-                                }
-                            }
-                        },
-                        valueRange = 25f..2048f,
-                        label = "Cache Size Limit",
-                        valueLabel = formatCacheLimitMb(settings.wallpaperCacheLimitMb),
-                    )
-                } else {
-                    HyperionSlider(
-                        value = settings.wallpaperCacheLimitCount.toFloat(),
-                        onValueChange = { raw ->
-                            val snapped = ((raw / 10f).roundToInt() * 10).coerceIn(10, 500)
-                            AppPreferences.setWallpaperCacheLimitCount(snapped)
-                        },
-                        onValueChangeFinished = {
-                            scope.launch {
-                                cacheStats = withContext(Dispatchers.IO) {
-                                    OnlineWallpaperRepository.enforceCacheLimit(context)
-                                    OnlineWallpaperRepository.getCacheStats(context)
-                                }
-                            }
-                        },
-                        valueRange = 10f..500f,
-                        label = "Wallpaper Count Limit",
-                        valueLabel = "${settings.wallpaperCacheLimitCount} wallpapers",
-                    )
-                }
-                BasicText(
-                    text = "Previews: ${cacheStats.thumbCount} cached • Full downloads: ${cacheStats.fullCount} cached",
-                    style = TextStyle(colors.contentSecondary, 11.5.sp),
-                )
-                HyperionButton(
-                    onClick = {
-                        scope.launch {
-                            val freedBytes = cacheStats.totalBytes
-                            cacheStats = withContext(Dispatchers.IO) {
-                                OnlineWallpaperRepository.clearCache(context)
-                                OnlineWallpaperRepository.getCacheStats(context)
-                            }
-                            noticeDialog = "Cache Cleared" to "Freed ${formatCacheBytes(freedBytes)} of cached wallpaper previews and downloads."
-                        }
-                    },
-                    backdrop = backdrop,
-                    tint = colors.red,
-                    height = 42.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(17.dp),
-                    )
-                    BasicText(
-                        text = "Clear Wallpaper Cache",
-                        style = TextStyle(Color.White, 13.sp, FontWeight.SemiBold),
-                    )
                 }
             }
         }

@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.ayankarmakar913.hyperion.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
@@ -51,6 +53,7 @@ object OnlineWallpaperRepository {
     private const val FULL_CACHE_DIR_NAME = "online_wp_full"
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
     private val thumbMemCache = object : LruCache<String, ImageBitmap>(64) {}
+    private val thumbSemaphore = Semaphore(4)
 
     private fun thumbDir(context: Context): File =
         File(context.applicationContext.cacheDir, THUMB_DIR_NAME).apply { mkdirs() }
@@ -189,41 +192,43 @@ object OnlineWallpaperRepository {
                 else -> null
             }
 
-            val bmp = if (existing != null) {
-                runCatching {
-                    existing.setLastModified(System.currentTimeMillis())
-                    BitmapFactory.decodeFile(existing.absolutePath)
-                }.getOrNull()
-            } else {
-                // 1. Try lightweight ~30 KB WebP preview first to save bandwidth
-                val smallBmp = runCatching {
-                    val bytes = downloadBytes(proxyThumbUrl(item.downloadUrl), timeoutReadMs = 10_000)
-                        ?: return@runCatching null
-                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
-                    FileOutputStream(webpFile).use { fos -> fos.write(bytes) }
-                    decoded
-                }.getOrNull()
+            val bmp = thumbSemaphore.withPermit {
+                if (existing != null) {
+                    runCatching {
+                        existing.setLastModified(System.currentTimeMillis())
+                        BitmapFactory.decodeFile(existing.absolutePath)
+                    }.getOrNull()
+                } else {
+                    // 1. Try lightweight ~30 KB WebP preview first to save bandwidth
+                    val smallBmp = runCatching {
+                        val bytes = downloadBytes(proxyThumbUrl(item.downloadUrl), timeoutReadMs = 10_000)
+                            ?: return@runCatching null
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+                        FileOutputStream(webpFile).use { fos -> fos.write(bytes) }
+                        decoded
+                    }.getOrNull()
 
-                // 2. Fallback to raw GitHub file downsampled in RAM + cached locally as compact WebP/JPEG
-                smallBmp ?: runCatching {
-                    val bytes = downloadBytes(item.downloadUrl, timeoutReadMs = 15_000) ?: return@runCatching null
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    var sample = 1
-                    val maxDim = 280
-                    val largest = max(bounds.outWidth, bounds.outHeight)
-                    while (largest / sample > maxDim * 2) sample *= 2
-                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@runCatching null
-                    val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        Bitmap.CompressFormat.WEBP_LOSSY
-                    } else {
-                        @Suppress("DEPRECATION")
-                        Bitmap.CompressFormat.WEBP
-                    }
-                    FileOutputStream(webpFile).use { fos -> decoded.compress(format, 72, fos) }
-                    decoded
-                }.getOrNull()
+                    // 2. Fallback to raw GitHub file downsampled in RAM + cached locally as compact WebP
+                    smallBmp ?: runCatching {
+                        val bytes = downloadBytes(item.downloadUrl, timeoutReadMs = 15_000) ?: return@runCatching null
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        var sample = 1
+                        val maxDim = 280
+                        val largest = max(bounds.outWidth, bounds.outHeight)
+                        while (largest / sample > maxDim * 2) sample *= 2
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@runCatching null
+                        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            Bitmap.CompressFormat.WEBP_LOSSY
+                        } else {
+                            @Suppress("DEPRECATION")
+                            Bitmap.CompressFormat.WEBP
+                        }
+                        FileOutputStream(webpFile).use { fos -> decoded.compress(format, 72, fos) }
+                        decoded
+                    }.getOrNull()
+                }
             } ?: return@withContext null
 
             enforceCacheLimit(appCtx)

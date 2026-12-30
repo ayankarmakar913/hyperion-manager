@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +63,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -753,6 +753,7 @@ fun OnlineCategoryBottomBar(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
+        val trackW = (slotWidthPx * count).roundToInt().coerceAtLeast(1)
         // 1. Base capsule bar + visible synchronized category labels (clipped inside capsule)
         Box(
             modifier = Modifier
@@ -843,12 +844,21 @@ fun OnlineCategoryBottomBar(
             ) {
                 Box(
                     modifier = Modifier
-                        .wrapContentWidth(align = if (isLtr) Alignment.Start else Alignment.End, unbounded = true)
-                        .width(slotWidthDp * count)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            translationX = if (isLtr) -visualScrollX else visualScrollX
-                        },
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minWidth = trackW,
+                                    maxWidth = trackW,
+                                )
+                            )
+                            val shift = (if (isLtr) -visualScrollX else visualScrollX)
+                                .takeIf { it.isFinite() }?.roundToInt() ?: 0
+                            layout(constraints.maxWidth.coerceAtLeast(0), placeable.height) {
+                                val x = if (isLtr) shift else constraints.maxWidth - trackW + shift
+                                placeable.place(x, 0)
+                            }
+                        }
+                        .fillMaxHeight(),
                 ) {
                     // Miuix mode renders its opaque solid pill BEHIND the visible labels inside the same shifted layer
                     if (!glassEnabled) {
@@ -902,6 +912,7 @@ fun OnlineCategoryBottomBar(
 
         // 2 & 3. Liquid Glass hidden tinted-labels backdrop + unclipped floating lens pill (matches LiquidBottomTabs)
         if (glassEnabled) {
+            val combinedBackdrop = rememberCombinedBackdrop(backdrop, catsBackdrop)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -923,7 +934,7 @@ fun OnlineCategoryBottomBar(
                             if (settings.glassBlurDp > 0.1f) {
                                 blur(settings.glassBlurDp.dp.toPx())
                             }
-                            if (barLensH > 0.1f && barLensAmt > 0.1f) {
+                            if (lensProgress > 0.005f && barLensH > 0.1f && barLensAmt > 0.1f) {
                                 lens(
                                     barLensH.dp.toPx() * lensProgress,
                                     barLensAmt.dp.toPx() * lensProgress,
@@ -944,13 +955,22 @@ fun OnlineCategoryBottomBar(
                 ) {
                     Row(
                         modifier = Modifier
-                            .wrapContentWidth(align = if (isLtr) Alignment.Start else Alignment.End, unbounded = true)
-                            .width(slotWidthDp * count)
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(
+                                    constraints.copy(
+                                        minWidth = trackW,
+                                        maxWidth = trackW,
+                                    )
+                                )
+                                val shift = (if (isLtr) -visualScrollX else visualScrollX)
+                                    .takeIf { it.isFinite() }?.roundToInt() ?: 0
+                                layout(constraints.maxWidth.coerceAtLeast(0), placeable.height) {
+                                    val x = if (isLtr) shift else constraints.maxWidth - trackW + shift
+                                    placeable.place(x, 0)
+                                }
+                            }
                             .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = if (isLtr) -visualScrollX else visualScrollX
-                                colorFilter = ColorFilter.tint(colors.activeTab)
-                            },
+                            .graphicsLayer(colorFilter = ColorFilter.tint(colors.activeTab)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val labelScale = lerp(1f, 1.12f, lensProgress)
@@ -988,73 +1008,75 @@ fun OnlineCategoryBottomBar(
                 pos.value * slotWidthPx - visualScrollX
             } else {
                 viewportWidthPx - (pos.value + 1f) * slotWidthPx + visualScrollX
-            }
+            }.takeIf { it.isFinite() } ?: 0f
             val drawPillX = if (dragging) rawPillX.coerceIn(0f, maxPillX) else rawPillX
             val outLeft = (-rawPillX).coerceAtLeast(0f)
             val outRight = (rawPillX + slotWidthPx - viewportWidthPx).coerceAtLeast(0f)
             val edgeOverflow = max(outLeft, outRight)
-            val pillAlpha = if (dragging) 1f else (1f - edgeOverflow / (slotWidthPx * 0.45f)).coerceIn(0f, 1f)
+            val pillAlpha = when {
+                viewportWidthPx <= 1f -> 0f
+                dragging -> 1f
+                else -> (1f - edgeOverflow / (slotWidthPx * 0.45f)).coerceIn(0f, 1f)
+            }
 
-            if (viewportWidthPx > 1f && pillAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = panelOffset }
+                    .padding(padDp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationX = panelOffset }
-                        .padding(padDp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(slotWidthDp)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = drawPillX
-                                alpha = pillAlpha
-                            }
-                            .drawBackdrop(
-                                backdrop = rememberCombinedBackdrop(backdrop, catsBackdrop),
-                                shape = { Capsule() },
-                                effects = {
-                                    if (glassBrightness != 0f || glassSaturation != 1f) {
-                                        colorControls(
-                                            brightness = glassBrightness,
-                                            saturation = glassSaturation,
-                                        )
-                                    }
-                                    if (lensProgress > 0.005f && pillLensH > 0.1f && pillLensAmt > 0.1f) {
-                                        lens(
-                                            pillLensH.dp.toPx() * lensProgress,
-                                            pillLensAmt.dp.toPx() * lensProgress,
-                                            depthEffect = glassDepth,
-                                            chromaticAberration = glassChromatic,
-                                        )
-                                    }
-                                },
-                                highlight = {
-                                    Highlight.Default.copy(alpha = (0.45f + 0.55f * lensProgress).coerceIn(0f, 1f))
-                                },
-                                shadow = { Shadow(alpha = lensProgress) },
-                                innerShadow = {
-                                    InnerShadow(
-                                        radius = 8.dp * lensProgress,
-                                        alpha = lensProgress,
+                        .width(slotWidthDp)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = drawPillX
+                            alpha = pillAlpha
+                        }
+                        .drawBackdrop(
+                            backdrop = combinedBackdrop,
+                            shape = { Capsule() },
+                            effects = {
+                                if (glassBrightness != 0f || glassSaturation != 1f) {
+                                    colorControls(
+                                        brightness = glassBrightness,
+                                        saturation = glassSaturation,
                                     )
-                                },
-                                layerBlock = {
-                                    // Uniform expansion on ALL 4 sides (7.dp/side => 3.dp above/below 50.dp bar edges)
-                                    val expandTotalPx = 14.dp.toPx() * lensProgress
-                                    val w = size.width.coerceAtLeast(1f)
-                                    val h = size.height.coerceAtLeast(1f)
-                                    scaleX = (w + expandTotalPx) / w
-                                    scaleY = (h + expandTotalPx) / h
-                                },
-                                onDrawSurface = {
-                                    drawRect(pillColor, alpha = 1f - lensProgress)
-                                    drawRect(Color.Black.copy(alpha = 0.025f * lensProgress))
-                                },
-                            ),
-                    )
-                }
+                                }
+                                if (lensProgress > 0.005f && pillLensH > 0.1f && pillLensAmt > 0.1f) {
+                                    lens(
+                                        pillLensH.dp.toPx() * lensProgress,
+                                        pillLensAmt.dp.toPx() * lensProgress,
+                                        depthEffect = glassDepth,
+                                        chromaticAberration = glassChromatic,
+                                    )
+                                }
+                            },
+                            highlight = {
+                                Highlight.Default.copy(alpha = (0.45f + 0.55f * lensProgress).coerceIn(0f, 1f))
+                            },
+                            shadow = { Shadow(alpha = lensProgress) },
+                            innerShadow = {
+                                InnerShadow(
+                                    radius = 8.dp * lensProgress,
+                                    alpha = lensProgress,
+                                )
+                            },
+                            layerBlock = {
+                                // Uniform expansion on ALL 4 sides (7.dp/side => 3.dp above/below 50.dp bar edges)
+                                val expandTotalPx = 14.dp.toPx() * lensProgress
+                                val w = size.width.coerceAtLeast(1f)
+                                val h = size.height.coerceAtLeast(1f)
+                                scaleX = (w + expandTotalPx) / w
+                                scaleY = (h + expandTotalPx) / h
+                            },
+                            onDrawSurface = {
+                                drawRect(pillColor, alpha = 1f - lensProgress)
+                                drawRect(Color.Black.copy(alpha = 0.025f * lensProgress))
+                            },
+                        ),
+                )
             }
         }
     }
