@@ -391,15 +391,19 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Tools & Updates
-        HyperionSectionTitle(s.sectionToolsUpdates)
-        HyperionCard {
+        // 3. Tools & Updates (collapsed by default)
+        HyperionCollapsibleCard(
+            title = s.sectionToolsUpdates,
+            subtitle = "v${BuildConfig.VERSION_NAME} • Updates, diagnostics & reset",
+            initiallyExpanded = false,
+        ) {
             ActionRow(
                 icon = Icons.Rounded.CloudDownload,
                 title = s.checkForUpdates,
                 subtitle = if (checkingUpdate) s.checkingUpdates else "${s.currentVersionPrefix}: v${BuildConfig.VERSION_NAME}",
                 tint = colors.activeTab,
                 busy = checkingUpdate,
+                horizontalPadding = 0.dp,
                 onClick = {
                     if (checkingUpdate) return@ActionRow
                     checkingUpdate = true
@@ -433,6 +437,7 @@ fun SettingsScreen(
                 subtitle = s.exportReportSub,
                 tint = colors.accent,
                 busy = exportingReport,
+                horizontalPadding = 0.dp,
                 onClick = {
                     if (exportingReport) return@ActionRow
                     exportingReport = true
@@ -454,6 +459,7 @@ fun SettingsScreen(
                 subtitle = s.resetSettingsSub,
                 tint = colors.red,
                 busy = false,
+                horizontalPadding = 0.dp,
                 onClick = { showResetConfirm = true },
             )
         }
@@ -680,6 +686,7 @@ private fun ActionRow(
     subtitle: String,
     tint: Color,
     busy: Boolean,
+    horizontalPadding: Dp = 18.dp,
     onClick: () -> Unit,
 ) {
     val colors = LocalHyperionColors.current
@@ -694,7 +701,7 @@ private fun ActionRow(
                 playClickSound(view, touchSoundsEnabled)
                 onClick()
             }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = horizontalPadding, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
