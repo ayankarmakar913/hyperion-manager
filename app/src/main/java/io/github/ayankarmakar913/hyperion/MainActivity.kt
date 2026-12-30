@@ -83,7 +83,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.util.fastCoerceAtMost
+import androidx.compose.ui.util.lerp
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.tanh
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -137,6 +145,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
 import io.github.ayankarmakar913.hyperion.ui.design.rememberHyperionChromeState
+import io.github.ayankarmakar913.hyperion.ui.glass.InteractiveHighlight
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTab
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTabs
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidGlassBackground
@@ -166,6 +175,26 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 
 private data class NavTab(val label: String, val icon: ImageVector)
+
+private fun GraphicsLayerScope.applyLiquidStretch(highlight: InteractiveHighlight) {
+    val width = size.width
+    val heightPx = size.height
+    val progress = highlight.pressProgress
+    val scale = lerp(1f, 1f + 4.dp.toPx() / heightPx.coerceAtLeast(1f), progress)
+
+    val maxOffset = size.minDimension.coerceAtLeast(1f)
+    val initialDerivative = 0.05f
+    val offset = highlight.offset
+    translationX = maxOffset * tanh(initialDerivative * offset.x / maxOffset)
+    translationY = maxOffset * tanh(initialDerivative * offset.y / maxOffset)
+
+    val maxDragScale = 4.dp.toPx() / heightPx.coerceAtLeast(1f)
+    val offsetAngle = atan2(offset.y, offset.x)
+    scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension.coerceAtLeast(1f)) *
+        (width / heightPx.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+    scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension.coerceAtLeast(1f)) *
+        (heightPx / width.coerceAtLeast(1f)).fastCoerceAtMost(1f)
+}
 
 class MainActivity : ComponentActivity() {
     private val notifPermLauncher = registerForActivityResult(
@@ -329,6 +358,7 @@ private fun HyperionRootGate() {
     val contentBackdrop = rememberLayerBackdrop()
     val dialogBackdrop = rememberLayerBackdrop()
     val overlayController = remember { LiquidOverlayController() }
+    val topBarHighlight = remember(scope) { InteractiveHighlight(animationScope = scope) }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val headerClearance = statusBarTop + 76.dp
@@ -465,8 +495,10 @@ private fun HyperionRootGate() {
                                             color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
                                         )
                                     },
+                                    layerBlock = { applyLiquidStretch(topBarHighlight) },
                                     onDrawSurface = { drawRect(colors.chromeSurface) },
                                 )
+                                .then(topBarHighlight.modifier.then(topBarHighlight.gestureModifier))
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -680,6 +712,7 @@ private fun HyperionRootGate() {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer { applyLiquidStretch(topBarHighlight) }
                                 .then(
                                     if (frosted) {
                                         Modifier
@@ -712,6 +745,8 @@ private fun HyperionRootGate() {
                                             .border(0.75.dp, colors.cardBorder, CircleShape)
                                     }
                                 )
+                                .clip(CircleShape)
+                                .then(topBarHighlight.modifier.then(topBarHighlight.gestureModifier))
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
