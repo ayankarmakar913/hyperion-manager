@@ -25,10 +25,12 @@ import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -52,13 +54,25 @@ fun LiquidButton(
 ) {
     val isLight = LocalHyperionColors.current.isLight
     val frosted = LocalFrostedGlassEnabled.current
+    val settings = LocalAppSettings.current
+    val gAlpha = settings.glassTintAlpha.coerceIn(0.05f, 0.80f)
     val defaultSurface = when {
-        frosted && isLight -> Color.White.copy(alpha = 0.62f)
-        frosted && !isLight -> Color(0xFF282A33).copy(alpha = 0.56f)
-        isLight -> Color(0xFFFAFAFA).copy(alpha = 0.55f)
-        else -> Color(0xFF22242B).copy(alpha = 0.45f)
+        frosted && isLight -> Color.White.copy(alpha = (gAlpha + 0.30f).coerceIn(0.10f, 0.90f))
+        frosted && !isLight -> Color(0xFF282A33).copy(alpha = (gAlpha + 0.24f).coerceIn(0.10f, 0.90f))
+        isLight -> Color(0xFFFAFAFA).copy(alpha = (gAlpha + 0.23f).coerceIn(0.10f, 0.90f))
+        else -> Color(0xFF22242B).copy(alpha = (gAlpha + 0.13f).coerceIn(0.08f, 0.85f))
     }
-    val btnBlur = if (frosted) 12.dp else 2.dp
+    val btnBlurDp = if (frosted) {
+        (settings.glassBlurDp + 10f).coerceAtMost(30f)
+    } else {
+        settings.glassBlurDp
+    }
+    val lensH = settings.glassLensHeightDp
+    val lensAmt = settings.glassLensAmountDp
+    val glassBrightness = settings.glassBrightness
+    val glassSaturation = settings.glassSaturation
+    val glassDepth = settings.glassDepthEffect
+    val glassChromatic = settings.glassChromaticAberration
     val effectiveSurface = if (surfaceColor.isSpecified) surfaceColor else if (tint.isSpecified) Color.Unspecified else defaultSurface
     val animationScope = rememberCoroutineScope()
     val interactiveHighlight = remember(animationScope) {
@@ -74,8 +88,23 @@ fun LiquidButton(
                 shape = { Capsule() },
                 effects = {
                     vibrancy()
-                    blur(btnBlur.toPx())
-                    lens(12.dp.toPx(), 24.dp.toPx())
+                    if (glassBrightness != 0f || glassSaturation != 1f) {
+                        colorControls(
+                            brightness = glassBrightness,
+                            saturation = glassSaturation,
+                        )
+                    }
+                    if (btnBlurDp > 0.1f) {
+                        blur(btnBlurDp.dp.toPx())
+                    }
+                    if (lensH > 0.1f && lensAmt > 0.1f) {
+                        lens(
+                            lensH.dp.toPx(),
+                            lensAmt.dp.toPx(),
+                            depthEffect = glassDepth,
+                            chromaticAberration = glassChromatic,
+                        )
+                    }
                 },
                 highlight = { Highlight.Default },
                 layerBlock = if (interactive) {

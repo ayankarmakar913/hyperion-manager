@@ -52,12 +52,14 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -118,10 +120,23 @@ fun LiquidBottomTabs(
     val colors = LocalHyperionColors.current
     val isLightTheme = colors.isLight
     val frosted = LocalFrostedGlassEnabled.current
+    val settings = LocalAppSettings.current
     val accentColor = colors.activeTab
     // Frosted mode deepens blur and surface translucency while keeping all drag/pill physics untouched
     val containerColor = colors.chromeSurface
-    val barBlurDp = if (frosted) 16.dp else 2.dp
+    val barBlurDp = if (frosted) {
+        (settings.glassBlurDp + 14f).coerceAtMost(30f)
+    } else {
+        settings.glassBlurDp
+    }
+    val barLensH = settings.glassLensHeightDp
+    val barLensAmt = settings.glassLensAmountDp
+    val pillLensH = settings.glassLensHeightDp
+    val pillLensAmt = settings.glassLensAmountDp * 0.75f
+    val glassBrightness = settings.glassBrightness
+    val glassSaturation = settings.glassSaturation
+    val glassDepth = settings.glassDepthEffect
+    val glassChromatic = settings.glassChromaticAberration
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -227,8 +242,23 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(barBlurDp.toPx())
-                        lens(12.dp.toPx(), 24.dp.toPx())
+                        if (glassBrightness != 0f || glassSaturation != 1f) {
+                            colorControls(
+                                brightness = glassBrightness,
+                                saturation = glassSaturation,
+                            )
+                        }
+                        if (barBlurDp > 0.1f) {
+                            blur(barBlurDp.dp.toPx())
+                        }
+                        if (barLensH > 0.1f && barLensAmt > 0.1f) {
+                            lens(
+                                barLensH.dp.toPx(),
+                                barLensAmt.dp.toPx(),
+                                depthEffect = glassDepth,
+                                chromaticAberration = glassChromatic,
+                            )
+                        }
                     },
                     highlight = { Highlight.Default },
                     shadow = {
@@ -271,8 +301,23 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             vibrancy()
-                            blur(2.dp.toPx())
-                            lens(12.dp.toPx() * progress, 24.dp.toPx() * progress)
+                            if (glassBrightness != 0f || glassSaturation != 1f) {
+                                colorControls(
+                                    brightness = glassBrightness,
+                                    saturation = glassSaturation,
+                                )
+                            }
+                            if (settings.glassBlurDp > 0.1f) {
+                                blur(settings.glassBlurDp.dp.toPx())
+                            }
+                            if (progress > 0.005f && barLensH > 0.1f && barLensAmt > 0.1f) {
+                                lens(
+                                    barLensH.dp.toPx() * progress,
+                                    barLensAmt.dp.toPx() * progress,
+                                    depthEffect = glassDepth,
+                                    chromaticAberration = glassChromatic,
+                                )
+                            }
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
@@ -308,12 +353,20 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
-                        lens(
-                            12.dp.toPx() * progress,
-                            18.dp.toPx() * progress,
-                            depthEffect = true,
-                            chromaticAberration = true,
-                        )
+                        if (glassBrightness != 0f || glassSaturation != 1f) {
+                            colorControls(
+                                brightness = glassBrightness,
+                                saturation = glassSaturation,
+                            )
+                        }
+                        if (progress > 0.005f && pillLensH > 0.1f && pillLensAmt > 0.1f) {
+                            lens(
+                                pillLensH.dp.toPx() * progress,
+                                pillLensAmt.dp.toPx() * progress,
+                                depthEffect = glassDepth,
+                                chromaticAberration = glassChromatic,
+                            )
+                        }
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress

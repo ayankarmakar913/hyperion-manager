@@ -2,6 +2,7 @@ package io.github.ayankarmakar913.hyperion.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.IosShare
@@ -92,6 +94,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     topClearance: Dp = 84.dp,
     onOpenTheme: () -> Unit = {},
+    onOpenLiquidGlassSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -168,6 +171,20 @@ fun SettingsScreen(
                     backdrop = backdrop,
                     accentColor = colors.toggle,
                 )
+            }
+            AnimatedVisibility(visible = settings.liquidGlassEnabled) {
+                Column {
+                    HyperionDivider()
+                    ActionRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = s.liquidGlassSettings,
+                        subtitle = s.liquidGlassSettingsSub,
+                        tint = colors.activeTab,
+                        busy = false,
+                        horizontalPadding = 0.dp,
+                        onClick = onOpenLiquidGlassSettings,
+                    )
+                }
             }
             HyperionDivider()
 
@@ -477,6 +494,12 @@ fun SettingsScreen(
                 title = s.repository,
                 url = null,
                 onClick = { openUrl(UpdateRepository.REPO_URL) },
+            )
+            HyperionDivider()
+            LinkRow(
+                title = s.telegram,
+                url = "t.me/Khabylame7",
+                onClick = { openUrl("https://t.me/Khabylame7") },
             )
         }
     }

@@ -273,6 +273,7 @@ fun LiquidGlassCard(
     val colors = LocalHyperionColors.current
     val frosted = LocalFrostedGlassEnabled.current
     val liquidGlass = LocalLiquidGlassEnabled.current
+    val settings = LocalAppSettings.current
     val bgBackdrop = LocalAppBackdrop.current
     val fill = if (surfaceColor != Color.Unspecified) surfaceColor else colors.cardSurface
     val shape = remember(cornerRadius) { RoundedRectangle(cornerRadius) }
@@ -287,8 +288,25 @@ fun LiquidGlassCard(
                         shape = { shape },
                         effects = {
                             vibrancy()
-                            blur(2.dp.toPx())
-                            lens(10.dp.toPx(), 18.dp.toPx())
+                            if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                                colorControls(
+                                    brightness = settings.glassBrightness,
+                                    saturation = settings.glassSaturation,
+                                )
+                            }
+                            if (settings.glassBlurDp > 0.1f) {
+                                blur(settings.glassBlurDp.dp.toPx())
+                            }
+                            val lh = settings.glassLensHeightDp * 0.833f
+                            val la = settings.glassLensAmountDp * 0.75f
+                            if (lh > 0.1f && la > 0.1f) {
+                                lens(
+                                    lh.dp.toPx(),
+                                    la.dp.toPx(),
+                                    depthEffect = settings.glassDepthEffect,
+                                    chromaticAberration = settings.glassChromaticAberration,
+                                )
+                            }
                         },
                         highlight = { Highlight.Default },
                         shadow = {
@@ -842,9 +860,16 @@ fun LiquidDialogCard(
 ) {
     val colors = LocalHyperionColors.current
     val frosted = LocalFrostedGlassEnabled.current
+    val settings = LocalAppSettings.current
     val effectiveTitleColor = if (titleColor != Color.Unspecified) titleColor else colors.content
     val shape = remember { RoundedRectangle(34.dp) }
-    val dlgBlur = if (frosted) 26.dp else if (colors.isLight) 20.dp else 18.dp
+    val baseBlurDp = if (frosted) {
+        (settings.glassBlurDp + 24f).coerceAtMost(36f)
+    } else if (colors.isLight) {
+        (settings.glassBlurDp + 18f).coerceAtMost(32f)
+    } else {
+        (settings.glassBlurDp + 16f).coerceAtMost(32f)
+    }
 
     Column(
         modifier = modifier
@@ -854,11 +879,22 @@ fun LiquidDialogCard(
                 shape = { shape },
                 effects = {
                     colorControls(
-                        brightness = if (colors.isLight) 0.12f else 0f,
-                        saturation = 1.35f,
+                        brightness = (if (colors.isLight) 0.12f else 0f) + settings.glassBrightness,
+                        saturation = (1.35f * settings.glassSaturation).coerceIn(0f, 3f),
                     )
-                    blur(dlgBlur.toPx())
-                    lens(18.dp.toPx(), 32.dp.toPx(), depthEffect = true)
+                    if (baseBlurDp > 0.1f) {
+                        blur(baseBlurDp.dp.toPx())
+                    }
+                    val dlgLh = settings.glassLensHeightDp * 1.5f
+                    val dlgLa = settings.glassLensAmountDp * 1.333f
+                    if (dlgLh > 0.1f && dlgLa > 0.1f) {
+                        lens(
+                            dlgLh.dp.toPx(),
+                            dlgLa.dp.toPx(),
+                            depthEffect = settings.glassDepthEffect,
+                            chromaticAberration = settings.glassChromaticAberration,
+                        )
+                    }
                 },
                 highlight = { Highlight.Plain },
                 shadow = {

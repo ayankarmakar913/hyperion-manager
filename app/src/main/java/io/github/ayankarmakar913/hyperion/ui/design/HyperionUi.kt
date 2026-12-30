@@ -130,6 +130,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAmoledEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.NoOpHapticFeedback
@@ -373,6 +374,7 @@ fun HyperionSlider(
     val colors = LocalHyperionColors.current
     val frosted = LocalFrostedGlassEnabled.current
     val liquidGlass = LocalLiquidGlassEnabled.current
+    val settings = LocalAppSettings.current
     val amoled = LocalAmoledEnabled.current
     val backdrop = LocalAppBackdrop.current
     val view = LocalView.current
@@ -514,11 +516,16 @@ fun HyperionSlider(
                                 shape = { Capsule() },
                                 effects = {
                                     vibrancy()
-                                    lens(
-                                        8.dp.toPx() * pressProgress,
-                                        16.dp.toPx() * pressProgress,
-                                        depthEffect = true,
-                                    )
+                                    val thumbLh = settings.glassLensHeightDp * 0.667f
+                                    val thumbLa = settings.glassLensAmountDp * 0.667f
+                                    if (pressProgress > 0.005f && thumbLh > 0.1f && thumbLa > 0.1f) {
+                                        lens(
+                                            thumbLh.dp.toPx() * pressProgress,
+                                            thumbLa.dp.toPx() * pressProgress,
+                                            depthEffect = settings.glassDepthEffect,
+                                            chromaticAberration = settings.glassChromaticAberration,
+                                        )
+                                    }
                                 },
                                 highlight = { Highlight.Default },
                                 shadow = {

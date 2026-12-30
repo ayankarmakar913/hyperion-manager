@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,11 +50,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -67,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,8 +83,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -102,6 +112,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.performEdgeHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAmoledEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
@@ -538,234 +549,400 @@ fun OnlineCategoryBottomBar(
         colors.isLight -> Color(0xFFFFFFFF)
         else -> Color(0xFF1C1C1E)
     }
-    val barBlur = if (frosted) 16.dp else 2.dp
+    val settings = LocalAppSettings.current
+    val catsBackdrop = rememberLayerBackdrop()
+    val effectiveBarBlurDp = if (frosted) {
+        (settings.glassBlurDp + 14f).coerceAtMost(30f)
+    } else {
+        settings.glassBlurDp
+    }
+    val barLensH = settings.glassLensHeightDp
+    val barLensAmt = settings.glassLensAmountDp
+    val pillLensH = settings.glassLensHeightDp
+    val pillLensAmt = settings.glassLensAmountDp * 0.75f
+    val glassBrightness = settings.glassBrightness
+    val glassSaturation = settings.glassSaturation
+    val glassDepth = settings.glassDepthEffect
+    val glassChromatic = settings.glassChromaticAberration
     val pillColor = if (glassEnabled) {
         if (colors.isLight) Color.Black.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.30f)
     } else {
         colors.activeTab
     }
 
+    // Outer Box stays UNCLIPPED so the dragged Liquid Glass pill floats above/outside bar edges
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { translationX = panelOffset }
-            .then(
-                when {
-                    glassEnabled -> Modifier.drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { Capsule() },
-                        effects = {
-                            vibrancy()
-                            blur(barBlur.toPx())
-                            lens(12.dp.toPx(), 24.dp.toPx())
-                        },
-                        highlight = { Highlight.Default },
-                        shadow = {
-                            Shadow(
-                                radius = 16.dp,
-                                color = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.40f),
-                            )
-                        },
-                        onDrawSurface = { drawRect(colors.chromeSurface) },
-                    )
-                    frosted -> Modifier
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { CircleShape },
-                            effects = {
-                                vibrancy()
-                                blur(16.dp.toPx())
-                            },
-                            shadow = {
-                                Shadow(
-                                    radius = 12.dp,
-                                    color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
-                                )
-                            },
-                            onDrawSurface = { drawRect(colors.chromeSurface) },
-                        )
-                        .border(0.75.dp, colors.cardBorder, CircleShape)
-                    else -> Modifier
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
-                            spotColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
-                        )
-                        .clip(CircleShape)
-                        .background(barPillBg, CircleShape)
-                        .border(0.75.dp, colors.cardBorder, CircleShape)
-                }
-            )
-            .height(50.dp)
-            .padding(4.dp),
+            .height(50.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
+        // 1. Base capsule bar + visible scrollable category labels (clipped cleanly inside bar)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
-                .onSizeChanged { viewportWidthPx = it.width.toFloat() }
-                .horizontalScroll(scrollState),
+                .graphicsLayer { translationX = panelOffset }
+                .then(
+                    when {
+                        glassEnabled -> Modifier.drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { Capsule() },
+                            effects = {
+                                vibrancy()
+                                if (glassBrightness != 0f || glassSaturation != 1f) {
+                                    colorControls(
+                                        brightness = glassBrightness,
+                                        saturation = glassSaturation,
+                                    )
+                                }
+                                if (effectiveBarBlurDp > 0.1f) {
+                                    blur(effectiveBarBlurDp.dp.toPx())
+                                }
+                                if (barLensH > 0.1f && barLensAmt > 0.1f) {
+                                    lens(
+                                        barLensH.dp.toPx(),
+                                        barLensAmt.dp.toPx(),
+                                        depthEffect = glassDepth,
+                                        chromaticAberration = glassChromatic,
+                                    )
+                                }
+                            },
+                            highlight = { Highlight.Default },
+                            shadow = {
+                                Shadow(
+                                    radius = 16.dp,
+                                    color = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.40f),
+                                )
+                            },
+                            layerBlock = {
+                                val s = lerp(1f, 1f + 6.dp.toPx() / size.width.coerceAtLeast(1f), pressAnim)
+                                scaleX = s
+                                scaleY = s
+                            },
+                            onDrawSurface = { drawRect(colors.chromeSurface) },
+                        )
+                        frosted -> Modifier
+                            .drawBackdrop(
+                                backdrop = backdrop,
+                                shape = { CircleShape },
+                                effects = {
+                                    vibrancy()
+                                    blur(16.dp.toPx())
+                                },
+                                shadow = {
+                                    Shadow(
+                                        radius = 12.dp,
+                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
+                                    )
+                                },
+                                onDrawSurface = { drawRect(colors.chromeSurface) },
+                            )
+                            .border(0.75.dp, colors.cardBorder, CircleShape)
+                        else -> Modifier
+                            .shadow(
+                                elevation = 6.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
+                                spotColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
+                            )
+                            .clip(CircleShape)
+                            .background(barPillBg, CircleShape)
+                            .border(0.75.dp, colors.cardBorder, CircleShape)
+                    }
+                )
+                .padding(4.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .width(slotWidthDp * count)
-                    .fillMaxHeight()
-                    .pointerInput(count, slotWidthPx, isLtr, hitSlopPx, edgeMarginPx) {
-                        awaitEachGesture {
-                            if (!curEnabled) return@awaitEachGesture
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val xEff = if (isLtr) down.position.x else (slotWidthPx * count - down.position.x)
-                            val pillStart = pos.value * slotWidthPx - hitSlopPx
-                            val pillEnd = (pos.value + 1f) * slotWidthPx + hitSlopPx
-                            // Outside the active pill: do NOT consume so horizontalScroll scrolls the bar sideways freely
-                            if (xEff !in pillStart..pillEnd) return@awaitEachGesture
-
-                            val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-                                change.consume()
-                            } ?: return@awaitEachGesture
-
-                            dragging = true
-                            dragPos = pos.value
-                            lastDragTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
-
-                            fun moveBy(dx: Float) {
-                                val delta = (dx / slotWidthPx) * if (isLtr) 1f else -1f
-                                val next = (dragPos + delta).coerceIn(0f, (count - 1).toFloat())
-                                dragPos = next
-                                val hovered = next.roundToInt().coerceIn(0, count - 1)
-                                if (hovered != lastDragTickIdx) {
-                                    lastDragTickIdx = hovered
-                                    performLightToggleHaptic(view, true, curHaptics)
-                                }
-                                scope.launch { pos.snapTo(next) }
-                            }
-
-                            moveBy(slop.positionChange().x)
-                            val finished = horizontalDrag(slop.id) { change ->
-                                val dx = change.positionChange().x
-                                if (dx != 0f) {
-                                    change.consume()
-                                    moveBy(dx)
-                                }
-                            }
-                            dragging = false
-                            edgePullPx = 0f
-                            val targetIdx = if (finished) dragPos.roundToInt().coerceIn(0, count - 1) else curSafeIndex
-                            scope.launch {
-                                pos.animateTo(
-                                    targetValue = targetIdx.toFloat(),
-                                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-                                )
-                            }
-                            if (finished && targetIdx != curSafeIndex) {
-                                playClickSound(view, soundEnabled)
-                                curOnSelect(targetIdx)
-                            }
-                        }
-                    },
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .onSizeChanged { viewportWidthPx = it.width.toFloat() }
+                    .horizontalScroll(scrollState),
             ) {
-                // Resting frosted pill (no static bending) that turns into refractive Liquid Glass while dragging
-                if (glassEnabled) {
-                    Box(
-                        modifier = Modifier
-                            .width(slotWidthDp)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = pos.value * slotWidthPx * if (isLtr) 1f else -1f
-                                val expandTotalPx = 10.dp.toPx() * pressAnim
-                                val w = size.width.coerceAtLeast(1f)
-                                val h = size.height.coerceAtLeast(1f)
-                                scaleX = (w + expandTotalPx) / w
-                                scaleY = (h + expandTotalPx) / h
-                            }
-                            .drawBackdrop(
-                                backdrop = backdrop,
-                                shape = { Capsule() },
-                                effects = {
-                                    lens(
-                                        12.dp.toPx() * pressAnim,
-                                        18.dp.toPx() * pressAnim,
-                                        depthEffect = true,
-                                        chromaticAberration = true,
-                                    )
-                                },
-                                highlight = {
-                                    Highlight.Default.copy(alpha = (0.45f + 0.55f * pressAnim).coerceIn(0f, 1f))
-                                },
-                                shadow = { Shadow(alpha = pressAnim) },
-                                innerShadow = {
-                                    InnerShadow(
-                                        radius = 8.dp * pressAnim,
-                                        alpha = pressAnim,
-                                    )
-                                },
-                                onDrawSurface = {
-                                    drawRect(pillColor, alpha = 1f - pressAnim)
-                                    drawRect(Color.Black.copy(alpha = 0.025f * pressAnim))
-                                },
-                            ),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .width(slotWidthDp)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = pos.value * slotWidthPx * if (isLtr) 1f else -1f
-                                scaleX = pillScale
-                                scaleY = pillScale
-                            }
-                            .clip(CircleShape)
-                            .background(pillColor, CircleShape),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .width(slotWidthDp * count)
+                        .fillMaxHeight()
+                        .pointerInput(count, slotWidthPx, isLtr, hitSlopPx, edgeMarginPx) {
+                            awaitEachGesture {
+                                if (!curEnabled) return@awaitEachGesture
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val xEff = if (isLtr) down.position.x else (slotWidthPx * count - down.position.x)
+                                val pillStart = pos.value * slotWidthPx - hitSlopPx
+                                val pillEnd = (pos.value + 1f) * slotWidthPx + hitSlopPx
+                                // Outside the active pill: do NOT consume so horizontalScroll scrolls the bar sideways freely
+                                if (xEff !in pillStart..pillEnd) return@awaitEachGesture
 
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
+                                val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                    change.consume()
+                                } ?: return@awaitEachGesture
+
+                                dragging = true
+                                dragPos = pos.value
+                                lastDragTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
+
+                                fun moveBy(dx: Float) {
+                                    val delta = (dx / slotWidthPx) * if (isLtr) 1f else -1f
+                                    val next = (dragPos + delta).coerceIn(0f, (count - 1).toFloat())
+                                    dragPos = next
+                                    val hovered = next.roundToInt().coerceIn(0, count - 1)
+                                    if (hovered != lastDragTickIdx) {
+                                        lastDragTickIdx = hovered
+                                        performLightToggleHaptic(view, true, curHaptics)
+                                    }
+                                    scope.launch { pos.snapTo(next) }
+                                }
+
+                                moveBy(slop.positionChange().x)
+                                val finished = horizontalDrag(slop.id) { change ->
+                                    val dx = change.positionChange().x
+                                    if (dx != 0f) {
+                                        change.consume()
+                                        moveBy(dx)
+                                    }
+                                }
+                                dragging = false
+                                edgePullPx = 0f
+                                val targetIdx = if (finished) dragPos.roundToInt().coerceIn(0, count - 1) else curSafeIndex
+                                scope.launch {
+                                    pos.animateTo(
+                                        targetValue = targetIdx.toFloat(),
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                                if (finished && targetIdx != curSafeIndex) {
+                                    playClickSound(view, soundEnabled)
+                                    curOnSelect(targetIdx)
+                                }
+                            }
+                        },
                 ) {
-                    categories.forEachIndexed { index, cat ->
-                        val selected = index == activeVisualIndex
-                        val targetTint = when {
-                            selected && glassEnabled -> colors.activeTab
-                            selected -> contrastOn(colors.activeTab)
-                            else -> colors.contentSecondary
-                        }
-                        val tint by animateColorAsState(targetValue = targetTint, label = "cat_item_tint")
+                    // Miuix mode renders its opaque solid pill BEHIND the visible text labels
+                    if (!glassEnabled) {
                         Box(
                             modifier = Modifier
                                 .width(slotWidthDp)
                                 .fillMaxHeight()
+                                .graphicsLayer {
+                                    translationX = pos.value * slotWidthPx * if (isLtr) 1f else -1f
+                                    scaleX = pillScale
+                                    scaleY = pillScale
+                                }
                                 .clip(CircleShape)
-                                .clickable(
-                                    enabled = enabled,
-                                    interactionSource = null,
-                                    indication = null,
-                                    role = Role.Tab,
-                                ) {
-                                    if (index != safeIndex) {
-                                        performLightToggleHaptic(view, true, hapticsEnabled)
-                                        playClickSound(view, soundEnabled)
-                                        onSelect(index)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BasicText(
-                                text = cat.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(
-                                    color = tint,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                modifier = Modifier.padding(horizontal = 6.dp),
-                            )
+                                .background(pillColor, CircleShape),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        categories.forEachIndexed { index, cat ->
+                            val selected = index == activeVisualIndex
+                            val targetTint = when {
+                                selected && glassEnabled -> colors.activeTab
+                                selected -> contrastOn(colors.activeTab)
+                                else -> colors.contentSecondary
+                            }
+                            val tint by animateColorAsState(targetValue = targetTint, label = "cat_item_tint")
+                            Box(
+                                modifier = Modifier
+                                    .width(slotWidthDp)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        enabled = enabled,
+                                        interactionSource = null,
+                                        indication = null,
+                                        role = Role.Tab,
+                                    ) {
+                                        if (index != safeIndex) {
+                                            performLightToggleHaptic(view, true, hapticsEnabled)
+                                            playClickSound(view, soundEnabled)
+                                            onSelect(index)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText(
+                                    text = cat.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(
+                                        color = tint,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        // 2 & 3. Liquid Glass hidden tinted-labels backdrop + unclipped floating lens pill (matches LiquidBottomTabs)
+        if (glassEnabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clearAndSetSemantics {}
+                    .alpha(0f)
+                    .layerBackdrop(catsBackdrop)
+                    .graphicsLayer { translationX = panelOffset }
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { Capsule() },
+                        effects = {
+                            vibrancy()
+                            if (glassBrightness != 0f || glassSaturation != 1f) {
+                                colorControls(
+                                    brightness = glassBrightness,
+                                    saturation = glassSaturation,
+                                )
+                            }
+                            if (settings.glassBlurDp > 0.1f) {
+                                blur(settings.glassBlurDp.dp.toPx())
+                            }
+                            if (barLensH > 0.1f && barLensAmt > 0.1f) {
+                                lens(
+                                    barLensH.dp.toPx() * pressAnim,
+                                    barLensAmt.dp.toPx() * pressAnim,
+                                    depthEffect = glassDepth,
+                                    chromaticAberration = glassChromatic,
+                                )
+                            }
+                        },
+                        highlight = { Highlight.Default.copy(alpha = pressAnim) },
+                        onDrawSurface = { drawRect(colors.chromeSurface) },
+                    )
+                    .padding(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .wrapContentWidth(align = if (isLtr) Alignment.Start else Alignment.End, unbounded = true)
+                            .width(slotWidthDp * count)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                translationX = if (isLtr) -scrollState.value.toFloat() else scrollState.value.toFloat()
+                                colorFilter = ColorFilter.tint(colors.activeTab)
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val labelScale = lerp(1f, 1.12f, pressAnim)
+                        categories.forEach { cat ->
+                            Box(
+                                modifier = Modifier
+                                    .width(slotWidthDp)
+                                    .fillMaxHeight()
+                                    .graphicsLayer {
+                                        scaleX = labelScale
+                                        scaleY = labelScale
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText(
+                                    text = cat.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(
+                                        color = colors.activeTab,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Unclipped vertically (plus bleed horizontally at ends for expansion) while clipping scrolled-away pills
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = panelOffset }
+                    .padding(4.dp)
+                    .drawWithContent {
+                        val bleedX = 12.dp.toPx()
+                        val bleedY = 24.dp.toPx()
+                        clipRect(
+                            left = -bleedX,
+                            top = -bleedY,
+                            right = size.width + bleedX,
+                            bottom = size.height + bleedY,
+                        ) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                val pillTrackX = if (isLtr) {
+                    pos.value * slotWidthPx - scrollState.value
+                } else {
+                    viewportWidthPx - (pos.value + 1f) * slotWidthPx + scrollState.value
+                }
+                val isPillInView = viewportWidthPx <= 1f ||
+                    (pillTrackX + slotWidthPx >= -24f && pillTrackX <= viewportWidthPx + 24f)
+
+                Box(
+                    modifier = Modifier
+                        .width(slotWidthDp)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = pillTrackX
+                            alpha = if (isPillInView) 1f else 0f
+                        }
+                        .drawBackdrop(
+                            backdrop = rememberCombinedBackdrop(backdrop, catsBackdrop),
+                            shape = { Capsule() },
+                            effects = {
+                                if (glassBrightness != 0f || glassSaturation != 1f) {
+                                    colorControls(
+                                        brightness = glassBrightness,
+                                        saturation = glassSaturation,
+                                    )
+                                }
+                                if (pressAnim > 0.005f && pillLensH > 0.1f && pillLensAmt > 0.1f) {
+                                    lens(
+                                        pillLensH.dp.toPx() * pressAnim,
+                                        pillLensAmt.dp.toPx() * pressAnim,
+                                        depthEffect = glassDepth,
+                                        chromaticAberration = glassChromatic,
+                                    )
+                                }
+                            },
+                            highlight = {
+                                Highlight.Default.copy(alpha = (0.45f + 0.55f * pressAnim).coerceIn(0f, 1f))
+                            },
+                            shadow = { Shadow(alpha = pressAnim) },
+                            innerShadow = {
+                                InnerShadow(
+                                    radius = 8.dp * pressAnim,
+                                    alpha = pressAnim,
+                                )
+                            },
+                            layerBlock = {
+                                // Uniform expansion on ALL 4 sides (7.dp/side => 4.dp above/below 50.dp bar edges)
+                                val expandTotalPx = 14.dp.toPx() * pressAnim
+                                val w = size.width.coerceAtLeast(1f)
+                                val h = size.height.coerceAtLeast(1f)
+                                scaleX = (w + expandTotalPx) / w
+                                scaleY = (h + expandTotalPx) / h
+                            },
+                            onDrawSurface = {
+                                drawRect(pillColor, alpha = 1f - pressAnim)
+                                drawRect(Color.Black.copy(alpha = 0.025f * pressAnim))
+                            },
+                        ),
+                )
             }
         }
     }

@@ -60,6 +60,15 @@ const val DEFAULT_TOGGLE_COLOR_HEX = "#34C759"
 const val DEFAULT_ACCENT_COLOR_HEX = "#FF9500"
 const val DEFAULT_ACTIVE_TAB_COLOR_HEX = "#007AFF"
 
+const val DEFAULT_GLASS_BLUR_DP = 2f
+const val DEFAULT_GLASS_LENS_HEIGHT_DP = 12f
+const val DEFAULT_GLASS_LENS_AMOUNT_DP = 24f
+const val DEFAULT_GLASS_BRIGHTNESS = 0f
+const val DEFAULT_GLASS_SATURATION = 1.0f
+const val DEFAULT_GLASS_TINT_ALPHA = 0.32f
+const val DEFAULT_GLASS_DEPTH_EFFECT = true
+const val DEFAULT_GLASS_CHROMATIC_ABERRATION = true
+
 val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
     ColorSwatch("Green", "#34C759", Color(0xFF34C759)),
     ColorSwatch("Yellow", "#FFCC00", Color(0xFFFFCC00)),
@@ -92,6 +101,14 @@ data class AppSettings(
     val wallpaperSwitchMode: WallpaperSwitchMode = WallpaperSwitchMode.MANUAL,
     val wallpaperIntervalHours: Int = 0,
     val wallpaperIntervalMinutes: Int = 5,
+    val glassBlurDp: Float = DEFAULT_GLASS_BLUR_DP,
+    val glassLensHeightDp: Float = DEFAULT_GLASS_LENS_HEIGHT_DP,
+    val glassLensAmountDp: Float = DEFAULT_GLASS_LENS_AMOUNT_DP,
+    val glassBrightness: Float = DEFAULT_GLASS_BRIGHTNESS,
+    val glassSaturation: Float = DEFAULT_GLASS_SATURATION,
+    val glassTintAlpha: Float = DEFAULT_GLASS_TINT_ALPHA,
+    val glassDepthEffect: Boolean = DEFAULT_GLASS_DEPTH_EFFECT,
+    val glassChromaticAberration: Boolean = DEFAULT_GLASS_CHROMATIC_ABERRATION,
     val dismissedUpdateTag: String = "",
 ) {
     val activeWallpaperFile: String?
@@ -147,6 +164,14 @@ object AppPreferences {
     private const val KEY_WP_SWITCH = "wallpaper_switch_mode"
     private const val KEY_WP_INTERVAL_H = "wallpaper_interval_hours"
     private const val KEY_WP_INTERVAL_M = "wallpaper_interval_minutes"
+    private const val KEY_GLASS_BLUR = "glass_blur_dp"
+    private const val KEY_GLASS_LENS_H = "glass_lens_height_dp"
+    private const val KEY_GLASS_LENS_AMT = "glass_lens_amount_dp"
+    private const val KEY_GLASS_BRIGHTNESS = "glass_brightness"
+    private const val KEY_GLASS_SATURATION = "glass_saturation"
+    private const val KEY_GLASS_TINT_ALPHA = "glass_tint_alpha"
+    private const val KEY_GLASS_DEPTH = "glass_depth_effect"
+    private const val KEY_GLASS_CHROMATIC = "glass_chromatic_aberration"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_tag"
 
     private var prefs: SharedPreferences? = null
@@ -203,6 +228,14 @@ object AppPreferences {
             wallpaperSwitchMode = WallpaperSwitchMode.fromKey(sp.getString(KEY_WP_SWITCH, WallpaperSwitchMode.MANUAL.key)),
             wallpaperIntervalHours = sp.getInt(KEY_WP_INTERVAL_H, 0).coerceIn(0, 99),
             wallpaperIntervalMinutes = sp.getInt(KEY_WP_INTERVAL_M, 5).coerceIn(0, 59),
+            glassBlurDp = sp.getFloat(KEY_GLASS_BLUR, DEFAULT_GLASS_BLUR_DP).coerceIn(0f, 30f),
+            glassLensHeightDp = sp.getFloat(KEY_GLASS_LENS_H, DEFAULT_GLASS_LENS_HEIGHT_DP).coerceIn(0f, 32f),
+            glassLensAmountDp = sp.getFloat(KEY_GLASS_LENS_AMT, DEFAULT_GLASS_LENS_AMOUNT_DP).coerceIn(0f, 48f),
+            glassBrightness = sp.getFloat(KEY_GLASS_BRIGHTNESS, DEFAULT_GLASS_BRIGHTNESS).coerceIn(-0.40f, 0.40f),
+            glassSaturation = sp.getFloat(KEY_GLASS_SATURATION, DEFAULT_GLASS_SATURATION).coerceIn(0.50f, 2.00f),
+            glassTintAlpha = sp.getFloat(KEY_GLASS_TINT_ALPHA, DEFAULT_GLASS_TINT_ALPHA).coerceIn(0.05f, 0.80f),
+            glassDepthEffect = sp.getBoolean(KEY_GLASS_DEPTH, DEFAULT_GLASS_DEPTH_EFFECT),
+            glassChromaticAberration = sp.getBoolean(KEY_GLASS_CHROMATIC, DEFAULT_GLASS_CHROMATIC_ABERRATION),
             dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
         )
     }
@@ -348,6 +381,73 @@ object AppPreferences {
             wallpaperIntervalHours = safeH,
             wallpaperIntervalMinutes = safeM,
             wallpaperSwitchMode = WallpaperSwitchMode.TIMED,
+        )
+    }
+
+    fun setGlassBlurDp(blur: Float) = update { ed, cur ->
+        val clamped = blur.coerceIn(0f, 30f)
+        ed.putFloat(KEY_GLASS_BLUR, clamped)
+        cur.copy(glassBlurDp = clamped)
+    }
+
+    fun setGlassLensHeightDp(height: Float) = update { ed, cur ->
+        val clamped = height.coerceIn(0f, 32f)
+        ed.putFloat(KEY_GLASS_LENS_H, clamped)
+        cur.copy(glassLensHeightDp = clamped)
+    }
+
+    fun setGlassLensAmountDp(amount: Float) = update { ed, cur ->
+        val clamped = amount.coerceIn(0f, 48f)
+        ed.putFloat(KEY_GLASS_LENS_AMT, clamped)
+        cur.copy(glassLensAmountDp = clamped)
+    }
+
+    fun setGlassBrightness(brightness: Float) = update { ed, cur ->
+        val clamped = brightness.coerceIn(-0.40f, 0.40f)
+        ed.putFloat(KEY_GLASS_BRIGHTNESS, clamped)
+        cur.copy(glassBrightness = clamped)
+    }
+
+    fun setGlassSaturation(saturation: Float) = update { ed, cur ->
+        val clamped = saturation.coerceIn(0.50f, 2.00f)
+        ed.putFloat(KEY_GLASS_SATURATION, clamped)
+        cur.copy(glassSaturation = clamped)
+    }
+
+    fun setGlassTintAlpha(alpha: Float) = update { ed, cur ->
+        val clamped = alpha.coerceIn(0.05f, 0.80f)
+        ed.putFloat(KEY_GLASS_TINT_ALPHA, clamped)
+        cur.copy(glassTintAlpha = clamped)
+    }
+
+    fun setGlassDepthEffect(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_GLASS_DEPTH, enabled)
+        cur.copy(glassDepthEffect = enabled)
+    }
+
+    fun setGlassChromaticAberration(enabled: Boolean) = update { ed, cur ->
+        ed.putBoolean(KEY_GLASS_CHROMATIC, enabled)
+        cur.copy(glassChromaticAberration = enabled)
+    }
+
+    fun resetLiquidGlassDefaults() = update { ed, cur ->
+        ed.remove(KEY_GLASS_BLUR)
+            .remove(KEY_GLASS_LENS_H)
+            .remove(KEY_GLASS_LENS_AMT)
+            .remove(KEY_GLASS_BRIGHTNESS)
+            .remove(KEY_GLASS_SATURATION)
+            .remove(KEY_GLASS_TINT_ALPHA)
+            .remove(KEY_GLASS_DEPTH)
+            .remove(KEY_GLASS_CHROMATIC)
+        cur.copy(
+            glassBlurDp = DEFAULT_GLASS_BLUR_DP,
+            glassLensHeightDp = DEFAULT_GLASS_LENS_HEIGHT_DP,
+            glassLensAmountDp = DEFAULT_GLASS_LENS_AMOUNT_DP,
+            glassBrightness = DEFAULT_GLASS_BRIGHTNESS,
+            glassSaturation = DEFAULT_GLASS_SATURATION,
+            glassTintAlpha = DEFAULT_GLASS_TINT_ALPHA,
+            glassDepthEffect = DEFAULT_GLASS_DEPTH_EFFECT,
+            glassChromaticAberration = DEFAULT_GLASS_CHROMATIC_ABERRATION,
         )
     }
 

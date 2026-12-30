@@ -51,12 +51,14 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -86,6 +88,7 @@ fun LiquidSegmentedTabs(
     val colors = LocalHyperionColors.current
     val isLightTheme = colors.isLight
     val frosted = LocalFrostedGlassEnabled.current
+    val settings = LocalAppSettings.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val soundEnabled = LocalTouchSoundsEnabled.current
@@ -94,7 +97,19 @@ fun LiquidSegmentedTabs(
         isLightTheme -> Color.Black.copy(alpha = 0.06f)
         else -> Color.White.copy(alpha = 0.10f)
     }
-    val segBlur = if (frosted) 12.dp else 2.dp
+    val segBlurDp = if (frosted) {
+        (settings.glassBlurDp + 10f).coerceAtMost(30f)
+    } else {
+        settings.glassBlurDp
+    }
+    val barLensH = settings.glassLensHeightDp * 0.833f
+    val barLensAmt = settings.glassLensAmountDp * 0.833f
+    val pillLensH = settings.glassLensHeightDp * 0.833f
+    val pillLensAmt = settings.glassLensAmountDp * 0.667f
+    val glassBrightness = settings.glassBrightness
+    val glassSaturation = settings.glassSaturation
+    val glassDepth = settings.glassDepthEffect
+    val glassChromatic = settings.glassChromaticAberration
     val innerHeight = (barHeight - 8.dp).coerceAtLeast(24.dp)
 
     val segBackdrop = rememberLayerBackdrop()
@@ -198,8 +213,23 @@ fun LiquidSegmentedTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(segBlur.toPx())
-                        lens(10.dp.toPx(), 20.dp.toPx())
+                        if (glassBrightness != 0f || glassSaturation != 1f) {
+                            colorControls(
+                                brightness = glassBrightness,
+                                saturation = glassSaturation,
+                            )
+                        }
+                        if (segBlurDp > 0.1f) {
+                            blur(segBlurDp.dp.toPx())
+                        }
+                        if (barLensH > 0.1f && barLensAmt > 0.1f) {
+                            lens(
+                                barLensH.dp.toPx(),
+                                barLensAmt.dp.toPx(),
+                                depthEffect = glassDepth,
+                                chromaticAberration = glassChromatic,
+                            )
+                        }
                     },
                     highlight = { Highlight.Default },
                     shadow = {
@@ -276,8 +306,23 @@ fun LiquidSegmentedTabs(
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
                         vibrancy()
-                        blur(2.dp.toPx())
-                        lens(10.dp.toPx() * progress, 20.dp.toPx() * progress)
+                        if (glassBrightness != 0f || glassSaturation != 1f) {
+                            colorControls(
+                                brightness = glassBrightness,
+                                saturation = glassSaturation,
+                            )
+                        }
+                        if (settings.glassBlurDp > 0.1f) {
+                            blur(settings.glassBlurDp.dp.toPx())
+                        }
+                        if (progress > 0.005f && barLensH > 0.1f && barLensAmt > 0.1f) {
+                            lens(
+                                barLensH.dp.toPx() * progress,
+                                barLensAmt.dp.toPx() * progress,
+                                depthEffect = glassDepth,
+                                chromaticAberration = glassChromatic,
+                            )
+                        }
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress
@@ -329,12 +374,20 @@ fun LiquidSegmentedTabs(
                     shape = { Capsule() },
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
-                        lens(
-                            10.dp.toPx() * progress,
-                            16.dp.toPx() * progress,
-                            depthEffect = true,
-                            chromaticAberration = true,
-                        )
+                        if (glassBrightness != 0f || glassSaturation != 1f) {
+                            colorControls(
+                                brightness = glassBrightness,
+                                saturation = glassSaturation,
+                            )
+                        }
+                        if (progress > 0.005f && pillLensH > 0.1f && pillLensAmt > 0.1f) {
+                            lens(
+                                pillLensH.dp.toPx() * progress,
+                                pillLensAmt.dp.toPx() * progress,
+                                depthEffect = glassDepth,
+                                chromaticAberration = glassChromatic,
+                            )
+                        }
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress

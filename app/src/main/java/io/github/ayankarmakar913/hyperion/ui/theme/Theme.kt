@@ -71,6 +71,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
     val toggle = parseHexColor(settings.toggleColorHex, parseHexColor(DEFAULT_TOGGLE_COLOR_HEX, HyperionGreen))
     val activeTab = parseHexColor(settings.activeTabColorHex, parseHexColor(DEFAULT_ACTIVE_TAB_COLOR_HEX, Color(0xFF007AFF)))
 
+    val gAlpha = settings.glassTintAlpha.coerceIn(0.05f, 0.80f)
     val resolvedColors = base.copy(
         accent = accent,
         toggle = toggle,
@@ -84,13 +85,15 @@ fun HyperionTheme(content: @Composable () -> Unit) {
             else -> Color(0xFFF7F7F7)
         },
         cardSurface = when {
-            amoled && frosted -> Color(0xFF0B0B0F).copy(alpha = 0.66f)
-            amoled && settings.liquidGlassEnabled -> Color(0xFF0C0C10).copy(alpha = 0.30f)
+            amoled && frosted -> Color(0xFF0B0B0F).copy(alpha = (gAlpha + 0.34f).coerceIn(0.10f, 0.90f))
+            amoled && settings.liquidGlassEnabled -> Color(0xFF0C0C10).copy(alpha = (gAlpha - 0.02f).coerceIn(0.05f, 0.85f))
             amoled -> Color(0xFF000000)
+            frosted && settings.liquidGlassEnabled && !isDark -> Color(0xFFFFFFFF).copy(alpha = (gAlpha + 0.30f).coerceIn(0.10f, 0.90f))
+            frosted && settings.liquidGlassEnabled && isDark -> Color(0xFF1C1C22).copy(alpha = (gAlpha + 0.24f).coerceIn(0.10f, 0.90f))
             frosted && !isDark -> Color(0xFFFFFFFF).copy(alpha = 0.62f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.56f)
-            settings.liquidGlassEnabled && !isDark -> Color(0xFFFFFFFF).copy(alpha = 0.38f)
-            settings.liquidGlassEnabled && isDark -> Color(0xFF1C1C22).copy(alpha = 0.32f)
+            settings.liquidGlassEnabled && !isDark -> Color(0xFFFFFFFF).copy(alpha = (gAlpha + 0.06f).coerceIn(0.05f, 0.88f))
+            settings.liquidGlassEnabled && isDark -> Color(0xFF1C1C22).copy(alpha = gAlpha)
             isDark -> Color(0xFF1A1A1C)
             else -> Color(0xFFFFFFFF)
         },
@@ -103,11 +106,15 @@ fun HyperionTheme(content: @Composable () -> Unit) {
             else -> Color.Transparent
         },
         chromeSurface = when {
-            amoled && frosted -> Color(0xFF0A0A0D).copy(alpha = 0.56f)
-            amoled && settings.liquidGlassEnabled -> Color(0xFF0C0C10).copy(alpha = 0.28f)
+            amoled && frosted -> Color(0xFF0A0A0D).copy(alpha = (gAlpha + 0.24f).coerceIn(0.08f, 0.90f))
+            amoled && settings.liquidGlassEnabled -> Color(0xFF0C0C10).copy(alpha = (gAlpha - 0.04f).coerceIn(0.04f, 0.85f))
             amoled -> Color(0xFF000000).copy(alpha = 0.96f)
+            frosted && settings.liquidGlassEnabled && !isDark -> Color.White.copy(alpha = (gAlpha + 0.26f).coerceIn(0.10f, 0.90f))
+            frosted && settings.liquidGlassEnabled && isDark -> Color(0xFF1C1C22).copy(alpha = (gAlpha + 0.22f).coerceIn(0.10f, 0.90f))
             frosted && !isDark -> Color.White.copy(alpha = 0.58f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.54f)
+            settings.liquidGlassEnabled && !isDark -> Color.White.copy(alpha = (gAlpha + 0.04f).coerceIn(0.05f, 0.88f))
+            settings.liquidGlassEnabled && isDark -> Color(0xFF1C1C22).copy(alpha = (gAlpha - 0.02f).coerceIn(0.04f, 0.85f))
             else -> base.chromeSurface
         },
         dialogSurface = when {
