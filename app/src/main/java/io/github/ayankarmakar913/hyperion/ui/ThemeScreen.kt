@@ -114,6 +114,7 @@ fun ThemeScreen(
 
     var importing by remember { mutableStateOf(false) }
     var noticeDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var editingColorKey by remember { mutableStateOf<String?>(null) }
     var cacheStats by remember { mutableStateOf(WallpaperCacheStats(0, 0, 0L)) }
     var hoursDraft by remember(settings.wallpaperIntervalHours) {
         mutableStateOf(settings.wallpaperIntervalHours.toString())
@@ -549,42 +550,81 @@ fun ThemeScreen(
             }
         }
 
-        // 3. Colors (collapsed by default) — 3 categories: Toggle (incl. sliders), Button, Accent (incl. active tabs)
+        // 3. Colors (collapsed by default) — tap any row to open full gradient + HEX color picker dialog
         HyperionCollapsibleCard(
             title = s.sectionColors,
             subtitle = "Toggle, button & accent colors",
             initiallyExpanded = false,
         ) {
-            ColorPickerSection(
+            ColorPickerEntryRow(
                 title = s.toggleColor,
-                selectedHex = settings.toggleColorHex,
-                defaultHex = DEFAULT_TOGGLE_COLOR_HEX,
-                defaultLabel = s.defaultColor,
-                applyLabel = s.applyHex,
-                hexPlaceholder = s.hexPlaceholder,
-                onSelectHex = { AppPreferences.setToggleColorHex(it) },
+                subtitle = "Toggles & sliders",
+                colorHex = settings.toggleColorHex,
+                fallbackColor = colors.toggle,
+                onClick = { editingColorKey = "toggle" },
             )
             HyperionDivider()
-            ColorPickerSection(
+            ColorPickerEntryRow(
                 title = s.buttonColor,
-                selectedHex = settings.buttonColorHex,
-                defaultHex = DEFAULT_BUTTON_COLOR_HEX,
-                defaultLabel = s.defaultColor,
-                applyLabel = s.applyHex,
-                hexPlaceholder = s.hexPlaceholder,
-                onSelectHex = { AppPreferences.setButtonColorHex(it) },
+                subtitle = "Buttons",
+                colorHex = settings.buttonColorHex,
+                fallbackColor = colors.button,
+                onClick = { editingColorKey = "button" },
             )
             HyperionDivider()
-            ColorPickerSection(
+            ColorPickerEntryRow(
                 title = s.accentColor,
-                selectedHex = settings.accentColorHex,
-                defaultHex = DEFAULT_ACCENT_COLOR_HEX,
-                defaultLabel = s.defaultColor,
-                applyLabel = s.applyHex,
-                hexPlaceholder = s.hexPlaceholder,
-                onSelectHex = { AppPreferences.setAccentColorHex(it) },
+                subtitle = "Active tabs & highlights",
+                colorHex = settings.accentColorHex,
+                fallbackColor = colors.accent,
+                onClick = { editingColorKey = "accent" },
             )
         }
+    }
+
+    when (editingColorKey) {
+        "toggle" -> HyperionColorPickerDialog(
+            title = s.toggleColor,
+            initialHex = settings.toggleColorHex,
+            defaultHex = DEFAULT_TOGGLE_COLOR_HEX,
+            defaultLabel = s.defaultColor,
+            cancelLabel = s.cancel,
+            applyLabel = s.applyHex,
+            hexPlaceholder = s.hexPlaceholder,
+            onDismiss = { editingColorKey = null },
+            onApply = { hex ->
+                AppPreferences.setToggleColorHex(hex)
+                editingColorKey = null
+            },
+        )
+        "button" -> HyperionColorPickerDialog(
+            title = s.buttonColor,
+            initialHex = settings.buttonColorHex,
+            defaultHex = DEFAULT_BUTTON_COLOR_HEX,
+            defaultLabel = s.defaultColor,
+            cancelLabel = s.cancel,
+            applyLabel = s.applyHex,
+            hexPlaceholder = s.hexPlaceholder,
+            onDismiss = { editingColorKey = null },
+            onApply = { hex ->
+                AppPreferences.setButtonColorHex(hex)
+                editingColorKey = null
+            },
+        )
+        "accent" -> HyperionColorPickerDialog(
+            title = s.accentColor,
+            initialHex = settings.accentColorHex,
+            defaultHex = DEFAULT_ACCENT_COLOR_HEX,
+            defaultLabel = s.defaultColor,
+            cancelLabel = s.cancel,
+            applyLabel = s.applyHex,
+            hexPlaceholder = s.hexPlaceholder,
+            onDismiss = { editingColorKey = null },
+            onApply = { hex ->
+                AppPreferences.setAccentColorHex(hex)
+                editingColorKey = null
+            },
+        )
     }
 
     noticeDialog?.let { (title, message) ->
