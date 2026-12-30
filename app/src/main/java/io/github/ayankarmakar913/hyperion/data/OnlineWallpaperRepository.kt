@@ -483,7 +483,11 @@ object OnlineWallpaperRepository {
      * internal storage, and immediately deletes the temporary full-resolution download so only
      * lightweight preview thumbnails remain in cache.
      */
-    suspend fun downloadWallpaper(context: Context, item: OnlineWallpaperItem): Result<String> =
+    suspend fun downloadWallpaper(
+        context: Context,
+        item: OnlineWallpaperItem,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val appCtx = context.applicationContext
@@ -500,12 +504,29 @@ object OnlineWallpaperRepository {
                         if (code !in 200..299) {
                             throw IllegalStateException("Download failed (HTTP $code)")
                         }
+                        val totalLen = conn.contentLengthLong
+                        if (totalLen <= 0L) onProgress(-1f) else onProgress(0f)
                         conn.inputStream.use { input ->
-                            FileOutputStream(tmpFile).use { output -> input.copyTo(output) }
+                            FileOutputStream(tmpFile).use { output ->
+                                val buf = ByteArray(8192)
+                                var received = 0L
+                                var lastReported = 0L
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read <= 0) break
+                                    output.write(buf, 0, read)
+                                    received += read
+                                    if (totalLen > 0L && (received - lastReported >= 24_576L || received >= totalLen)) {
+                                        lastReported = received
+                                        onProgress((received.toFloat() / totalLen.toFloat()).coerceIn(0f, 1f))
+                                    }
+                                }
+                            }
                         }
                     } finally {
                         conn.disconnect()
                     }
+                    onProgress(1f)
                     val savedName = WallpaperRepository.importCachedFileWithName(
                         context = appCtx,
                         sourceFile = tmpFile,

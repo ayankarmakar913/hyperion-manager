@@ -1245,19 +1245,6 @@ private fun StatusBarScrim(
                         ),
                 )
             }
-            // Soft graduated top tint ensures crisp clock/battery icon contrast at the very top edge
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(statusBarTop + 18.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to color.copy(alpha = 0.78f),
-                            0.50f to color.copy(alpha = 0.42f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-            )
         }
         return
     }
@@ -1299,22 +1286,30 @@ private fun SelectedWallpapersActionPill(
     val hapticsEnabled = settings.hapticsEnabled
     val soundEnabled = settings.touchSoundsEnabled
 
+    // Opposite polarity when Liquid + Frosted are both enabled:
+    //  - Pure Liquid Glass: outer bar = liquid glass, inner pills = frosted
+    //  - Liquid + Frosted:  outer bar = frosted,      inner pills = liquid glass
+    val barIsLiquid = glassEnabled && !frosted
+    val pillsAreLiquid = glassEnabled && frosted
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(
                 when {
-                    glassEnabled -> Modifier
+                    barIsLiquid -> Modifier
                         .drawBackdrop(
                             backdrop = backdrop,
                             shape = { Capsule() },
                             effects = {
                                 vibrancy()
-                                val b = if (frosted) settings.frostedBrightness else settings.glassBrightness
-                                val sat = if (frosted) settings.frostedSaturation else settings.glassSaturation
-                                if (b != 0f || sat != 1f) colorControls(brightness = b, saturation = sat)
-                                val blurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
-                                if (blurDp > 0.1f) blur(blurDp.dp.toPx())
+                                if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                                    colorControls(
+                                        brightness = settings.glassBrightness,
+                                        saturation = settings.glassSaturation,
+                                    )
+                                }
+                                if (settings.glassBlurDp > 0.1f) blur(settings.glassBlurDp.dp.toPx())
                                 if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
                                     lens(
                                         settings.glassLensHeightDp.dp.toPx(),
@@ -1381,18 +1376,91 @@ private fun SelectedWallpapersActionPill(
             colors.fieldSurface
         }
         val pillBtnBorder = if (colors.isLight) {
-            Color.Black.copy(alpha = 0.08f)
+            Color.Black.copy(alpha = 0.10f)
         } else {
-            Color.White.copy(alpha = 0.20f)
+            Color.White.copy(alpha = 0.22f)
         }
-        // Static frosted-glass pill buttons matching the draggable tab bar resting pill look (no X button)
+        val deleteAlpha = if (enabled && selectedCount > 0) 1f else 0.45f
+        val deleteFill = if (glassEnabled || frosted) {
+            colors.red.copy(alpha = if (colors.isLight) 0.16f else 0.24f)
+        } else {
+            colors.red.copy(alpha = 0.14f)
+        }
+
+        val selectAllMod = if (pillsAreLiquid) {
+            Modifier
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { Capsule() },
+                    effects = {
+                        vibrancy()
+                        if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                            colorControls(
+                                brightness = settings.glassBrightness,
+                                saturation = settings.glassSaturation,
+                            )
+                        }
+                        if (settings.glassBlurDp > 0.1f) blur(settings.glassBlurDp.dp.toPx())
+                        if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
+                            lens(
+                                settings.glassLensHeightDp.dp.toPx(),
+                                (settings.glassLensAmountDp * 0.75f).dp.toPx(),
+                                depthEffect = settings.glassDepthEffect,
+                                chromaticAberration = settings.glassChromaticAberration,
+                            )
+                        }
+                    },
+                    highlight = { Highlight.Default },
+                    onDrawSurface = {},
+                )
+                .border(0.75.dp, pillBtnBorder, Capsule())
+        } else {
+            Modifier
+                .clip(Capsule())
+                .background(pillBtnFill, Capsule())
+                .border(0.75.dp, pillBtnBorder, Capsule())
+        }
+
+        val deleteMod = if (pillsAreLiquid) {
+            Modifier
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { Capsule() },
+                    effects = {
+                        vibrancy()
+                        if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                            colorControls(
+                                brightness = settings.glassBrightness,
+                                saturation = settings.glassSaturation,
+                            )
+                        }
+                        if (settings.glassBlurDp > 0.1f) blur(settings.glassBlurDp.dp.toPx())
+                        if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
+                            lens(
+                                settings.glassLensHeightDp.dp.toPx(),
+                                (settings.glassLensAmountDp * 0.75f).dp.toPx(),
+                                depthEffect = settings.glassDepthEffect,
+                                chromaticAberration = settings.glassChromaticAberration,
+                            )
+                        }
+                    },
+                    highlight = { Highlight.Default },
+                    onDrawSurface = { drawRect(colors.red.copy(alpha = 0.12f * deleteAlpha)) },
+                )
+                .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
+        } else {
+            Modifier
+                .clip(Capsule())
+                .background(deleteFill, Capsule())
+                .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
+        }
+
+        // Static pill buttons (no drag, no X button)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .height(40.dp)
-                .clip(Capsule())
-                .background(pillBtnFill, Capsule())
-                .border(0.75.dp, pillBtnBorder, Capsule())
+                .then(selectAllMod)
                 .clickable(enabled = enabled) {
                     performLightToggleHaptic(view, !allSelected, hapticsEnabled)
                     playClickSound(view, soundEnabled)
@@ -1406,19 +1474,11 @@ private fun SelectedWallpapersActionPill(
                 style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
             )
         }
-        val deleteAlpha = if (enabled && selectedCount > 0) 1f else 0.45f
-        val deleteFill = if (glassEnabled || frosted) {
-            colors.red.copy(alpha = if (colors.isLight) 0.16f else 0.24f)
-        } else {
-            colors.red.copy(alpha = 0.14f)
-        }
         Row(
             modifier = Modifier
                 .weight(1f)
                 .height(40.dp)
-                .clip(Capsule())
-                .background(deleteFill, Capsule())
-                .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
+                .then(deleteMod)
                 .clickable(enabled = enabled && selectedCount > 0) {
                     performClickHaptic(view, hapticsEnabled)
                     playClickSound(view, soundEnabled)

@@ -2,15 +2,19 @@ package io.github.ayankarmakar913.hyperion.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -47,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -59,16 +65,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -148,7 +158,8 @@ fun OnlineWallpapersScreen(
     val colors = LocalHyperionColors.current
     val settings = LocalAppSettings.current
 
-    var downloadingKey by remember { mutableStateOf<String?>(null) }
+    // Multi-download map lets users queue any number of wallpapers concurrently with live progress
+    val downloadProgress = remember { mutableStateMapOf<String, Float>() }
     var downloadError by remember { mutableStateOf<String?>(null) }
 
     val activeCat = categories.getOrNull(selectedCategoryIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
@@ -241,46 +252,61 @@ fun OnlineWallpapersScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             rowItems.forEach { item ->
-                                val key = "${item.category}/${item.name}"
                                 val localName = OnlineWallpaperRepository.onlineLocalFileName(item)
-                                val downloading = downloadingKey == key
+                                val progress = downloadProgress[localName]
+                                val downloading = progress != null
                                 val isDownloaded = localName in settings.wallpapers
                                 val isApplied = settings.wallpaperEnabled && settings.activeWallpaperFile == localName
                                 OnlineWallpaperGridTile(
                                     item = item,
-                                    downloading = downloading,
+                                    downloadProgress = progress,
                                     downloaded = isDownloaded,
                                     saved = isApplied,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
-                                        if (downloadingKey != null) return@OnlineWallpaperGridTile
+                                        if (downloading) return@OnlineWallpaperGridTile
                                         performClickHaptic(view, hapticsEnabled)
                                         playClickSound(view, touchSoundsEnabled)
                                         downloadError = null
-                                        if (isApplied) {
-                                            // Tap applied wallpaper again to remove it from internal storage
-                                            AppPreferences.removeWallpaper(localName)
-                                            WallpaperRepository.deleteWallpaper(context, localName)
-                                            return@OnlineWallpaperGridTile
-                                        }
                                         val existingIdx = AppPreferences.settings.value.wallpapers.indexOf(localName)
                                         if (existingIdx >= 0) {
+                                            // Tap downloaded wallpaper to apply (must tap top-right trash to delete)
                                             AppPreferences.selectWallpaper(existingIdx)
                                             return@OnlineWallpaperGridTile
                                         }
-                                        downloadingKey = key
+                                        downloadProgress[localName] = 0f
                                         scope.launch {
-                                            OnlineWallpaperRepository.downloadWallpaper(context, item)
+                                            OnlineWallpaperRepository.downloadWallpaper(
+                                                context = context,
+                                                item = item,
+                                                onProgress = { p ->
+                                                    scope.launch {
+                                                        if (downloadProgress.containsKey(localName)) {
+                                                            downloadProgress[localName] = p
+                                                        }
+                                                    }
+                                                },
+                                            )
                                                 .onSuccess { savedName ->
                                                     AppPreferences.addWallpapers(listOf(savedName))
-                                                    val idx = AppPreferences.settings.value.wallpapers.indexOf(savedName)
-                                                    if (idx >= 0) AppPreferences.selectWallpaper(idx)
+                                                    // Apply immediately when single download or nothing active yet
+                                                    if (downloadProgress.size <= 1 || AppPreferences.settings.value.activeWallpaperFile == null) {
+                                                        val idx = AppPreferences.settings.value.wallpapers.indexOf(savedName)
+                                                        if (idx >= 0) AppPreferences.selectWallpaper(idx)
+                                                    }
                                                 }
                                                 .onFailure {
                                                     downloadError = it.message ?: "Download failed."
                                                 }
-                                            downloadingKey = null
+                                            downloadProgress.remove(localName)
                                         }
+                                    },
+                                    onDelete = {
+                                        if (downloading) return@OnlineWallpaperGridTile
+                                        performClickHaptic(view, hapticsEnabled)
+                                        playClickSound(view, touchSoundsEnabled)
+                                        AppPreferences.removeWallpaper(localName)
+                                        WallpaperRepository.deleteWallpaper(context, localName)
                                     },
                                 )
                             }
@@ -370,15 +396,17 @@ private fun OnlineWallpaperPlaceholderGrid(count: Int = 6) {
 @Composable
 private fun OnlineWallpaperGridTile(
     item: OnlineWallpaperItem,
-    downloading: Boolean,
+    downloadProgress: Float?,
     downloaded: Boolean,
     saved: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = LocalHyperionColors.current
     val shape = RoundedCornerShape(18.dp)
+    val downloading = downloadProgress != null
 
     val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = "${item.category}/${item.name}:${item.sha}") {
         value = OnlineWallpaperRepository.loadRemoteThumbnail(context, item)
@@ -408,35 +436,114 @@ private fun OnlineWallpaperGridTile(
                     .background(shimmerBrush),
             )
         }
-        // Hide cloud download badge once a wallpaper is already downloaded
-        if (downloading || saved || !downloaded) {
+
+        // Top-right action badge: circular progress bar while downloading, red trash when downloaded, cloud otherwise
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.62f), CircleShape)
+                .then(
+                    if (!downloading && downloaded) {
+                        Modifier.clickable(role = Role.Button, onClick = onDelete)
+                    } else {
+                        Modifier
+                    }
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                downloading -> {
+                    val prog = downloadProgress ?: 0f
+                    if (prog < 0f) {
+                        val inf = rememberInfiniteTransition(label = "tile_dl_spin")
+                        val spin by inf.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(780, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart,
+                            ),
+                            label = "tile_dl_angle",
+                        )
+                        Canvas(modifier = Modifier.size(18.dp)) {
+                            val sw = 2.2.dp.toPx()
+                            val r = (size.minDimension - sw) / 2f
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.28f),
+                                radius = r,
+                                style = Stroke(width = sw, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = Color.White,
+                                startAngle = spin - 90f,
+                                sweepAngle = 110f,
+                                useCenter = false,
+                                topLeft = Offset(sw / 2f, sw / 2f),
+                                size = Size(r * 2f, r * 2f),
+                                style = Stroke(width = sw, cap = StrokeCap.Round),
+                            )
+                        }
+                    } else {
+                        val animProg by animateFloatAsState(
+                            targetValue = prog.coerceIn(0f, 1f),
+                            animationSpec = tween(120, easing = LinearEasing),
+                            label = "tile_dl_prog",
+                        )
+                        Canvas(modifier = Modifier.size(18.dp)) {
+                            val sw = 2.2.dp.toPx()
+                            val r = (size.minDimension - sw) / 2f
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.28f),
+                                radius = r,
+                                style = Stroke(width = sw, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = colors.accent,
+                                startAngle = -90f,
+                                sweepAngle = 360f * animProg.coerceAtLeast(0.06f),
+                                useCenter = false,
+                                topLeft = Offset(sw / 2f, sw / 2f),
+                                size = Size(r * 2f, r * 2f),
+                                style = Stroke(width = sw, cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                }
+                downloaded -> Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = "Delete downloaded wallpaper",
+                    tint = colors.red,
+                    modifier = Modifier.size(16.dp),
+                )
+                else -> Icon(
+                    imageVector = Icons.Rounded.CloudDownload,
+                    contentDescription = "Download wallpaper",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        // Bottom-right selected checkmark badge (only on currently applied wallpaper)
+        if (saved) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(10.dp)
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (saved) colors.green else Color.Black.copy(alpha = 0.62f),
-                        CircleShape,
-                    ),
+                    .background(colors.green, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                when {
-                    downloading -> HyperionSpinner(size = 15.dp, strokeWidth = 2.dp, color = Color.White)
-                    saved -> Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Applied",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    else -> Icon(
-                        imageVector = Icons.Rounded.CloudDownload,
-                        contentDescription = "Download & apply",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Applied",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
@@ -492,6 +599,7 @@ fun OnlineCategoryBottomBar(
     var edgePullPx by remember { mutableFloatStateOf(0f) }
     var barWidthPx by remember { mutableFloatStateOf(0f) }
     var jumpJob by remember { mutableStateOf<Job?>(null) }
+    var flingJob by remember { mutableStateOf<Job?>(null) }
 
     val viewportWidthPx = (barWidthPx - padPx * 2f).coerceAtLeast(0f)
     val maxScrollPx = (slotWidthPx * count - viewportWidthPx).coerceAtLeast(0f)
@@ -618,6 +726,7 @@ fun OnlineCategoryBottomBar(
                 awaitEachGesture {
                     if (!curEnabled) return@awaitEachGesture
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    flingJob?.cancel()
                     val curBarW = size.width.toFloat()
                     val vp = (curBarW - padPx * 2f).coerceAtLeast(1f)
                     val maxSc = (slotWidthPx * count - vp).coerceAtLeast(0f)
@@ -743,19 +852,63 @@ fun OnlineCategoryBottomBar(
                             }
                         }
 
+                        val tracker = VelocityTracker()
+                        tracker.addPosition(down.uptimeMillis, down.position)
+                        tracker.addPosition(slop.uptimeMillis, slop.position)
                         panBy(slop.positionChange().x)
                         horizontalDrag(slop.id) { change ->
+                            tracker.addPosition(change.uptimeMillis, change.position)
                             val dx = change.positionChange().x
                             if (dx != 0f) {
                                 change.consume()
                                 panBy(dx)
                             }
                         }
-                        scope.launch {
-                            overscrollX.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-                            )
+                        val rawVelX = tracker.calculateVelocity().x
+                        val dirVel = if (isLtr) -rawVelX else rawVelX
+                        flingJob?.cancel()
+                        if (abs(dirVel) > 80f && overscrollX.value == 0f && maxSc > 0f) {
+                            flingJob = scope.launch {
+                                val startScroll = scrollX.value
+                                val decay = exponentialDecay<Float>(frictionMultiplier = 1.25f)
+                                var edgeTarget = -1f
+                                var edgeOverflow = 0f
+                                AnimationState(initialValue = startScroll, initialVelocity = dirVel).animateDecay(decay) {
+                                    when {
+                                        value < 0f -> {
+                                            edgeTarget = 0f
+                                            edgeOverflow = (-value * 0.14f).coerceAtMost(maxOverscrollPx)
+                                            cancelAnimation()
+                                        }
+                                        value > maxSc -> {
+                                            edgeTarget = maxSc
+                                            edgeOverflow = -((value - maxSc) * 0.14f).coerceAtMost(maxOverscrollPx)
+                                            cancelAnimation()
+                                        }
+                                        else -> {
+                                            val v = value
+                                            scope.launch { scrollX.snapTo(v) }
+                                        }
+                                    }
+                                }
+                                if (edgeTarget >= 0f) {
+                                    scrollX.snapTo(edgeTarget)
+                                    overscrollX.snapTo(edgeOverflow)
+                                }
+                                if (overscrollX.value != 0f) {
+                                    overscrollX.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                            }
+                        } else {
+                            scope.launch {
+                                overscrollX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                )
+                            }
                         }
                     }
                 }

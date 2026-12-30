@@ -1171,11 +1171,20 @@ fun HyperionPullToRefresh(
         val upOverscroll = remember { mutableFloatStateOf(0f) }
         var pullSpringJob by remember { mutableStateOf<Job?>(null) }
         var upSpringJob by remember { mutableStateOf<Job?>(null) }
+        var refreshHoldActive by remember { mutableStateOf(false) }
         var crossedTrigger by remember { mutableStateOf(false) }
+        val visualRefreshing = isRefreshing || refreshHoldActive
 
-        LaunchedEffect(isRefreshing) {
+        LaunchedEffect(refreshHoldActive) {
+            if (refreshHoldActive) {
+                kotlinx.coroutines.delay(520L)
+                refreshHoldActive = false
+            }
+        }
+
+        LaunchedEffect(visualRefreshing) {
             pullSpringJob?.cancel()
-            if (isRefreshing) {
+            if (visualRefreshing) {
                 chromeState?.show()
                 crossedTrigger = true
                 val start = pullOffset.floatValue
@@ -1263,6 +1272,7 @@ fun HyperionPullToRefresh(
                         pullSpringJob?.cancel()
                         if (pullOffset.floatValue >= triggerPx) {
                             chromeState?.show()
+                            refreshHoldActive = true
                             curOnRefresh()
                             val start = pullOffset.floatValue
                             pullSpringJob = scope.launch {
@@ -1304,7 +1314,7 @@ fun HyperionPullToRefresh(
         val curPull = pullOffset.floatValue
         val progress = (curPull / triggerPx).coerceIn(0f, 1f)
         val indicatorAlpha = ((progress - 0.18f) / 0.82f).coerceIn(0f, 1f)
-        val showIndicator = curPull > 1f || isRefreshing
+        val showIndicator = curPull > 1f || visualRefreshing
         val circleSize = 24.dp
         val circleSizePx = with(density) { circleSize.toPx() }
         val indicatorY = ((restingPx - circleSizePx) / 2f).coerceAtLeast(with(density) { 4.dp.toPx() })
@@ -1326,17 +1336,16 @@ fun HyperionPullToRefresh(
                         .padding(top = topInset)
                         .graphicsLayer {
                             translationY = indicatorY
-                            alpha = if (isRefreshing) 1f else indicatorAlpha
+                            alpha = if (visualRefreshing) 1f else indicatorAlpha
                         }
                         .width(circleSize)
-                        .height(if (isRefreshing) circleSize else totalIndicatorH),
+                        .height(if (visualRefreshing) circleSize else totalIndicatorH),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    if (isRefreshing) {
-                        // Distinct visibly-animating Miuix ring + sweeping arc + orbiting dot
+                    if (visualRefreshing) {
+                        // Single clean rotating Miuix refresh ring (no dual competing spinners)
                         MiuixSpinningRefreshRing(
                             color = ringColor,
-                            accent = colors.accent,
                             size = circleSize,
                         )
                     } else {
@@ -1400,7 +1409,6 @@ fun HyperionPullToRefresh(
 @Composable
 private fun MiuixSpinningRefreshRing(
     color: Color,
-    accent: Color,
     size: Dp,
 ) {
     val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "miuix_refresh_ring")
@@ -1409,7 +1417,7 @@ private fun MiuixSpinningRefreshRing(
         targetValue = 360f,
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
             animation = androidx.compose.animation.core.tween(
-                durationMillis = 820,
+                durationMillis = 780,
                 easing = androidx.compose.animation.core.LinearEasing,
             ),
             repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
@@ -1421,10 +1429,8 @@ private fun MiuixSpinningRefreshRing(
         val r = (size.toPx() - strokeW) / 2f
         val cx = this.size.width / 2f
         val cy = this.size.height / 2f
-        val rad = angle * (kotlin.math.PI / 180.0).toFloat()
-        // Outer Miuix ring (subtle track + bright orbiting arc + orbiting ball dot)
         drawCircle(
-            color = color.copy(alpha = 0.28f),
+            color = color.copy(alpha = 0.22f),
             radius = r,
             center = Offset(cx, cy),
             style = Stroke(width = strokeW, cap = StrokeCap.Round),
@@ -1432,21 +1438,11 @@ private fun MiuixSpinningRefreshRing(
         drawArc(
             color = color,
             startAngle = angle - 90f,
-            sweepAngle = 110f,
+            sweepAngle = 100f,
             useCenter = false,
             topLeft = Offset(cx - r, cy - r),
             size = Size(r * 2f, r * 2f),
             style = Stroke(width = strokeW, cap = StrokeCap.Round),
-        )
-        val dotR = strokeW * 1.1f
-        val orbitR = r - dotR * 1.5f
-        drawCircle(
-            color = accent,
-            radius = dotR,
-            center = Offset(
-                cx + kotlin.math.cos(rad) * orbitR,
-                cy + kotlin.math.sin(rad) * orbitR,
-            ),
         )
     }
 }
