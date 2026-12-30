@@ -90,10 +90,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
+import com.kyant.shapes.Capsule
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
@@ -284,7 +289,9 @@ fun HyperionSlider(
 ) {
     val colors = LocalHyperionColors.current
     val frosted = LocalFrostedGlassEnabled.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
     val amoled = LocalAmoledEnabled.current
+    val backdrop = LocalAppBackdrop.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val density = LocalDensity.current
@@ -292,12 +299,21 @@ fun HyperionSlider(
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val frac = ((value - valueRange.start) / span).coerceIn(0f, 1f)
     val trackBg = when {
+        liquidGlass && colors.isLight -> Color.Black.copy(alpha = 0.12f)
+        liquidGlass && !colors.isLight -> Color.White.copy(alpha = 0.18f)
         frosted && colors.isLight -> Color.Black.copy(alpha = 0.14f)
         frosted && !colors.isLight -> Color.White.copy(alpha = 0.22f)
         colors.isLight -> Color(0xFFD8D8DC)
         amoled -> Color(0xFF26262C)
         else -> Color(0xFF3A3A3E)
     }
+
+    var pressed by remember { mutableStateOf(false) }
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "slider_thumb_press",
+    )
 
     val curOnChange by rememberUpdatedState(onValueChange)
     val curOnFinished by rememberUpdatedState(onValueChangeFinished)
@@ -326,12 +342,14 @@ fun HyperionSlider(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp),
+                .height(34.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            val thumbSize = 22.dp
+            val thumbW = if (liquidGlass) 38.dp else 22.dp
+            val thumbH = if (liquidGlass) 24.dp else 22.dp
+            val trackH = if (liquidGlass) 8.dp else 6.dp
             val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-            val thumbPx = with(density) { thumbSize.toPx() }
+            val thumbPx = with(density) { thumbW.toPx() }
             val usablePx = (widthPx - thumbPx).coerceAtLeast(1f)
 
             fun emitFromX(x: Float, lastBucket: Int): Int {
@@ -347,53 +365,115 @@ fun HyperionSlider(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
+                    .pointerInput(thumbPx, usablePx) {
                         detectTapGestures { offset ->
                             emitFromX(offset.x, -1)
                             curOnFinished?.invoke()
                         }
                     }
-                    .pointerInput(Unit) {
+                    .pointerInput(thumbPx, usablePx) {
                         var lastBucket = -1
                         detectHorizontalDragGestures(
-                            onDragStart = { start -> lastBucket = emitFromX(start.x, -1) },
+                            onDragStart = { start ->
+                                pressed = true
+                                lastBucket = emitFromX(start.x, -1)
+                            },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
                                 lastBucket = emitFromX(change.position.x, lastBucket)
                             },
-                            onDragEnd = { curOnFinished?.invoke() },
-                            onDragCancel = { curOnFinished?.invoke() },
+                            onDragEnd = {
+                                pressed = false
+                                curOnFinished?.invoke()
+                            },
+                            onDragCancel = {
+                                pressed = false
+                                curOnFinished?.invoke()
+                            },
                         )
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
+                // Track bar (translucent glass bar in Liquid Glass mode)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(trackH)
                         .clip(CircleShape)
-                        .background(trackBg, CircleShape),
+                        .background(trackBg, CircleShape)
+                        .then(
+                            if (liquidGlass) Modifier.border(0.75.dp, colors.chromeBorder.copy(alpha = 0.45f), CircleShape)
+                            else Modifier
+                        ),
                 )
+                // Active filled track bar
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(frac.coerceAtLeast(0.02f))
-                        .height(6.dp)
+                        .fillMaxWidth(frac.coerceAtLeast(0.03f))
+                        .height(trackH)
                         .clip(CircleShape)
                         .background(accent, CircleShape),
                 )
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer { translationX = usablePx * frac }
-                        .size(thumbSize)
-                        .shadow(4.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Color.White, CircleShape)
-                        .border(
-                            width = 1.dp,
-                            color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.32f),
-                            shape = CircleShape,
-                        ),
-                )
+                // Head chip / thumb
+                if (liquidGlass) {
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                translationX = usablePx * frac
+                                val sx = lerp(1f, 1.18f, pressProgress)
+                                val sy = lerp(1f, 1.24f, pressProgress)
+                                scaleX = sx
+                                scaleY = sy
+                            }
+                            .size(width = thumbW, height = thumbH)
+                            .drawBackdrop(
+                                backdrop = backdrop,
+                                shape = { Capsule() },
+                                effects = {
+                                    vibrancy()
+                                    lens(
+                                        8.dp.toPx() * pressProgress,
+                                        16.dp.toPx() * pressProgress,
+                                        depthEffect = true,
+                                    )
+                                },
+                                highlight = { Highlight.Default },
+                                shadow = {
+                                    Shadow(
+                                        radius = lerp(6f, 12f, pressProgress).dp,
+                                        color = Color.Black.copy(alpha = if (colors.isLight) 0.16f else 0.42f),
+                                    )
+                                },
+                                onDrawSurface = {
+                                    drawRect(Color.White.copy(alpha = lerp(0.96f, 0.22f, pressProgress)))
+                                },
+                            )
+                            .border(
+                                width = 0.75.dp,
+                                color = if (colors.isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.35f),
+                                shape = Capsule(),
+                            ),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                translationX = usablePx * frac
+                                val s = lerp(1f, 1.12f, pressProgress)
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .size(thumbW, thumbH)
+                            .shadow(4.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color.White, CircleShape)
+                            .border(
+                                width = 1.dp,
+                                color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.32f),
+                                shape = CircleShape,
+                            ),
+                    )
+                }
             }
         }
     }

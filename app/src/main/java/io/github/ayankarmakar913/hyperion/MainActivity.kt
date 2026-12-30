@@ -6,10 +6,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,6 +18,11 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,6 +151,7 @@ import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalProgressiveStatusBlurEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -279,8 +287,21 @@ private fun HyperionRootGate() {
         }
     }
 
-    BackHandler(enabled = showSettings || showTheme) {
-        if (showTheme) showTheme = false else showSettings = false
+    var backDragProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = showTheme || showSettings || selectedTab != 0) { progress ->
+        try {
+            progress.collect { backEvent ->
+                backDragProgress = backEvent.progress.coerceIn(0f, 1f)
+            }
+            backDragProgress = 0f
+            when {
+                showTheme -> showTheme = false
+                showSettings -> showSettings = false
+                selectedTab != 0 -> selectedTab = 0
+            }
+        } catch (_: CancellationException) {
+            backDragProgress = 0f
+        }
     }
 
     val tabs = listOf(
@@ -318,6 +339,7 @@ private fun HyperionRootGate() {
                             showTheme = showTheme,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
+                            backDragProgress = backDragProgress,
                             onOpenTheme = { showTheme = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
@@ -510,6 +532,7 @@ private fun HyperionRootGate() {
                             showTheme = showTheme,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
+                            backDragProgress = backDragProgress,
                             onOpenTheme = { showTheme = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
@@ -752,7 +775,6 @@ private fun MiuixPillBottomBar(
                             effects = {
                                 vibrancy()
                                 blur(16.dp.toPx())
-                                lens(12.dp.toPx(), 24.dp.toPx())
                             },
                             shadow = {
                                 Shadow(
@@ -996,6 +1018,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     showTheme: Boolean,
     selectedTab: Int,
     topClearance: Dp,
+    backDragProgress: Float,
     onOpenTheme: () -> Unit,
     onRetryRoot: () -> Unit,
 ) {
@@ -1003,86 +1026,116 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     val s = LocalHyperionStrings.current
     val bgBackdrop = LocalAppBackdrop.current
 
-    when {
-        checking -> {
-            HyperionCard(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 32.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    HyperionSpinner(size = 28.dp, strokeWidth = 2.6.dp)
-                    BasicText(
-                        text = s.requestingRoot,
-                        style = TextStyle(
-                            color = colors.contentSecondary,
-                            fontSize = 13.5.sp,
-                        ),
-                    )
-                }
-            }
-        }
-        !rooted -> {
-            HyperionCard(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 24.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Security,
-                        contentDescription = null,
-                        tint = colors.red,
-                        modifier = Modifier.size(38.dp),
-                    )
-                    BasicText(
-                        text = s.rootRequiredTitle,
-                        style = TextStyle(
-                            color = colors.content,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                    BasicText(
-                        text = s.rootRequiredBody,
-                        style = TextStyle(
-                            color = colors.contentSecondary,
-                            fontSize = 13.5.sp,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 19.sp,
-                        ),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    HyperionButton(
-                        onClick = onRetryRoot,
-                        backdrop = bgBackdrop,
-                        tint = colors.accent,
-                        modifier = Modifier.fillMaxWidth(),
+    val navKey = when {
+        checking -> -2
+        !rooted -> -1
+        showTheme -> 101
+        showSettings -> 100
+        else -> selectedTab
+    }
+
+    AnimatedContent(
+        targetState = navKey,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationX = size.width * 0.22f * backDragProgress
+                val sc = 1f - 0.04f * backDragProgress
+                scaleX = sc
+                scaleY = sc
+                alpha = 1f - 0.14f * backDragProgress
+            },
+        transitionSpec = {
+            val forward = targetState > initialState
+            val enter = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
+                if (forward) w else -w / 3
+            } + fadeIn(tween(220))
+            val exit = slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
+                if (forward) -w / 3 else w
+            } + fadeOut(tween(180))
+            enter togetherWith exit
+        },
+        label = "hyperion_nav_slide",
+    ) { state ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (state) {
+                -2 -> {
+                    HyperionCard(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 32.dp),
                     ) {
-                        BasicText(
-                            text = s.retryRoot,
-                            style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            HyperionSpinner(size = 28.dp, strokeWidth = 2.6.dp)
+                            BasicText(
+                                text = s.requestingRoot,
+                                style = TextStyle(
+                                    color = colors.contentSecondary,
+                                    fontSize = 13.5.sp,
+                                ),
+                            )
+                        }
                     }
                 }
-            }
-        }
-        showTheme -> ThemeScreen(topClearance = topClearance)
-        showSettings -> SettingsScreen(topClearance = topClearance, onOpenTheme = onOpenTheme)
-        else -> {
-            when (selectedTab) {
+                -1 -> {
+                    HyperionCard(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Security,
+                                contentDescription = null,
+                                tint = colors.red,
+                                modifier = Modifier.size(38.dp),
+                            )
+                            BasicText(
+                                text = s.rootRequiredTitle,
+                                style = TextStyle(
+                                    color = colors.content,
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                            BasicText(
+                                text = s.rootRequiredBody,
+                                style = TextStyle(
+                                    color = colors.contentSecondary,
+                                    fontSize = 13.5.sp,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 19.sp,
+                                ),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            HyperionButton(
+                                onClick = onRetryRoot,
+                                backdrop = bgBackdrop,
+                                tint = colors.accent,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                BasicText(
+                                    text = s.retryRoot,
+                                    style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
+                                )
+                            }
+                        }
+                    }
+                }
+                101 -> ThemeScreen(topClearance = topClearance)
+                100 -> SettingsScreen(topClearance = topClearance, onOpenTheme = onOpenTheme)
                 0 -> HomeScreen(topClearance = topClearance)
                 1 -> DrivesScreen(topClearance = topClearance)
                 2 -> HidGadgetScreen(topClearance = topClearance)

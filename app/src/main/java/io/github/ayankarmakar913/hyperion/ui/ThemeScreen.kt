@@ -28,10 +28,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -56,11 +59,15 @@ import io.github.ayankarmakar913.hyperion.data.AppPreferences
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACCENT_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACTIVE_TAB_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_TOGGLE_COLOR_HEX
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperCategory
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperItem
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.WallpaperSwitchMode
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSlider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
@@ -91,6 +98,48 @@ fun ThemeScreen(topClearance: Dp = 84.dp) {
     val backdrop = LocalAppBackdrop.current
 
     var importing by remember { mutableStateOf(false) }
+
+    // Online GitHub wallpaper gallery state
+    var categories by remember { mutableStateOf<List<OnlineWallpaperCategory>>(emptyList()) }
+    var selectedCategory by remember { mutableStateOf<OnlineWallpaperCategory?>(null) }
+    var onlineItems by remember { mutableStateOf<List<OnlineWallpaperItem>>(emptyList()) }
+    var loadingCategories by remember { mutableStateOf(false) }
+    var loadingItems by remember { mutableStateOf(false) }
+    var onlineError by remember { mutableStateOf<String?>(null) }
+    var downloadingKey by remember { mutableStateOf<String?>(null) }
+
+    fun loadCategoryItems(cat: OnlineWallpaperCategory) {
+        selectedCategory = cat
+        loadingItems = true
+        onlineError = null
+        scope.launch {
+            OnlineWallpaperRepository.fetchWallpapers(cat)
+                .onSuccess { onlineItems = it }
+                .onFailure { onlineError = it.message ?: "Failed to load folder." }
+            loadingItems = false
+        }
+    }
+
+    fun loadOnlineCategories() {
+        loadingCategories = true
+        onlineError = null
+        scope.launch {
+            OnlineWallpaperRepository.fetchCategories()
+                .onSuccess { list ->
+                    categories = list
+                    val target = list.firstOrNull { it.id == selectedCategory?.id } ?: list.firstOrNull()
+                    if (target != null) {
+                        loadCategoryItems(target)
+                    } else {
+                        onlineItems = emptyList()
+                    }
+                }
+                .onFailure { onlineError = it.message ?: "Failed to reach GitHub." }
+            loadingCategories = false
+        }
+    }
+
+    LaunchedEffect(Unit) { loadOnlineCategories() }
 
     val multiPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -325,7 +374,165 @@ fun ThemeScreen(topClearance: Dp = 84.dp) {
             }
         }
 
-        // 2. Colors (moved from Settings Appearance)
+        // 2. Online Wallpapers (GitHub repository categories)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HyperionSectionTitle("Online Wallpapers")
+            HyperionIconButton(onClick = { loadOnlineCategories() }, size = 34.dp) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh online wallpapers",
+                    tint = colors.content,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        HyperionCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when {
+                    loadingCategories && categories.isEmpty() -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = colors.accent)
+                            BasicText(
+                                text = "Loading categories from GitHub…",
+                                style = TextStyle(colors.contentSecondary, 12.5.sp),
+                            )
+                        }
+                    }
+                    onlineError != null && categories.isEmpty() -> {
+                        BasicText(
+                            text = onlineError.orEmpty(),
+                            style = TextStyle(colors.red, 12.5.sp),
+                        )
+                    }
+                    categories.isEmpty() -> {
+                        BasicText(
+                            text = "No wallpaper folders found on GitHub yet.",
+                            style = TextStyle(colors.contentSecondary, 12.5.sp),
+                        )
+                    }
+                    else -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            categories.forEach { cat ->
+                                val selected = selectedCategory?.id == cat.id
+                                val chipBg = if (selected) colors.accent else colors.fieldSurface
+                                val chipFg = if (selected) contrastOn(colors.accent) else colors.content
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(chipBg, CircleShape)
+                                        .border(
+                                            width = 0.75.dp,
+                                            color = if (selected) colors.accent else colors.cardBorder,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable(role = Role.Tab) {
+                                            if (!selected) {
+                                                performLightToggleHaptic(view, true, hapticsEnabled)
+                                                playClickSound(view, touchSoundsEnabled)
+                                                loadCategoryItems(cat)
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    BasicText(
+                                        text = cat.label,
+                                        style = TextStyle(
+                                            color = chipFg,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+
+                        when {
+                            loadingItems -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = colors.accent)
+                                    BasicText(
+                                        text = "Loading ${selectedCategory?.label.orEmpty()}…",
+                                        style = TextStyle(colors.contentSecondary, 12.5.sp),
+                                    )
+                                }
+                            }
+                            onlineError != null -> {
+                                BasicText(
+                                    text = onlineError.orEmpty(),
+                                    style = TextStyle(colors.red, 12.5.sp),
+                                )
+                            }
+                            onlineItems.isEmpty() -> {
+                                BasicText(
+                                    text = "No images in wallpapers/${selectedCategory?.id.orEmpty()}/ yet. Upload .jpg/.png/.webp files on GitHub to populate this folder.",
+                                    style = TextStyle(colors.contentSecondary, 12.sp, lineHeight = 17.sp),
+                                )
+                            }
+                            else -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    onlineItems.forEach { item ->
+                                        val itemKey = "${item.category}/${item.name}"
+                                        val isDownloading = downloadingKey == itemKey
+                                        OnlineWallpaperCard(
+                                            item = item,
+                                            downloading = isDownloading,
+                                            onClick = {
+                                                if (downloadingKey != null) return@OnlineWallpaperCard
+                                                performClickHaptic(view, hapticsEnabled)
+                                                playClickSound(view, touchSoundsEnabled)
+                                                downloadingKey = itemKey
+                                                onlineError = null
+                                                scope.launch {
+                                                    OnlineWallpaperRepository.downloadWallpaper(context, item)
+                                                        .onSuccess { savedName ->
+                                                            AppPreferences.addWallpapers(listOf(savedName))
+                                                            val newIdx = AppPreferences.settings.value.wallpapers.indexOf(savedName)
+                                                            if (newIdx >= 0) AppPreferences.selectWallpaper(newIdx)
+                                                        }
+                                                        .onFailure {
+                                                            onlineError = it.message ?: "Download failed."
+                                                        }
+                                                    downloadingKey = null
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Colors (moved from Settings Appearance)
         HyperionSectionTitle(s.sectionColors)
         HyperionCard {
             ColorPickerSection(
@@ -357,6 +564,61 @@ fun ThemeScreen(topClearance: Dp = 84.dp) {
                 hexPlaceholder = s.hexPlaceholder,
                 onSelectHex = { AppPreferences.setActiveTabColorHex(it) },
             )
+        }
+    }
+}
+
+@Composable
+private fun OnlineWallpaperCard(
+    item: OnlineWallpaperItem,
+    downloading: Boolean,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = LocalHyperionColors.current
+    val shape = RoundedCornerShape(14.dp)
+
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = "${item.category}/${item.name}:${item.sha}") {
+        value = OnlineWallpaperRepository.loadRemoteThumbnail(context, item)
+    }
+
+    Box(
+        modifier = Modifier
+            .width(86.dp)
+            .height(136.dp)
+            .clip(shape)
+            .background(colors.fieldSurface, shape)
+            .border(0.75.dp, colors.cardBorder, shape)
+            .clickable(enabled = !downloading, onClick = onClick),
+    ) {
+        val img = thumb
+        if (img != null) {
+            Image(
+                bitmap = img,
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(6.dp)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.62f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (downloading) {
+                HyperionSpinner(size = 13.dp, strokeWidth = 1.8.dp, color = Color.White)
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.CloudDownload,
+                    contentDescription = "Download wallpaper",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
     }
 }

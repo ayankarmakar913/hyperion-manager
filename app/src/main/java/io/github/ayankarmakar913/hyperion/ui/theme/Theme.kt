@@ -85,10 +85,12 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         },
         cardSurface = when {
             amoled && frosted -> Color(0xFF0B0B0F).copy(alpha = 0.66f)
+            amoled && settings.liquidGlassEnabled -> Color(0xFF0C0C10).copy(alpha = 0.30f)
             amoled -> Color(0xFF000000)
             frosted && !isDark -> Color(0xFFFFFFFF).copy(alpha = 0.62f)
             frosted && isDark -> Color(0xFF1C1C22).copy(alpha = 0.56f)
-            settings.liquidGlassEnabled -> base.cardSurface
+            settings.liquidGlassEnabled && !isDark -> Color(0xFFFFFFFF).copy(alpha = 0.38f)
+            settings.liquidGlassEnabled && isDark -> Color(0xFF1C1C22).copy(alpha = 0.32f)
             isDark -> Color(0xFF1A1A1C)
             else -> Color(0xFFFFFFFF)
         },

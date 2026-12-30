@@ -91,6 +91,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
@@ -98,6 +99,7 @@ import com.kyant.shapes.RoundedRectangle
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlin.math.roundToInt
 import kotlin.math.PI
@@ -270,6 +272,8 @@ fun LiquidGlassCard(
 ) {
     val colors = LocalHyperionColors.current
     val frosted = LocalFrostedGlassEnabled.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val bgBackdrop = LocalAppBackdrop.current
     val fill = if (surfaceColor != Color.Unspecified) surfaceColor else colors.cardSurface
     val shape = remember(cornerRadius) { RoundedRectangle(cornerRadius) }
 
@@ -277,19 +281,42 @@ fun LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (colors.isLight) {
-                    Modifier.shadow(
-                        elevation = if (frosted) 8.dp else 4.dp,
-                        shape = shape,
-                        ambientColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
-                        spotColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
+                if (liquidGlass && !frosted) {
+                    Modifier.drawBackdrop(
+                        backdrop = bgBackdrop,
+                        shape = { shape },
+                        effects = {
+                            vibrancy()
+                            blur(2.dp.toPx())
+                            lens(10.dp.toPx(), 18.dp.toPx())
+                        },
+                        highlight = { Highlight.Default },
+                        shadow = {
+                            Shadow(
+                                radius = 12.dp,
+                                color = Color.Black.copy(alpha = if (colors.isLight) 0.08f else 0.30f),
+                            )
+                        },
+                        onDrawSurface = { drawRect(fill) },
                     )
                 } else {
                     Modifier
+                        .then(
+                            if (colors.isLight) {
+                                Modifier.shadow(
+                                    elevation = if (frosted) 8.dp else 4.dp,
+                                    shape = shape,
+                                    ambientColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
+                                    spotColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clip(shape)
+                        .background(fill, shape)
                 }
             )
-            .clip(shape)
-            .background(fill, shape)
             .border(if (frosted) 1.dp else 0.75.dp, colors.cardBorder, shape)
             .padding(vertical = 4.dp),
         content = content,
