@@ -858,8 +858,6 @@ fun OnlineCategoryBottomBar(
                                 .fillMaxHeight()
                                 .graphicsLayer {
                                     translationX = pos.value * slotWidthPx * if (isLtr) 1f else -1f
-                                    scaleX = pillScale
-                                    scaleY = pillScale
                                 }
                                 .clip(CircleShape)
                                 .background(pillColor, CircleShape),
