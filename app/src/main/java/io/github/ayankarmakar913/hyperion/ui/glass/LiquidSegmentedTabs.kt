@@ -95,7 +95,7 @@ fun LiquidSegmentedTabs(
     val containerColor = when {
         frosted -> colors.chromeSurface
         isLightTheme -> Color.Black.copy(alpha = 0.06f)
-        else -> Color.White.copy(alpha = 0.10f)
+        else -> Color.Transparent
     }
     val segBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val barLensH = settings.glassLensHeightDp * 0.833f

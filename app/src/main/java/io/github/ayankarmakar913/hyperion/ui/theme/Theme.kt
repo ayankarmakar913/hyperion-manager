@@ -57,23 +57,27 @@ fun contrastOn(background: Color): Color =
 @Composable
 fun HyperionTheme(content: @Composable () -> Unit) {
     val settings by AppPreferences.settings.collectAsState()
+    val frosted = settings.frostedGlassEnabled
+    val pureLiquidGlass = settings.liquidGlassEnabled && !frosted
     val systemDark = isSystemInDarkTheme()
-    val isDark = when (settings.themeMode) {
-        ThemeMode.SYSTEM -> systemDark
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+    val isDark = if (pureLiquidGlass) {
+        true
+    } else {
+        when (settings.themeMode) {
+            ThemeMode.SYSTEM -> systemDark
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK -> true
+        }
     }
 
     val base = if (isDark) DarkGlassColors else LightGlassColors
-    val frosted = settings.frostedGlassEnabled
-    val amoled = isDark && settings.amoledEnabled
+    val amoled = !pureLiquidGlass && isDark && settings.amoledEnabled
     val button = parseHexColor(settings.buttonColorHex, parseHexColor(DEFAULT_BUTTON_COLOR_HEX, HyperionAccent))
     val accent = parseHexColor(settings.accentColorHex, parseHexColor(DEFAULT_ACCENT_COLOR_HEX, Color(0xFF007AFF)))
     val toggle = parseHexColor(settings.toggleColorHex, parseHexColor(DEFAULT_TOGGLE_COLOR_HEX, HyperionGreen))
     // Active tabs fall directly under Accent Color
     val activeTab = accent
 
-    val gAlpha = settings.glassTintAlpha.coerceIn(0.05f, 0.80f)
     val fAlpha = settings.frostedTintAlpha.coerceIn(0.10f, 0.90f)
     val resolvedColors = base.copy(
         accent = accent,
@@ -81,45 +85,41 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         toggle = toggle,
         activeTab = activeTab,
         background = when {
+            pureLiquidGlass -> Color(0xFF111113)
             amoled -> Color(0xFF000000)
             frosted && !isDark -> Color(0xFFECEFF5)
             frosted && isDark -> Color(0xFF111113)
-            settings.liquidGlassEnabled -> base.background
             isDark -> Color(0xFF111113)
             else -> Color(0xFFF7F7F7)
         },
         cardSurface = when {
+            pureLiquidGlass -> Color.Transparent
             amoled && frosted -> Color(0xFF000000).copy(alpha = (fAlpha + 0.10f).coerceIn(0.12f, 0.92f))
-            amoled && settings.liquidGlassEnabled -> Color(0xFF000000).copy(alpha = (gAlpha - 0.02f).coerceIn(0.05f, 0.85f))
             amoled -> Color(0xFF000000)
             frosted && !isDark -> Color(0xFFFFFFFF).copy(alpha = (fAlpha + 0.06f).coerceIn(0.12f, 0.92f))
             frosted && isDark -> Color(0xFF202026).copy(alpha = fAlpha)
-            settings.liquidGlassEnabled && !isDark -> Color(0xFFFFFFFF).copy(alpha = (gAlpha + 0.06f).coerceIn(0.05f, 0.88f))
-            settings.liquidGlassEnabled && isDark -> Color(0xFF222228).copy(alpha = gAlpha)
             isDark -> Color(0xFF1E1E22)
             else -> Color(0xFFFFFFFF)
         },
         cardBorder = when {
+            pureLiquidGlass -> Color.White.copy(alpha = 0.16f)
             amoled && frosted -> Color.White.copy(alpha = 0.24f)
             amoled -> Color.White.copy(alpha = 0.20f)
             frosted && !isDark -> Color.White.copy(alpha = 0.72f)
             frosted && isDark -> Color.White.copy(alpha = 0.22f)
-            settings.liquidGlassEnabled -> base.cardBorder
             else -> Color.Transparent
         },
         chromeSurface = when {
+            pureLiquidGlass -> Color.Transparent
             amoled && frosted -> Color(0xFF000000).copy(alpha = fAlpha)
-            amoled && settings.liquidGlassEnabled -> Color(0xFF000000).copy(alpha = (gAlpha - 0.04f).coerceIn(0.04f, 0.85f))
             amoled -> Color(0xFF000000).copy(alpha = 0.96f)
             frosted && !isDark -> Color.White.copy(alpha = (fAlpha + 0.02f).coerceIn(0.10f, 0.92f))
             frosted && isDark -> Color(0xFF202026).copy(alpha = (fAlpha - 0.02f).coerceIn(0.08f, 0.90f))
-            settings.liquidGlassEnabled && !isDark -> Color.White.copy(alpha = (gAlpha + 0.04f).coerceIn(0.05f, 0.88f))
-            settings.liquidGlassEnabled && isDark -> Color(0xFF222228).copy(alpha = (gAlpha - 0.02f).coerceIn(0.04f, 0.85f))
             else -> base.chromeSurface
         },
         dialogSurface = when {
+            pureLiquidGlass -> Color.Black.copy(alpha = 0.28f)
             amoled && frosted -> Color(0xFF000000).copy(alpha = (fAlpha + 0.16f).coerceIn(0.16f, 0.94f))
-            amoled && settings.liquidGlassEnabled -> Color(0xFF000000).copy(alpha = 0.66f)
             amoled -> Color(0xFF000000)
             frosted && !isDark -> Color(0xFFFAFAFC).copy(alpha = (fAlpha + 0.12f).coerceIn(0.16f, 0.94f))
             frosted && isDark -> Color(0xFF202026).copy(alpha = (fAlpha + 0.08f).coerceIn(0.14f, 0.94f))

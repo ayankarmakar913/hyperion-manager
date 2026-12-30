@@ -605,13 +605,25 @@ fun HyperionSlider(
                 }
             }
         } else {
-            // Native Miuix v0.9.0 thick volume-style slider with inner draggable thumb ball
+            // Native Miuix v0.9.0 thick volume-style slider with inner draggable thumb ball & stepped haptics
+            val lastHapticBucket = remember { intArrayOf(-1) }
             MiuixSlider(
                 value = value,
-                onValueChange = onValueChange,
+                onValueChange = { next ->
+                    val nextFrac = ((next - valueRange.start) / span).coerceIn(0f, 1f)
+                    val bucket = (nextFrac * 10f).roundToInt()
+                    if (bucket != lastHapticBucket[0]) {
+                        lastHapticBucket[0] = bucket
+                        performLightToggleHaptic(view, nextFrac > 0.01f, curHaptics)
+                    }
+                    curOnChange(next)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 valueRange = valueRange,
-                onValueChangeFinished = onValueChangeFinished,
+                onValueChangeFinished = {
+                    lastHapticBucket[0] = -1
+                    curOnFinished?.invoke()
+                },
                 height = MiuixSliderDefaults.MinHeight,
                 colors = MiuixSliderDefaults.sliderColors(
                     foregroundColor = sliderColor,
@@ -1423,15 +1435,13 @@ private fun MiuixDraggableSegmentedBar(
                         var lastTickIdx = curSafeIndex
                         detectHorizontalDragGestures(
                             onDragStart = { startOffset ->
-                                dragging = true
                                 val xEff = if (isLtr) startOffset.x else (totalWidthPx - startOffset.x)
-                                val touchIdx = (xEff / slotWidthPx).toInt().coerceIn(0, count - 1)
+                                val pillStart = pos.value * slotWidthPx
+                                val pillEnd = pillStart + slotWidthPx
+                                // Only start dragging when the user touches directly ON the active pill
+                                if (xEff < pillStart || xEff > pillEnd) return@detectHorizontalDragGestures
+                                dragging = true
                                 lastTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
-                                if (touchIdx != lastTickIdx) {
-                                    val jump = (xEff / slotWidthPx - 0.5f).coerceIn(0f, (count - 1).toFloat())
-                                    lastTickIdx = jump.roundToInt().coerceIn(0, count - 1)
-                                    scope.launch { pos.snapTo(jump) }
-                                }
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 if (!dragging) return@detectHorizontalDragGestures

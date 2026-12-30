@@ -1005,28 +1005,23 @@ fun OnlineCategoryBottomBar(
                 }
             }
 
-            // Pill stays glued to visualScrollX, clamped strictly within the bar while dragging,
-            // and smoothly fades out when scrolled off-edge — never escapes onto the screen.
+            // Pill stays attached inside the bar border while resting/scrolling (clipped to CircleShape
+            // identically to Miuix mode), and expands freely above/below the bar only while refracting.
             val rawPillX = if (isLtr) {
                 pos.value * slotWidthPx - visualScrollX
             } else {
                 viewportWidthPx - (pos.value + 1f) * slotWidthPx + visualScrollX
             }.takeIf { it.isFinite() } ?: 0f
+            val isLensActive = dragging || lensProgress > 0.01f
             val drawPillX = if (dragging) rawPillX.coerceIn(0f, maxPillX) else rawPillX
-            val outLeft = (-rawPillX).coerceAtLeast(0f)
-            val outRight = (rawPillX + slotWidthPx - viewportWidthPx).coerceAtLeast(0f)
-            val edgeOverflow = max(outLeft, outRight)
-            val pillAlpha = when {
-                viewportWidthPx <= 1f -> 0f
-                dragging -> 1f
-                else -> (1f - edgeOverflow / (slotWidthPx * 0.45f)).coerceIn(0f, 1f)
-            }
+            val pillAlpha = if (viewportWidthPx <= 1f) 0f else 1f
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { translationX = panelOffset }
-                    .padding(padDp),
+                    .padding(padDp)
+                    .then(if (isLensActive) Modifier else Modifier.clip(CircleShape)),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Box(

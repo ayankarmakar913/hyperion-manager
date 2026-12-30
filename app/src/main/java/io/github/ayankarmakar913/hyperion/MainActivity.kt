@@ -1010,15 +1010,13 @@ private fun MiuixPillBottomBar(
                         detectHorizontalDragGestures(
                             onDragStart = { startOffset ->
                                 if (!curEnabled) return@detectHorizontalDragGestures
-                                dragging = true
                                 val xEff = if (isLtr) startOffset.x else (totalWidthPx - startOffset.x)
-                                val touchIdx = (xEff / slotWidthPx).toInt().coerceIn(0, count - 1)
+                                val pillStart = pos.value * slotWidthPx
+                                val pillEnd = pillStart + slotWidthPx
+                                // Only start dragging when the user touches directly ON the active pill
+                                if (xEff < pillStart || xEff > pillEnd) return@detectHorizontalDragGestures
+                                dragging = true
                                 lastTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
-                                if (touchIdx != lastTickIdx) {
-                                    val jump = (xEff / slotWidthPx - 0.5f).coerceIn(0f, (count - 1).toFloat())
-                                    lastTickIdx = jump.roundToInt().coerceIn(0, count - 1)
-                                    scope.launch { pos.snapTo(jump) }
-                                }
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 if (!curEnabled || !dragging) return@detectHorizontalDragGestures

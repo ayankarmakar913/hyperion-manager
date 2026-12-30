@@ -60,8 +60,7 @@ fun LiquidButton(
     val defaultSurface = when {
         frosted && isLight -> Color.White.copy(alpha = (fAlpha + 0.06f).coerceIn(0.10f, 0.92f))
         frosted && !isLight -> Color(0xFF282A33).copy(alpha = fAlpha)
-        isLight -> Color(0xFFFAFAFA).copy(alpha = (gAlpha + 0.23f).coerceIn(0.10f, 0.90f))
-        else -> Color(0xFF22242B).copy(alpha = (gAlpha + 0.13f).coerceIn(0.08f, 0.85f))
+        else -> Color.Transparent
     }
     val btnBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val lensH = settings.glassLensHeightDp
