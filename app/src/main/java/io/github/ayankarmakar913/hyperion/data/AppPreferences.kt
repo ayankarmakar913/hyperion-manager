@@ -362,15 +362,19 @@ object AppPreferences {
         cur.copy(wallpapers = merged, wallpaperEnabled = nextEnabled, activeWallpaperIndex = nextIndex)
     }
 
-    fun removeWallpaper(fileName: String) = update { ed, cur ->
-        val idx = cur.wallpapers.indexOf(fileName)
-        if (idx < 0) return@update cur
-        val nextList = cur.wallpapers.filterNot { it == fileName }
+    fun removeWallpaper(fileName: String) = removeWallpapers(setOf(fileName))
+
+    fun removeWallpapers(fileNames: Set<String>) = update { ed, cur ->
+        if (fileNames.isEmpty()) return@update cur
+        val activeName = cur.wallpapers.getOrNull(cur.activeWallpaperIndex)
+        val nextList = cur.wallpapers.filterNot { it in fileNames }
+        if (nextList.size == cur.wallpapers.size) return@update cur
         val nextIdx = if (nextList.isEmpty()) {
             0
+        } else if (activeName != null && activeName !in fileNames) {
+            nextList.indexOf(activeName).coerceAtLeast(0)
         } else {
-            val adjusted = if (idx < cur.activeWallpaperIndex) cur.activeWallpaperIndex - 1 else cur.activeWallpaperIndex
-            adjusted.coerceIn(0, nextList.lastIndex)
+            cur.activeWallpaperIndex.coerceIn(0, nextList.lastIndex)
         }
         ed.putString(KEY_WP_LIST, encodeWallpapersJson(nextList))
             .putInt(KEY_WP_INDEX, nextIdx)

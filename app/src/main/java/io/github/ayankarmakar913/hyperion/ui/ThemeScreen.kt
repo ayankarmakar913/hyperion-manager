@@ -35,8 +35,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +104,7 @@ import kotlin.math.roundToInt
 fun ThemeScreen(
     topClearance: Dp = 84.dp,
     onOpenOnlineWallpapers: () -> Unit = {},
+    onOpenSelectedWallpapers: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -112,7 +116,8 @@ fun ThemeScreen(
     val settings = LocalAppSettings.current
     val backdrop = LocalAppBackdrop.current
 
-    var importing by remember { mutableStateOf(false) }
+    var importingSource by remember { mutableStateOf<String?>(null) }
+    val importing = importingSource != null
     var noticeDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editingColorKey by remember { mutableStateOf<String?>(null) }
     var cacheStats by remember { mutableStateOf(WallpaperCacheStats(0, 0, 0L)) }
@@ -131,11 +136,16 @@ fun ThemeScreen(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris: List<Uri> ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        importing = true
+        importingSource = "files"
         scope.launch {
             val prevActive = AppPreferences.settings.value.activeWallpaperFile
             val prevEnabled = AppPreferences.settings.value.wallpaperEnabled
-            val res = WallpaperRepository.importWallpapersWithDedup(context, uris)
+            val res = WallpaperRepository.importWallpapersWithDedup(
+                context = context,
+                uris = uris,
+                origin = WallpaperRepository.ORIGIN_LOCAL,
+                group = WallpaperRepository.DEFAULT_LOCAL_GROUP,
+            )
             if (res.added.isNotEmpty()) {
                 AppPreferences.addWallpapers(res.added)
                 val firstNewIdx = AppPreferences.settings.value.wallpapers.indexOf(res.added.first())
@@ -157,7 +167,43 @@ fun ThemeScreen(
                     noticeDialog = "Imported" to "Added ${res.added.size} new wallpaper(s). ${res.existingMatches.size} duplicate(s) already existed."
                 }
             }
-            importing = false
+            importingSource = null
+        }
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri: Uri? ->
+        if (treeUri == null) return@rememberLauncherForActivityResult
+        importingSource = "folder"
+        scope.launch {
+            val (folderName, entries) = WallpaperRepository.collectImagesFromTree(context, treeUri)
+            if (entries.isEmpty()) {
+                noticeDialog = "No Images Found" to "No supported image files were found in \"$folderName\"."
+                importingSource = null
+                return@launch
+            }
+            val res = WallpaperRepository.importWallpaperEntriesWithDedup(
+                context = context,
+                entries = entries,
+                origin = WallpaperRepository.ORIGIN_LOCAL,
+            )
+            if (res.added.isNotEmpty()) {
+                AppPreferences.addWallpapers(res.added)
+                val firstNewIdx = AppPreferences.settings.value.wallpapers.indexOf(res.added.first())
+                if (firstNewIdx >= 0) AppPreferences.selectWallpaper(firstNewIdx)
+            }
+            noticeDialog = when {
+                res.added.isEmpty() && res.existingMatches.isNotEmpty() ->
+                    "Already Added" to "All ${res.existingMatches.size} wallpaper(s) in \"$folderName\" are already saved."
+                res.added.isNotEmpty() && res.existingMatches.isNotEmpty() ->
+                    "Folder Imported" to "Added ${res.added.size} wallpaper(s) from \"$folderName\". ${res.existingMatches.size} duplicate(s) skipped."
+                res.added.isNotEmpty() ->
+                    "Folder Imported" to "Added ${res.added.size} wallpaper(s) from \"$folderName\"."
+                else ->
+                    "Import Failed" to "Could not import images from \"$folderName\"."
+            }
+            importingSource = null
         }
     }
 
@@ -220,7 +266,22 @@ fun ThemeScreen(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                settings.wallpapers.forEachIndexed { idx, fileName ->
+                                val previewItems = remember(settings.wallpapers, settings.activeWallpaperIndex) {
+                                    val indexed = settings.wallpapers.withIndex().toList()
+                                    if (indexed.size <= 12) {
+                                        indexed
+                                    } else {
+                                        val activeIdx = settings.activeWallpaperIndex.coerceIn(0, indexed.lastIndex)
+                                        val base = indexed.take(12).toMutableList()
+                                        if (base.none { it.index == activeIdx }) {
+                                            base[base.lastIndex] = indexed[activeIdx]
+                                        }
+                                        base
+                                    }
+                                }
+                                previewItems.forEach { indexed ->
+                                    val idx = indexed.index
+                                    val fileName = indexed.value
                                     val isActive = idx == settings.activeWallpaperIndex.coerceIn(0, settings.wallpapers.lastIndex)
                                     WallpaperThumbCard(
                                         fileName = fileName,
@@ -241,39 +302,64 @@ fun ThemeScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            HyperionButton(
-                                onClick = { multiPicker.launch(arrayOf("image/*")) },
-                                backdrop = backdrop,
-                                tint = colors.button,
-                                enabled = !importing,
-                                height = 42.dp,
-                                modifier = Modifier.weight(1f),
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                if (importing) {
-                                    HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.button))
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AddPhotoAlternate,
-                                        contentDescription = null,
-                                        tint = contrastOn(colors.button),
-                                        modifier = Modifier.size(17.dp),
+                                HyperionButton(
+                                    onClick = { multiPicker.launch(arrayOf("image/*")) },
+                                    backdrop = backdrop,
+                                    tint = colors.button,
+                                    enabled = !importing,
+                                    height = 42.dp,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    if (importingSource == "files") {
+                                        HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.button))
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                                            contentDescription = null,
+                                            tint = contrastOn(colors.button),
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                    }
+                                    BasicText(
+                                        text = s.addWallpaper,
+                                        maxLines = 1,
+                                        style = TextStyle(contrastOn(colors.button), 12.5.sp, FontWeight.SemiBold),
                                     )
                                 }
-                                BasicText(
-                                    text = s.addWallpaper,
-                                    maxLines = 1,
-                                    style = TextStyle(contrastOn(colors.button), 12.5.sp, FontWeight.SemiBold),
-                                )
+                                HyperionButton(
+                                    onClick = { folderPicker.launch(null) },
+                                    backdrop = backdrop,
+                                    enabled = !importing,
+                                    height = 42.dp,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    if (importingSource == "folder") {
+                                        HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = colors.content)
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FolderOpen,
+                                            contentDescription = null,
+                                            tint = colors.content,
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                    }
+                                    BasicText(
+                                        text = "Local Folder",
+                                        maxLines = 1,
+                                        style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+                                    )
+                                }
                             }
                             HyperionButton(
                                 onClick = onOpenOnlineWallpapers,
                                 backdrop = backdrop,
                                 height = 42.dp,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloudDownload,
@@ -288,6 +374,52 @@ fun ThemeScreen(
                                 )
                             }
                         }
+                    }
+
+                    HyperionDivider()
+                    val localCount = remember(settings.wallpapers) {
+                        settings.wallpapers.count { !it.startsWith("online_") }
+                    }
+                    val onlineCount = settings.wallpapers.size - localCount
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                performClickHaptic(view, hapticsEnabled)
+                                playClickSound(view, touchSoundsEnabled)
+                                onOpenSelectedWallpapers()
+                            }
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            BasicText(
+                                text = "Selected Wallpapers",
+                                style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            BasicText(
+                                text = if (settings.wallpapers.isEmpty()) {
+                                    "Browse & manage local and downloaded wallpapers"
+                                } else {
+                                    "$localCount local • $onlineCount downloaded (${settings.wallpapers.size} total)"
+                                },
+                                style = TextStyle(colors.contentSecondary, 12.sp),
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.contentSecondary,
+                            modifier = Modifier.size(19.dp),
+                        )
                     }
                 }
             }

@@ -519,6 +519,7 @@ object OnlineWallpaperRepository {
                     context = appCtx,
                     sourceFile = cachedFile,
                     targetName = onlineLocalFileName(item),
+                    group = prettifyCategory(item.category),
                 )
                 enforceCacheLimit(appCtx)
                 savedName

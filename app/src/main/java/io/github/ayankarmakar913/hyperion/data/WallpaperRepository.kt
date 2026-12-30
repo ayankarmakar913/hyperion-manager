@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -23,20 +24,37 @@ data class WallpaperImportResult(
     val existingMatches: List<String>,
 )
 
+data class WallpaperMeta(
+    val origin: String, // "local" or "online"
+    val group: String,  // folder name / "Local Files" OR online category label
+)
+
+data class LocalWallpaperEntry(
+    val uri: Uri,
+    val group: String,
+)
+
 /**
  * Stores imported custom wallpapers inside internal app storage (filesDir/wallpapers)
  * so URI grants never expire, and caches fast multi-pass blurred bitmaps so blur works
  * consistently across Android 8–16 (API 26–36) including inside Liquid Glass backdrops.
  */
 object WallpaperRepository {
+    const val ORIGIN_LOCAL = "local"
+    const val ORIGIN_ONLINE = "online"
+    const val DEFAULT_LOCAL_GROUP = "Local Files"
+
     private const val DIR_NAME = "wallpapers"
     private const val HASH_FILE = ".hashes.json"
+    private const val META_FILE = ".meta.json"
     private const val MAX_WALLPAPER_DIM = 1440
     private const val THUMB_MAX_DIM = 320
     private const val BLUR_WORK_DIM = 320
+    private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif")
 
+    private val indexLock = Any()
     private val fullCache = object : LruCache<String, ImageBitmap>(6) {}
-    private val thumbCache = object : LruCache<String, ImageBitmap>(24) {}
+    private val thumbCache = object : LruCache<String, ImageBitmap>(48) {}
 
     private fun wallpaperDir(context: Context): File =
         File(context.applicationContext.filesDir, DIR_NAME).apply { mkdirs() }
@@ -49,14 +67,69 @@ object WallpaperRepository {
     private fun hashIndexFile(context: Context): File =
         File(wallpaperDir(context), HASH_FILE)
 
-    private fun readHashIndex(context: Context): JSONObject =
+    private fun metaIndexFile(context: Context): File =
+        File(wallpaperDir(context), META_FILE)
+
+    private fun readHashIndexLocked(context: Context): JSONObject =
         runCatching {
             val f = hashIndexFile(context)
             if (f.exists()) JSONObject(f.readText()) else JSONObject()
         }.getOrElse { JSONObject() }
 
-    private fun writeHashIndex(context: Context, obj: JSONObject) {
+    private fun writeHashIndexLocked(context: Context, obj: JSONObject) {
         runCatching { hashIndexFile(context).writeText(obj.toString()) }
+    }
+
+    private fun readMetaIndexLocked(context: Context): JSONObject =
+        runCatching {
+            val f = metaIndexFile(context)
+            if (f.exists()) JSONObject(f.readText()) else JSONObject()
+        }.getOrElse { JSONObject() }
+
+    private fun writeMetaIndexLocked(context: Context, obj: JSONObject) {
+        runCatching { metaIndexFile(context).writeText(obj.toString()) }
+    }
+
+    private fun prettifyToken(raw: String): String =
+        raw.replace('-', ' ').replace('_', ' ')
+            .split(' ')
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word ->
+                if (word.equals("amoled", ignoreCase = true)) "AMOLED"
+                else word.replaceFirstChar { it.uppercase() }
+            }
+
+    /** Fallback metadata for wallpapers imported before .meta.json existed. */
+    fun inferMeta(fileName: String): WallpaperMeta {
+        val safe = fileName.substringAfterLast('/').substringAfterLast('\\')
+        return if (safe.startsWith("online_")) {
+            val stem = safe.removePrefix("online_").substringBeforeLast('.')
+            val catToken = stem.substringBeforeLast('_', "").ifBlank { stem }
+            val label = prettifyToken(catToken).ifBlank { "Online" }
+            WallpaperMeta(origin = ORIGIN_ONLINE, group = label)
+        } else {
+            WallpaperMeta(origin = ORIGIN_LOCAL, group = DEFAULT_LOCAL_GROUP)
+        }
+    }
+
+    fun getWallpaperMetadata(context: Context, fileNames: List<String>): Map<String, WallpaperMeta> {
+        val appCtx = context.applicationContext
+        return synchronized(indexLock) {
+            val metaJson = readMetaIndexLocked(appCtx)
+            buildMap(fileNames.size) {
+                for (name in fileNames) {
+                    val obj = metaJson.optJSONObject(name)
+                    if (obj != null) {
+                        val origin = obj.optString("origin").takeIf { it == ORIGIN_LOCAL || it == ORIGIN_ONLINE }
+                            ?: inferMeta(name).origin
+                        val group = obj.optString("group").trim().ifBlank { inferMeta(name).group }
+                        put(name, WallpaperMeta(origin = origin, group = group))
+                    } else {
+                        put(name, inferMeta(name))
+                    }
+                }
+            }
+        }
     }
 
     private fun sha256Hex(bytes: ByteArray): String {
@@ -68,14 +141,107 @@ object WallpaperRepository {
         }
     }
 
+    /**
+     * Scans a SAF directory tree (up to [maxDepth] nested folders) for image documents,
+     * returning the root folder display name and `(documentUri, groupLabel)` entries.
+     */
+    suspend fun collectImagesFromTree(
+        context: Context,
+        treeUri: Uri,
+        maxDepth: Int = 3,
+    ): Pair<String, List<LocalWallpaperEntry>> = withContext(Dispatchers.IO) {
+        val appCtx = context.applicationContext
+        val resolver = appCtx.contentResolver
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+            ?: return@withContext "Folder" to emptyList()
+
+        val rootName = runCatching {
+            val rootUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+            resolver.query(
+                rootUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.trim() else null
+            }
+        }.getOrNull().orEmpty().ifBlank {
+            rootDocId.substringAfterLast(':').substringAfterLast('/').ifBlank { "Folder" }
+        }
+
+        val collected = mutableListOf<LocalWallpaperEntry>()
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+
+        fun walk(parentDocId: String, groupLabel: String, depth: Int) {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+            val subDirs = mutableListOf<Pair<String, String>>()
+            runCatching {
+                resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    while (cursor.moveToNext()) {
+                        val docId = if (idCol >= 0) cursor.getString(idCol).orEmpty() else continue
+                        val displayName = if (nameCol >= 0) cursor.getString(nameCol).orEmpty().trim() else ""
+                        if (displayName.startsWith(".")) continue
+                        val mime = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else ""
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (depth < maxDepth) {
+                                val childLabel = if (displayName.isNotEmpty()) "$groupLabel / $displayName" else groupLabel
+                                subDirs.add(docId to childLabel)
+                            }
+                        } else {
+                            val ext = displayName.substringAfterLast('.', "").lowercase()
+                            if (mime.startsWith("image/", ignoreCase = true) || ext in IMAGE_EXTS) {
+                                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                                collected.add(LocalWallpaperEntry(uri = docUri, group = groupLabel))
+                            }
+                        }
+                    }
+                }
+            }
+            subDirs.sortedBy { it.second.lowercase() }.forEach { (subId, subLabel) ->
+                walk(subId, subLabel, depth + 1)
+            }
+        }
+
+        walk(rootDocId, rootName, 0)
+        rootName to collected
+    }
+
     suspend fun importWallpapers(context: Context, uris: List<Uri>): List<String> =
         importWallpapersWithDedup(context, uris).added
 
-    suspend fun importWallpapersWithDedup(context: Context, uris: List<Uri>): WallpaperImportResult =
+    suspend fun importWallpapersWithDedup(
+        context: Context,
+        uris: List<Uri>,
+        origin: String = ORIGIN_LOCAL,
+        group: String = DEFAULT_LOCAL_GROUP,
+    ): WallpaperImportResult = importWallpaperEntriesWithDedup(
+        context = context,
+        entries = uris.map { LocalWallpaperEntry(uri = it, group = group) },
+        origin = origin,
+    )
+
+    suspend fun importWallpaperEntriesWithDedup(
+        context: Context,
+        entries: List<LocalWallpaperEntry>,
+        origin: String = ORIGIN_LOCAL,
+    ): WallpaperImportResult =
         withContext(Dispatchers.IO) {
             val appCtx = context.applicationContext
             val dir = wallpaperDir(appCtx)
-            val hashIndex = readHashIndex(appCtx)
+            val hashIndex: JSONObject
+            val metaIndex: JSONObject
+            synchronized(indexLock) {
+                hashIndex = readHashIndexLocked(appCtx)
+                metaIndex = readMetaIndexLocked(appCtx)
+            }
             val activeList = AppPreferences.settings.value.wallpapers
             // Map existing SHA-256 -> fileName only for files still present in the user's list & disk
             val hashToName = mutableMapOf<String, String>()
@@ -98,9 +264,9 @@ object WallpaperRepository {
             val added = mutableListOf<String>()
             val existingMatches = mutableListOf<String>()
             val ts = System.currentTimeMillis()
-            uris.forEachIndexed { idx, uri ->
+            entries.forEachIndexed { idx, entry ->
                 runCatching {
-                    val rawBytes = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    val rawBytes = appCtx.contentResolver.openInputStream(entry.uri)?.use { it.readBytes() }
                         ?: return@runCatching
                     val rawHash = sha256Hex(rawBytes)
                     val dup = hashToName[rawHash]
@@ -108,7 +274,7 @@ object WallpaperRepository {
                         existingMatches.add(dup)
                         return@runCatching
                     }
-                    val bmp = decodeScaledBitmap(appCtx, uri, MAX_WALLPAPER_DIM) ?: return@runCatching
+                    val bmp = decodeScaledBitmap(appCtx, entry.uri, MAX_WALLPAPER_DIM) ?: return@runCatching
                     val name = "wp_${ts}_${idx}.jpg"
                     val outFile = File(dir, name)
                     FileOutputStream(outFile).use { fos ->
@@ -118,11 +284,20 @@ object WallpaperRepository {
                     if (outFile.exists() && outFile.length() > 0L) {
                         hashIndex.put(name, rawHash)
                         hashToName[rawHash] = name
+                        metaIndex.put(
+                            name,
+                            JSONObject()
+                                .put("origin", origin)
+                                .put("group", entry.group.trim().ifBlank { DEFAULT_LOCAL_GROUP }),
+                        )
                         added.add(name)
                     }
                 }
             }
-            writeHashIndex(appCtx, hashIndex)
+            synchronized(indexLock) {
+                writeHashIndexLocked(appCtx, hashIndex)
+                writeMetaIndexLocked(appCtx, metaIndex)
+            }
             WallpaperImportResult(added = added, existingMatches = existingMatches)
         }
 
@@ -131,10 +306,12 @@ object WallpaperRepository {
         context: Context,
         sourceFile: File,
         targetName: String,
+        group: String = "",
     ): String = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
         val safeTarget = targetName.substringAfterLast('/').substringAfterLast('\\')
         val outFile = fileFor(appCtx, safeTarget)
+        val groupLabel = group.trim().ifBlank { inferMeta(safeTarget).group }
         if (!outFile.exists() || outFile.length() == 0L) {
             val bmp = decodeFileScaled(sourceFile, MAX_WALLPAPER_DIM)
                 ?: throw IllegalStateException("Could not decode downloaded image.")
@@ -143,10 +320,30 @@ object WallpaperRepository {
             }
             bmp.recycle()
             if (outFile.exists() && outFile.length() > 0L) {
-                val hashIndex = readHashIndex(appCtx)
-                runCatching { sha256Hex(sourceFile.readBytes()) }.getOrNull()?.let { h ->
-                    hashIndex.put(safeTarget, h)
-                    writeHashIndex(appCtx, hashIndex)
+                val hash = runCatching { sha256Hex(sourceFile.readBytes()) }.getOrNull()
+                synchronized(indexLock) {
+                    if (!hash.isNullOrEmpty()) {
+                        val hashIndex = readHashIndexLocked(appCtx)
+                        hashIndex.put(safeTarget, hash)
+                        writeHashIndexLocked(appCtx, hashIndex)
+                    }
+                    val metaIndex = readMetaIndexLocked(appCtx)
+                    metaIndex.put(
+                        safeTarget,
+                        JSONObject().put("origin", ORIGIN_ONLINE).put("group", groupLabel),
+                    )
+                    writeMetaIndexLocked(appCtx, metaIndex)
+                }
+            }
+        } else {
+            synchronized(indexLock) {
+                val metaIndex = readMetaIndexLocked(appCtx)
+                if (!metaIndex.has(safeTarget)) {
+                    metaIndex.put(
+                        safeTarget,
+                        JSONObject().put("origin", ORIGIN_ONLINE).put("group", groupLabel),
+                    )
+                    writeMetaIndexLocked(appCtx, metaIndex)
                 }
             }
         }
@@ -157,22 +354,45 @@ object WallpaperRepository {
     }
 
     fun deleteWallpaper(context: Context, fileName: String) {
-        runCatching {
-            val f = fileFor(context, fileName)
-            if (f.exists()) f.delete()
-            val hashIndex = readHashIndex(context)
-            if (hashIndex.has(fileName)) {
-                hashIndex.remove(fileName)
-                writeHashIndex(context, hashIndex)
+        deleteWallpapers(context, listOf(fileName))
+    }
+
+    fun deleteWallpapers(context: Context, fileNames: Collection<String>) {
+        if (fileNames.isEmpty()) return
+        val appCtx = context.applicationContext
+        synchronized(indexLock) {
+            val hashIndex = readHashIndexLocked(appCtx)
+            val metaIndex = readMetaIndexLocked(appCtx)
+            var hashDirty = false
+            var metaDirty = false
+            for (fileName in fileNames) {
+                runCatching {
+                    val f = fileFor(appCtx, fileName)
+                    if (f.exists()) f.delete()
+                }
+                if (hashIndex.has(fileName)) {
+                    hashIndex.remove(fileName)
+                    hashDirty = true
+                }
+                if (metaIndex.has(fileName)) {
+                    metaIndex.remove(fileName)
+                    metaDirty = true
+                }
             }
+            if (hashDirty) writeHashIndexLocked(appCtx, hashIndex)
+            if (metaDirty) writeMetaIndexLocked(appCtx, metaIndex)
         }
-        thumbCache.remove(fileName)
-        evictFullFor(fileName)
+        for (fileName in fileNames) {
+            thumbCache.remove(fileName)
+            evictFullFor(fileName)
+        }
     }
 
     fun clearAllWallpapers(context: Context) {
-        runCatching {
-            wallpaperDir(context).listFiles()?.forEach { runCatching { it.delete() } }
+        synchronized(indexLock) {
+            runCatching {
+                wallpaperDir(context).listFiles()?.forEach { runCatching { it.delete() } }
+            }
         }
         thumbCache.evictAll()
         fullCache.evictAll()
