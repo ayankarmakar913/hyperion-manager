@@ -580,7 +580,7 @@ fun OnlineCategoryBottomBar(
     val barPillBg = when {
         amoled -> Color(0xFF000000)
         colors.isLight -> Color(0xFFFFFFFF)
-        else -> Color(0xFF1C1C1E)
+        else -> Color(0xFF1E1E22)
     }
     val catsBackdrop = rememberLayerBackdrop()
     val effectiveBarBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp

@@ -1487,9 +1487,9 @@ fun HyperionDialog(
                                         .clip(dlgShape)
                                         .background(
                                             when {
-                                                amoled -> Color(0xFF08080A)
+                                                amoled -> Color(0xFF000000)
                                                 c.isLight -> Color(0xFFFFFFFF)
-                                                else -> Color(0xFF1C1C1E)
+                                                else -> Color(0xFF1E1E22)
                                             },
                                         )
                                         .then(

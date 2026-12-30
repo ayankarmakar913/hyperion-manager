@@ -156,7 +156,7 @@ val LightGlassColors = HyperionGlassColors(
 
 val DarkGlassColors = HyperionGlassColors(
     isLight = false,
-    background = Color(0xFF000000),
+    background = Color(0xFF111113),
     content = Color(0xFFFFFFFF),
     contentSecondary = Color(0xFF98989F),
     accent = Color(0xFF0A84FF),
@@ -166,7 +166,7 @@ val DarkGlassColors = HyperionGlassColors(
     green = Color(0xFF30D158),
     amber = Color(0xFFFFD60A),
     red = Color(0xFFFF453A),
-    cardSurface = Color(0xFF1C1C1E),
+    cardSurface = Color(0xFF1E1E22),
     cardBorder = Color(0xFFFFFFFF).copy(alpha = 0.10f),
     chromeSurface = Color(0xFF1C1C22).copy(alpha = 0.30f),
     chromeBorder = Color(0xFFFFFFFF).copy(alpha = 0.18f),

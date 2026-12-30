@@ -473,7 +473,7 @@ private fun HyperionRootGate() {
                 val pillBg = when {
                     amoled -> Color(0xFF000000)
                     colors.isLight -> Color(0xFFFFFFFF)
-                    else -> Color(0xFF1C1C1E)
+                    else -> Color(0xFF1E1E22)
                 }
                 val pillShadowAlpha = if (colors.isLight) 0.12f else 0.45f
                 val iconBtnBg = when {
