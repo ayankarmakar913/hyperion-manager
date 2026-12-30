@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -334,7 +339,18 @@ fun ThemeScreen(
                                     accent = colors.accent,
                                 )
 
-                                if (settings.wallpaperSwitchMode == WallpaperSwitchMode.TIMED) {
+                                AnimatedVisibility(
+                                    visible = settings.wallpaperSwitchMode == WallpaperSwitchMode.TIMED,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp)
+                                            .animateContentSize(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -403,6 +419,7 @@ fun ThemeScreen(
                                         text = summary,
                                         style = TextStyle(colors.contentSecondary, 11.5.sp),
                                     )
+                                    }
                                 }
                             }
                         }
