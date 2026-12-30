@@ -23,6 +23,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -73,20 +75,23 @@ fun LiquidApplePullToRefresh(
     val restingShiftPx = with(density) { 56.dp.toPx() }
     val maxUpStretchPx = with(density) { 120.dp.toPx() }
     val upHapticThresholdPx = with(density) { 26.dp.toPx() }
-    val upOverscroll = remember { Animatable(0f) }
+    val upOverscroll = remember { mutableFloatStateOf(0f) }
+    var upSpringJob by remember { mutableStateOf<Job?>(null) }
     var triggerTicked by remember { mutableStateOf(false) }
 
     val upElasticConnection = remember(scope, maxUpStretchPx, upHapticThresholdPx) {
         var upEdgeHapticFired = false
+        val resistance = 0.42f
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
-                val cur = upOverscroll.value
+                val cur = upOverscroll.floatValue
                 if (cur < 0f && available.y > 0f) {
-                    val next = (cur + available.y * 0.6f).coerceAtMost(0f)
-                    val consumedY = (next - cur) / 0.6f
+                    upSpringJob?.cancel()
+                    val next = (cur + available.y * resistance).coerceAtMost(0f)
+                    val consumedY = (next - cur) / resistance
                     if (next == 0f) upEdgeHapticFired = false
-                    scope.launch { upOverscroll.snapTo(next) }
+                    upOverscroll.floatValue = next
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
@@ -98,22 +103,29 @@ fun LiquidApplePullToRefresh(
                 source: NestedScrollSource,
             ): Offset {
                 if (source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
-                val next = (upOverscroll.value + available.y * 0.40f).coerceIn(-maxUpStretchPx, 0f)
+                upSpringJob?.cancel()
+                val next = (upOverscroll.floatValue + available.y * resistance).coerceIn(-maxUpStretchPx, 0f)
                 if (!upEdgeHapticFired && abs(next) >= upHapticThresholdPx) {
                     upEdgeHapticFired = true
                     performEdgeHaptic(view, curHaptics)
                 }
-                scope.launch { upOverscroll.snapTo(next) }
+                upOverscroll.floatValue = next
                 return Offset(0f, available.y)
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 upEdgeHapticFired = false
-                if (upOverscroll.value != 0f) {
-                    upOverscroll.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
-                    )
+                val start = upOverscroll.floatValue
+                if (start != 0f) {
+                    upSpringJob?.cancel()
+                    upSpringJob = scope.launch {
+                        Animatable(start).animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                        ) {
+                            upOverscroll.floatValue = value
+                        }
+                    }
                 }
                 return Velocity.Zero
             }
@@ -172,7 +184,7 @@ fun LiquidApplePullToRefresh(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationY = contentShiftY + upOverscroll.value },
+                    .graphicsLayer { translationY = contentShiftY + upOverscroll.floatValue },
                 content = content,
             )
         },

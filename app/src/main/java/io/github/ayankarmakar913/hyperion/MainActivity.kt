@@ -558,7 +558,7 @@ private fun HyperionRootGate() {
                                         if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
                                             lens(
                                                 settings.glassLensHeightDp.dp.toPx(),
-                                                settings.glassLensAmountDp.dp.toPx(),
+                                                (settings.glassLensAmountDp * 0.75f).dp.toPx(),
                                                 depthEffect = settings.glassDepthEffect,
                                                 chromaticAberration = settings.glassChromaticAberration,
                                             )
@@ -1318,7 +1318,7 @@ private fun SelectedWallpapersActionPill(
                                 if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
                                     lens(
                                         settings.glassLensHeightDp.dp.toPx(),
-                                        settings.glassLensAmountDp.dp.toPx(),
+                                        (settings.glassLensAmountDp * 0.75f).dp.toPx(),
                                         depthEffect = settings.glassDepthEffect,
                                         chromaticAberration = settings.glassChromaticAberration,
                                     )
@@ -1373,16 +1373,32 @@ private fun SelectedWallpapersActionPill(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HyperionButton(
-            onClick = {
-                performLightToggleHaptic(view, !allSelected, hapticsEnabled)
-                playClickSound(view, soundEnabled)
-                onToggleSelectAll()
-            },
-            backdrop = backdrop,
-            enabled = enabled,
-            height = 40.dp,
-            modifier = Modifier.weight(1f),
+        val pillBtnFill = if (glassEnabled) {
+            if (colors.isLight) Color.Black.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.22f)
+        } else if (frosted) {
+            if (colors.isLight) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.16f)
+        } else {
+            colors.fieldSurface
+        }
+        val pillBtnBorder = if (colors.isLight) {
+            Color.Black.copy(alpha = 0.08f)
+        } else {
+            Color.White.copy(alpha = 0.20f)
+        }
+        // Static frosted-glass pill buttons matching the draggable tab bar resting pill look (no X button)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(40.dp)
+                .clip(Capsule())
+                .background(pillBtnFill, Capsule())
+                .border(0.75.dp, pillBtnBorder, Capsule())
+                .clickable(enabled = enabled) {
+                    performLightToggleHaptic(view, !allSelected, hapticsEnabled)
+                    playClickSound(view, soundEnabled)
+                    onToggleSelectAll()
+                },
+            contentAlignment = Alignment.Center,
         ) {
             BasicText(
                 text = if (allSelected) "Clear All" else "Select All",
@@ -1390,40 +1406,37 @@ private fun SelectedWallpapersActionPill(
                 style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
             )
         }
-        HyperionButton(
-            onClick = {
-                performClickHaptic(view, hapticsEnabled)
-                playClickSound(view, soundEnabled)
-                onDelete()
-            },
-            backdrop = backdrop,
-            tint = colors.red,
-            enabled = enabled && selectedCount > 0,
-            height = 40.dp,
-            modifier = Modifier.weight(1f),
+        val deleteAlpha = if (enabled && selectedCount > 0) 1f else 0.45f
+        val deleteFill = if (glassEnabled || frosted) {
+            colors.red.copy(alpha = if (colors.isLight) 0.16f else 0.24f)
+        } else {
+            colors.red.copy(alpha = 0.14f)
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(40.dp)
+                .clip(Capsule())
+                .background(deleteFill, Capsule())
+                .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
+                .clickable(enabled = enabled && selectedCount > 0) {
+                    performClickHaptic(view, hapticsEnabled)
+                    playClickSound(view, soundEnabled)
+                    onDelete()
+                },
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Delete,
                 contentDescription = null,
-                tint = Color.White,
+                tint = colors.red.copy(alpha = deleteAlpha),
                 modifier = Modifier.size(16.dp),
             )
             BasicText(
                 text = "Delete ($selectedCount)",
                 maxLines = 1,
-                style = TextStyle(Color.White, 12.5.sp, FontWeight.SemiBold),
-            )
-        }
-        HyperionIconButton(
-            onClick = onClose,
-            size = 38.dp,
-            enabled = enabled,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Exit selection",
-                tint = colors.content,
-                modifier = Modifier.size(18.dp),
+                style = TextStyle(colors.red.copy(alpha = deleteAlpha), 12.5.sp, FontWeight.SemiBold),
             )
         }
     }

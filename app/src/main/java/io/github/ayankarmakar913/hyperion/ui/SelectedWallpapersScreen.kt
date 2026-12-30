@@ -319,7 +319,7 @@ fun SelectedWallpapersScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         BasicText(
-                            text = "Done",
+                            text = "Close",
                             style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
                         )
                     }

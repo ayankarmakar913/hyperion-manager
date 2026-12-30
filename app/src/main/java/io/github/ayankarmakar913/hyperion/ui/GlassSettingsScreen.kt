@@ -172,7 +172,7 @@ fun GlassSettingsScreen(
                                 if (isLiquid && settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
                                     lens(
                                         settings.glassLensHeightDp.dp.toPx(),
-                                        settings.glassLensAmountDp.dp.toPx(),
+                                        (settings.glassLensAmountDp * 0.75f).dp.toPx(),
                                         depthEffect = settings.glassDepthEffect,
                                         chromaticAberration = settings.glassChromaticAberration,
                                     )

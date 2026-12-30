@@ -244,10 +244,12 @@ fun OnlineWallpapersScreen(
                                 val key = "${item.category}/${item.name}"
                                 val localName = OnlineWallpaperRepository.onlineLocalFileName(item)
                                 val downloading = downloadingKey == key
+                                val isDownloaded = localName in settings.wallpapers
                                 val isApplied = settings.wallpaperEnabled && settings.activeWallpaperFile == localName
                                 OnlineWallpaperGridTile(
                                     item = item,
                                     downloading = downloading,
+                                    downloaded = isDownloaded,
                                     saved = isApplied,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
@@ -256,7 +258,7 @@ fun OnlineWallpapersScreen(
                                         playClickSound(view, touchSoundsEnabled)
                                         downloadError = null
                                         if (isApplied) {
-                                            // Tap applied wallpaper again to unapply (cached full file remains available)
+                                            // Tap applied wallpaper again to remove it from internal storage
                                             AppPreferences.removeWallpaper(localName)
                                             WallpaperRepository.deleteWallpaper(context, localName)
                                             return@OnlineWallpaperGridTile
@@ -369,6 +371,7 @@ private fun OnlineWallpaperPlaceholderGrid(count: Int = 6) {
 private fun OnlineWallpaperGridTile(
     item: OnlineWallpaperItem,
     downloading: Boolean,
+    downloaded: Boolean,
     saved: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -405,32 +408,35 @@ private fun OnlineWallpaperGridTile(
                     .background(shimmerBrush),
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp)
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(
-                    if (saved) colors.green else Color.Black.copy(alpha = 0.62f),
-                    CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                downloading -> HyperionSpinner(size = 15.dp, strokeWidth = 2.dp, color = Color.White)
-                saved -> Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Applied",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                else -> Icon(
-                    imageVector = Icons.Rounded.CloudDownload,
-                    contentDescription = "Download & apply",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
+        // Hide cloud download badge once a wallpaper is already downloaded
+        if (downloading || saved || !downloaded) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (saved) colors.green else Color.Black.copy(alpha = 0.62f),
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    downloading -> HyperionSpinner(size = 15.dp, strokeWidth = 2.dp, color = Color.White)
+                    saved -> Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Applied",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    else -> Icon(
+                        imageVector = Icons.Rounded.CloudDownload,
+                        contentDescription = "Download & apply",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -588,7 +594,7 @@ fun OnlineCategoryBottomBar(
     val catsBackdrop = rememberLayerBackdrop()
     val effectiveBarBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val barLensH = settings.glassLensHeightDp
-    val barLensAmt = settings.glassLensAmountDp
+    val barLensAmt = settings.glassLensAmountDp * 0.75f
     val pillLensH = settings.glassLensHeightDp
     val pillLensAmt = settings.glassLensAmountDp * 0.75f
     val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness

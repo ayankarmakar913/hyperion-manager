@@ -303,7 +303,7 @@ fun LiquidGlassCard(
                             if (cBlurDp > 0.1f) {
                                 blur(cBlurDp.dp.toPx())
                             }
-                            val lh = settings.glassLensHeightDp * 0.833f
+                            val lh = settings.glassLensHeightDp
                             val la = settings.glassLensAmountDp * 0.75f
                             if (liquidGlass && lh > 0.1f && la > 0.1f) {
                                 lens(
@@ -897,8 +897,8 @@ fun LiquidDialogCard(
                     if (baseBlurDp > 0.1f) {
                         blur(baseBlurDp.dp.toPx())
                     }
-                    val dlgLh = settings.glassLensHeightDp * 1.5f
-                    val dlgLa = settings.glassLensAmountDp * 1.333f
+                    val dlgLh = settings.glassLensHeightDp
+                    val dlgLa = settings.glassLensAmountDp * 0.75f
                     if (dlgLh > 0.1f && dlgLa > 0.1f) {
                         lens(
                             dlgLh.dp.toPx(),

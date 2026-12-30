@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -55,6 +56,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +109,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
@@ -207,7 +210,7 @@ fun HyperionCard(
                                 if (cBlurDp > 0.1f) {
                                     blur(cBlurDp.dp.toPx())
                                 }
-                                val lh = settings.glassLensHeightDp * 0.833f
+                                val lh = settings.glassLensHeightDp
                                 val la = settings.glassLensAmountDp * 0.75f
                                 if (liquidGlass && lh > 0.1f && la > 0.1f) {
                                     lens(
@@ -353,24 +356,27 @@ fun HyperionElasticColumn(
     val view = LocalView.current
     val hapticsEnabled by rememberUpdatedState(LocalHapticsEnabled.current)
     val scrollState = rememberScrollState()
-    val overscroll = remember { Animatable(0f) }
+    val offsetPx = remember { mutableFloatStateOf(0f) }
+    var springJob by remember { mutableStateOf<Job?>(null) }
     val maxStretchPx = with(density) { 120.dp.toPx() }
     val hapticThresholdPx = with(density) { 26.dp.toPx() }
 
     val connection = remember(scope, maxStretchPx, hapticThresholdPx) {
         var edgeHapticFired = false
+        val resistance = 0.42f
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
-                val cur = overscroll.value
+                val cur = offsetPx.floatValue
                 if (cur == 0f || available.y == 0f) return Offset.Zero
                 val pullingBack = (cur > 0f && available.y < 0f) || (cur < 0f && available.y > 0f)
                 if (!pullingBack) return Offset.Zero
-                val next = cur + available.y * 0.6f
+                springJob?.cancel()
+                val next = cur + available.y * resistance
                 val clamped = if (cur > 0f) next.coerceAtLeast(0f) else next.coerceAtMost(0f)
-                val consumedY = (clamped - cur) / 0.6f
+                val consumedY = (clamped - cur) / resistance
                 if (clamped == 0f) edgeHapticFired = false
-                scope.launch { overscroll.snapTo(clamped) }
+                offsetPx.floatValue = clamped
                 return Offset(0f, consumedY)
             }
 
@@ -380,23 +386,29 @@ fun HyperionElasticColumn(
                 source: NestedScrollSource,
             ): Offset {
                 if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
-                val resistance = 0.40f
-                val next = (overscroll.value + available.y * resistance).coerceIn(-maxStretchPx, maxStretchPx)
+                springJob?.cancel()
+                val next = (offsetPx.floatValue + available.y * resistance).coerceIn(-maxStretchPx, maxStretchPx)
                 if (!edgeHapticFired && kotlin.math.abs(next) >= hapticThresholdPx) {
                     edgeHapticFired = true
                     performEdgeHaptic(view, hapticsEnabled)
                 }
-                scope.launch { overscroll.snapTo(next) }
+                offsetPx.floatValue = next
                 return Offset(0f, available.y)
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 edgeHapticFired = false
-                if (overscroll.value != 0f) {
-                    overscroll.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
-                    )
+                val start = offsetPx.floatValue
+                if (start != 0f) {
+                    springJob?.cancel()
+                    springJob = scope.launch {
+                        Animatable(start).animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                        ) {
+                            offsetPx.floatValue = value
+                        }
+                    }
                 }
                 return Velocity.Zero
             }
@@ -412,7 +424,7 @@ fun HyperionElasticColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .graphicsLayer { translationY = overscroll.value }
+                .graphicsLayer { translationY = offsetPx.floatValue }
                 .padding(contentPadding),
             verticalArrangement = verticalArrangement,
             content = content,
@@ -1155,43 +1167,62 @@ fun HyperionPullToRefresh(
         val maxDragPx = with(density) { 108.dp.toPx() }
         val maxUpStretchPx = with(density) { 120.dp.toPx() }
         val upHapticThresholdPx = with(density) { 26.dp.toPx() }
-        val indicatorSize = 36.dp
-        val indicatorSizePx = with(density) { indicatorSize.toPx() }
-        val pullOffset = remember { Animatable(0f) }
-        val upOverscroll = remember { Animatable(0f) }
+        val pullOffset = remember { mutableFloatStateOf(0f) }
+        val upOverscroll = remember { mutableFloatStateOf(0f) }
+        var pullSpringJob by remember { mutableStateOf<Job?>(null) }
+        var upSpringJob by remember { mutableStateOf<Job?>(null) }
         var crossedTrigger by remember { mutableStateOf(false) }
 
         LaunchedEffect(isRefreshing) {
+            pullSpringJob?.cancel()
             if (isRefreshing) {
                 chromeState?.show()
                 crossedTrigger = true
-                pullOffset.animateTo(restingPx, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
+                val start = pullOffset.floatValue
+                pullSpringJob = launch {
+                    Animatable(start).animateTo(
+                        restingPx,
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                    ) { pullOffset.floatValue = value }
+                }
             } else {
                 crossedTrigger = false
-                pullOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
+                val start = pullOffset.floatValue
+                pullSpringJob = launch {
+                    Animatable(start).animateTo(
+                        0f,
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                    ) { pullOffset.floatValue = value }
+                }
             }
         }
 
         val nestedScroll = remember {
             var upEdgeHapticFired = false
+            val upRes = 0.42f
+            val downRes = 0.50f
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     if (source != NestedScrollSource.UserInput) return Offset.Zero
-                    // Recover upward elastic stretch first before triggering pull-to-refresh
-                    if (available.y > 0f && upOverscroll.value < 0f) {
-                        val next = (upOverscroll.value + available.y * 0.6f).coerceAtMost(0f)
-                        val consumedY = (next - upOverscroll.value) / 0.6f
+                    // Recover upward elastic stretch synchronously before pull-to-refresh
+                    if (available.y > 0f && upOverscroll.floatValue < 0f) {
+                        upSpringJob?.cancel()
+                        val cur = upOverscroll.floatValue
+                        val next = (cur + available.y * upRes).coerceAtMost(0f)
+                        val consumedY = (next - cur) / upRes
                         if (next == 0f) upEdgeHapticFired = false
-                        scope.launch { upOverscroll.snapTo(next) }
+                        upOverscroll.floatValue = next
                         return Offset(0f, consumedY)
                     }
                     // Only collapse pull offset when scrolling back up; NEVER lock scrolling while refreshing
-                    if (available.y < 0f && !curRefreshing && pullOffset.value > 0f) {
-                        val consumed = available.y.coerceAtLeast(-pullOffset.value)
-                        val next = (pullOffset.value + consumed).coerceAtLeast(0f)
+                    if (available.y < 0f && !curRefreshing && pullOffset.floatValue > 0f) {
+                        pullSpringJob?.cancel()
+                        val cur = pullOffset.floatValue
+                        val next = (cur + available.y * downRes).coerceAtLeast(0f)
+                        val consumedY = (next - cur) / downRes
                         if (next < triggerPx * 0.85f) crossedTrigger = false
-                        scope.launch { pullOffset.snapTo(next) }
-                        return Offset(0f, consumed)
+                        pullOffset.floatValue = next
+                        return Offset(0f, consumedY)
                     }
                     return Offset.Zero
                 }
@@ -1203,22 +1234,24 @@ fun HyperionPullToRefresh(
                 ): Offset {
                     if (source != NestedScrollSource.UserInput) return Offset.Zero
                     if (available.y > 0f && !curRefreshing) {
+                        pullSpringJob?.cancel()
                         chromeState?.show()
-                        val next = (pullOffset.value + available.y * 0.52f).coerceIn(0f, maxDragPx)
+                        val next = (pullOffset.floatValue + available.y * downRes).coerceIn(0f, maxDragPx)
                         if (next >= triggerPx && !crossedTrigger) {
                             crossedTrigger = true
                             performEdgeHaptic(view, hapticsEnabled)
                         }
-                        scope.launch { pullOffset.snapTo(next) }
+                        pullOffset.floatValue = next
                         return Offset(0f, available.y)
                     }
                     if (available.y < 0f) {
-                        val next = (upOverscroll.value + available.y * 0.40f).coerceIn(-maxUpStretchPx, 0f)
+                        upSpringJob?.cancel()
+                        val next = (upOverscroll.floatValue + available.y * upRes).coerceIn(-maxUpStretchPx, 0f)
                         if (!upEdgeHapticFired && kotlin.math.abs(next) >= upHapticThresholdPx) {
                             upEdgeHapticFired = true
                             performEdgeHaptic(view, hapticsEnabled)
                         }
-                        scope.launch { upOverscroll.snapTo(next) }
+                        upOverscroll.floatValue = next
                         return Offset(0f, available.y)
                     }
                     return Offset.Zero
@@ -1226,13 +1259,26 @@ fun HyperionPullToRefresh(
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
                     upEdgeHapticFired = false
-                    if (!curRefreshing) {
-                        if (pullOffset.value >= triggerPx) {
+                    if (!curRefreshing && pullOffset.floatValue > 0f) {
+                        pullSpringJob?.cancel()
+                        if (pullOffset.floatValue >= triggerPx) {
                             chromeState?.show()
                             curOnRefresh()
-                            pullOffset.animateTo(restingPx, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
-                        } else if (pullOffset.value > 0f) {
-                            pullOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
+                            val start = pullOffset.floatValue
+                            pullSpringJob = scope.launch {
+                                Animatable(start).animateTo(
+                                    restingPx,
+                                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                                ) { pullOffset.floatValue = value }
+                            }
+                        } else {
+                            val start = pullOffset.floatValue
+                            pullSpringJob = scope.launch {
+                                Animatable(start).animateTo(
+                                    0f,
+                                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                ) { pullOffset.floatValue = value }
+                            }
                         }
                     }
                     return Velocity.Zero
@@ -1240,24 +1286,29 @@ fun HyperionPullToRefresh(
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                     upEdgeHapticFired = false
-                    if (upOverscroll.value != 0f) {
-                        upOverscroll.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
-                        )
+                    val start = upOverscroll.floatValue
+                    if (start != 0f) {
+                        upSpringJob?.cancel()
+                        upSpringJob = scope.launch {
+                            Animatable(start).animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                            ) { upOverscroll.floatValue = value }
+                        }
                     }
                     return Velocity.Zero
                 }
             }
         }
 
-        val progress = (pullOffset.value / triggerPx).coerceIn(0f, 1f)
+        val curPull = pullOffset.floatValue
+        val progress = (curPull / triggerPx).coerceIn(0f, 1f)
         val indicatorAlpha = ((progress - 0.18f) / 0.82f).coerceIn(0f, 1f)
-        val showIndicator = pullOffset.value > 1f || isRefreshing
+        val showIndicator = curPull > 1f || isRefreshing
         val circleSize = 24.dp
         val circleSizePx = with(density) { circleSize.toPx() }
         val indicatorY = ((restingPx - circleSizePx) / 2f).coerceAtLeast(with(density) { 4.dp.toPx() })
-        val stretchExtraPx = (pullOffset.value - triggerPx).coerceIn(0f, maxDragPx - triggerPx)
+        val stretchExtraPx = (curPull - triggerPx).coerceIn(0f, maxDragPx - triggerPx)
         val totalIndicatorH = circleSize + with(density) { stretchExtraPx.toDp() }
         val ringColor = if (colors.isLight) colors.content.copy(alpha = 0.82f) else colors.content.copy(alpha = 0.90f)
 
@@ -1265,7 +1316,7 @@ fun HyperionPullToRefresh(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationY = pullOffset.value + upOverscroll.value },
+                    .graphicsLayer { translationY = curPull + upOverscroll.floatValue },
                 content = content,
             )
             if (showIndicator) {
@@ -1282,11 +1333,11 @@ fun HyperionPullToRefresh(
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     if (isRefreshing) {
-                        // Clean Miuix spinning ring once released (zero blocking of scroll/navigation)
-                        MiuixInfiniteProgressIndicator(
+                        // Distinct visibly-animating Miuix ring + sweeping arc + orbiting dot
+                        MiuixSpinningRefreshRing(
                             color = ringColor,
+                            accent = colors.accent,
                             size = circleSize,
-                            strokeWidth = 2.4.dp,
                         )
                     } else {
                         // Miuix v0.9.0 pulling ring -> vertical stretching capsule ball past threshold
@@ -1295,7 +1346,7 @@ fun HyperionPullToRefresh(
                             val radius = (circleSize.toPx() - strokeW) / 2f
                             val cx = size.width / 2f
                             val topY = radius + strokeW / 2f
-                            if (pullOffset.value < triggerPx) {
+                            if (curPull < triggerPx) {
                                 val r = radius * (0.55f + 0.45f * progress)
                                 drawCircle(
                                     color = ringColor,
@@ -1343,6 +1394,60 @@ fun HyperionPullToRefresh(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiuixSpinningRefreshRing(
+    color: Color,
+    accent: Color,
+    size: Dp,
+) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "miuix_refresh_ring")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = 820,
+                easing = androidx.compose.animation.core.LinearEasing,
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+        ),
+        label = "miuix_refresh_angle",
+    )
+    Canvas(modifier = Modifier.size(size)) {
+        val strokeW = size.toPx() / 9.5f
+        val r = (size.toPx() - strokeW) / 2f
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val rad = angle * (kotlin.math.PI / 180.0).toFloat()
+        // Outer Miuix ring (subtle track + bright orbiting arc + orbiting ball dot)
+        drawCircle(
+            color = color.copy(alpha = 0.28f),
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = color,
+            startAngle = angle - 90f,
+            sweepAngle = 110f,
+            useCenter = false,
+            topLeft = Offset(cx - r, cy - r),
+            size = Size(r * 2f, r * 2f),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round),
+        )
+        val dotR = strokeW * 1.1f
+        val orbitR = r - dotR * 1.5f
+        drawCircle(
+            color = accent,
+            radius = dotR,
+            center = Offset(
+                cx + kotlin.math.cos(rad) * orbitR,
+                cy + kotlin.math.sin(rad) * orbitR,
+            ),
+        )
     }
 }
 

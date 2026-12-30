@@ -64,7 +64,7 @@ fun LiquidButton(
     }
     val btnBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val lensH = settings.glassLensHeightDp
-    val lensAmt = settings.glassLensAmountDp
+    val lensAmt = settings.glassLensAmountDp * 0.75f
     val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
     val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect

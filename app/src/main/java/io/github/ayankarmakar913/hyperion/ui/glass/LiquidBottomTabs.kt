@@ -126,7 +126,7 @@ fun LiquidBottomTabs(
     val containerColor = colors.chromeSurface
     val barBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val barLensH = settings.glassLensHeightDp
-    val barLensAmt = settings.glassLensAmountDp
+    val barLensAmt = settings.glassLensAmountDp * 0.75f
     val pillLensH = settings.glassLensHeightDp
     val pillLensAmt = settings.glassLensAmountDp * 0.75f
     val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
