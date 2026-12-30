@@ -3,6 +3,7 @@ package io.github.ayankarmakar913.hyperion.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -148,270 +149,262 @@ fun ThemeScreen(
                     )
                 }
                 HyperionToggle(
-                    checked = settings.wallpaperEnabled && settings.wallpapers.isNotEmpty(),
-                    enabled = settings.wallpapers.isNotEmpty(),
+                    checked = settings.wallpaperEnabled,
                     onCheckedChange = { AppPreferences.setWallpaperEnabled(it) },
                     backdrop = backdrop,
                     accentColor = colors.toggle,
                 )
             }
-            HyperionDivider()
 
-            // Saved Wallpaper Thumbnails + Local / Online buttons
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (settings.wallpapers.isEmpty()) {
-                    BasicText(
-                        text = s.noWallpapers,
-                        style = TextStyle(colors.contentSecondary, 12.5.sp, lineHeight = 18.sp),
-                    )
-                } else {
-                    Row(
+            AnimatedVisibility(visible = settings.wallpaperEnabled) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HyperionDivider()
+
+                    // Saved Wallpaper Thumbnails + Local / Online buttons
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        settings.wallpapers.forEachIndexed { idx, fileName ->
-                            val isActive = idx == settings.activeWallpaperIndex.coerceIn(0, settings.wallpapers.lastIndex) &&
-                                settings.wallpaperEnabled
-                            WallpaperThumbCard(
-                                fileName = fileName,
-                                selected = isActive,
-                                onSelect = {
-                                    performLightToggleHaptic(view, true, hapticsEnabled)
-                                    playClickSound(view, touchSoundsEnabled)
-                                    AppPreferences.selectWallpaper(idx)
-                                },
-                                onDelete = {
-                                    performClickHaptic(view, hapticsEnabled)
-                                    playClickSound(view, touchSoundsEnabled)
-                                    AppPreferences.removeWallpaper(fileName)
-                                    WallpaperRepository.deleteWallpaper(context, fileName)
-                                },
+                        if (settings.wallpapers.isEmpty()) {
+                            BasicText(
+                                text = s.noWallpapers,
+                                style = TextStyle(colors.contentSecondary, 12.5.sp, lineHeight = 18.sp),
                             )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    HyperionButton(
-                        onClick = { multiPicker.launch(arrayOf("image/*")) },
-                        backdrop = backdrop,
-                        tint = colors.button,
-                        enabled = !importing,
-                        height = 42.dp,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (importing) {
-                            HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.button))
                         } else {
-                            Icon(
-                                imageVector = Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = null,
-                                tint = contrastOn(colors.button),
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-                        BasicText(
-                            text = s.addWallpaper,
-                            maxLines = 1,
-                            style = TextStyle(contrastOn(colors.button), 12.5.sp, FontWeight.SemiBold),
-                        )
-                    }
-                    HyperionButton(
-                        onClick = onOpenOnlineWallpapers,
-                        backdrop = backdrop,
-                        height = 42.dp,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudDownload,
-                            contentDescription = null,
-                            tint = colors.content,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        BasicText(
-                            text = s.onlineWallpaper,
-                            maxLines = 1,
-                            style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Wallpaper Settings (Dim, Blur & Switching — collapsed by default)
-        val switchLabel = when (settings.wallpaperSwitchMode) {
-            WallpaperSwitchMode.MANUAL -> s.wpSwitchManual
-            WallpaperSwitchMode.ON_OPEN -> s.wpSwitchOnOpen
-            WallpaperSwitchMode.TIMED -> buildString {
-                if (settings.wallpaperIntervalHours > 0) append("${settings.wallpaperIntervalHours}h ")
-                append("${settings.wallpaperIntervalMinutes}m")
-            }
-        }
-        val wpSettingsSummary = "${s.wallpaperDim} ${(settings.wallpaperDim * 100f).roundToInt()}% • ${s.wallpaperBlur} ${settings.wallpaperBlur.roundToInt()} dp • $switchLabel"
-        HyperionCollapsibleCard(
-            title = "Wallpaper Settings",
-            subtitle = wpSettingsSummary,
-            initiallyExpanded = false,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                HyperionSlider(
-                    value = settings.wallpaperDim,
-                    onValueChange = { AppPreferences.setWallpaperDim(it) },
-                    valueRange = 0f..0.90f,
-                    label = s.wallpaperDim,
-                    valueLabel = "${(settings.wallpaperDim * 100f).roundToInt()}%",
-                )
-                HyperionSlider(
-                    value = settings.wallpaperBlur,
-                    onValueChange = { AppPreferences.setWallpaperBlur(it) },
-                    valueRange = 0f..30f,
-                    label = s.wallpaperBlur,
-                    valueLabel = "${settings.wallpaperBlur.roundToInt()} dp",
-                )
-            }
-
-            if (settings.wallpapers.size >= 2) {
-                HyperionDivider()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    BasicText(
-                        text = s.wallpaperSwitching,
-                        style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
-                    )
-                    val switchOptions = listOf(
-                        WallpaperSwitchMode.MANUAL to s.wpSwitchManual,
-                        WallpaperSwitchMode.ON_OPEN to s.wpSwitchOnOpen,
-                        WallpaperSwitchMode.TIMED to s.wpSwitchTimer,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        switchOptions.forEach { (mode, label) ->
-                            val selected = settings.wallpaperSwitchMode == mode
-                            val chipBg = if (selected) colors.accent else colors.fieldSurface
-                            val chipFg = if (selected) contrastOn(colors.accent) else colors.content
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(chipBg, CircleShape)
-                                    .border(
-                                        width = 0.75.dp,
-                                        color = if (selected) colors.accent else colors.cardBorder,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable(role = Role.RadioButton) {
-                                        if (!selected) {
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                settings.wallpapers.forEachIndexed { idx, fileName ->
+                                    val isActive = idx == settings.activeWallpaperIndex.coerceIn(0, settings.wallpapers.lastIndex)
+                                    WallpaperThumbCard(
+                                        fileName = fileName,
+                                        selected = isActive,
+                                        onSelect = {
                                             performLightToggleHaptic(view, true, hapticsEnabled)
                                             playClickSound(view, touchSoundsEnabled)
-                                            AppPreferences.setWallpaperSwitchMode(mode)
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                BasicText(
-                                    text = label,
-                                    style = TextStyle(
-                                        color = chipFg,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-
-                    if (settings.wallpaperSwitchMode == WallpaperSwitchMode.TIMED) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                BasicText(
-                                    text = s.hoursLabel,
-                                    style = TextStyle(colors.contentSecondary, 11.5.sp, FontWeight.Medium),
-                                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                                )
-                                HyperionTextField(
-                                    value = hoursDraft,
-                                    onValueChange = { raw ->
-                                        hoursDraft = raw.filter { it.isDigit() }.take(2)
-                                    },
-                                    placeholder = "0",
-                                    monospace = true,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                BasicText(
-                                    text = s.minutesLabel,
-                                    style = TextStyle(colors.contentSecondary, 11.5.sp, FontWeight.Medium),
-                                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                                )
-                                HyperionTextField(
-                                    value = minsDraft,
-                                    onValueChange = { raw ->
-                                        minsDraft = raw.filter { it.isDigit() }.take(2)
-                                    },
-                                    placeholder = "5",
-                                    monospace = true,
-                                )
-                            }
-                            Column {
-                                Spacer(Modifier.height(17.dp))
-                                HyperionButton(
-                                    onClick = {
-                                        val h = (hoursDraft.toIntOrNull() ?: 0).coerceIn(0, 99)
-                                        val m = (minsDraft.toIntOrNull() ?: 0).coerceIn(0, 59)
-                                        val finalM = if (h == 0 && m == 0) 1 else m
-                                        hoursDraft = h.toString()
-                                        minsDraft = finalM.toString()
-                                        AppPreferences.setWallpaperInterval(h, finalM)
-                                    },
-                                    backdrop = backdrop,
-                                    tint = colors.button,
-                                    height = 44.dp,
-                                ) {
-                                    BasicText(
-                                        text = s.applyHex,
-                                        style = TextStyle(contrastOn(colors.button), 13.sp, FontWeight.SemiBold),
+                                            AppPreferences.selectWallpaper(idx)
+                                        },
+                                        onDelete = {
+                                            performClickHaptic(view, hapticsEnabled)
+                                            playClickSound(view, touchSoundsEnabled)
+                                            AppPreferences.removeWallpaper(fileName)
+                                            WallpaperRepository.deleteWallpaper(context, fileName)
+                                        },
                                     )
                                 }
                             }
                         }
-                        val activeH = settings.wallpaperIntervalHours
-                        val activeM = settings.wallpaperIntervalMinutes
-                        val summary = buildString {
-                            append("Switches every ")
-                            if (activeH > 0) append("${activeH}h ")
-                            append("${activeM}m")
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            HyperionButton(
+                                onClick = { multiPicker.launch(arrayOf("image/*")) },
+                                backdrop = backdrop,
+                                tint = colors.button,
+                                enabled = !importing,
+                                height = 42.dp,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (importing) {
+                                    HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.button))
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = contrastOn(colors.button),
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                                BasicText(
+                                    text = s.addWallpaper,
+                                    maxLines = 1,
+                                    style = TextStyle(contrastOn(colors.button), 12.5.sp, FontWeight.SemiBold),
+                                )
+                            }
+                            HyperionButton(
+                                onClick = onOpenOnlineWallpapers,
+                                backdrop = backdrop,
+                                height = 42.dp,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDownload,
+                                    contentDescription = null,
+                                    tint = colors.content,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                BasicText(
+                                    text = s.onlineWallpaper,
+                                    maxLines = 1,
+                                    style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+                                )
+                            }
                         }
+                    }
+
+                    HyperionDivider()
+
+                    // Wallpaper Settings (Dim, Blur & Switching) right under Local / Online Wallpaper
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
                         BasicText(
-                            text = summary,
-                            style = TextStyle(colors.contentSecondary, 11.5.sp),
+                            text = "Wallpaper Settings",
+                            style = TextStyle(colors.contentSecondary, 12.sp, FontWeight.SemiBold),
                         )
+                        HyperionSlider(
+                            value = settings.wallpaperDim,
+                            onValueChange = { AppPreferences.setWallpaperDim(it) },
+                            valueRange = 0f..0.90f,
+                            label = s.wallpaperDim,
+                            valueLabel = "${(settings.wallpaperDim * 100f).roundToInt()}%",
+                        )
+                        HyperionSlider(
+                            value = settings.wallpaperBlur,
+                            onValueChange = { AppPreferences.setWallpaperBlur(it) },
+                            valueRange = 0f..30f,
+                            label = s.wallpaperBlur,
+                            valueLabel = "${settings.wallpaperBlur.roundToInt()} dp",
+                        )
+
+                        if (settings.wallpapers.size >= 2) {
+                            HyperionDivider()
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                BasicText(
+                                    text = s.wallpaperSwitching,
+                                    style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
+                                )
+                                val switchOptions = listOf(
+                                    WallpaperSwitchMode.MANUAL to s.wpSwitchManual,
+                                    WallpaperSwitchMode.ON_OPEN to s.wpSwitchOnOpen,
+                                    WallpaperSwitchMode.TIMED to s.wpSwitchTimer,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    switchOptions.forEach { (mode, label) ->
+                                        val selected = settings.wallpaperSwitchMode == mode
+                                        val chipBg = if (selected) colors.accent else colors.fieldSurface
+                                        val chipFg = if (selected) contrastOn(colors.accent) else colors.content
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(CircleShape)
+                                                .background(chipBg, CircleShape)
+                                                .border(
+                                                    width = 0.75.dp,
+                                                    color = if (selected) colors.accent else colors.cardBorder,
+                                                    shape = CircleShape,
+                                                )
+                                                .clickable(role = Role.RadioButton) {
+                                                    if (!selected) {
+                                                        performLightToggleHaptic(view, true, hapticsEnabled)
+                                                        playClickSound(view, touchSoundsEnabled)
+                                                        AppPreferences.setWallpaperSwitchMode(mode)
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            BasicText(
+                                                text = label,
+                                                style = TextStyle(
+                                                    color = chipFg,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                ),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (settings.wallpaperSwitchMode == WallpaperSwitchMode.TIMED) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            BasicText(
+                                                text = s.hoursLabel,
+                                                style = TextStyle(colors.contentSecondary, 11.5.sp, FontWeight.Medium),
+                                                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                                            )
+                                            HyperionTextField(
+                                                value = hoursDraft,
+                                                onValueChange = { raw ->
+                                                    hoursDraft = raw.filter { it.isDigit() }.take(2)
+                                                },
+                                                placeholder = "0",
+                                                monospace = true,
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            BasicText(
+                                                text = s.minutesLabel,
+                                                style = TextStyle(colors.contentSecondary, 11.5.sp, FontWeight.Medium),
+                                                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                                            )
+                                            HyperionTextField(
+                                                value = minsDraft,
+                                                onValueChange = { raw ->
+                                                    minsDraft = raw.filter { it.isDigit() }.take(2)
+                                                },
+                                                placeholder = "5",
+                                                monospace = true,
+                                            )
+                                        }
+                                        Column {
+                                            Spacer(Modifier.height(17.dp))
+                                            HyperionButton(
+                                                onClick = {
+                                                    val h = (hoursDraft.toIntOrNull() ?: 0).coerceIn(0, 99)
+                                                    val m = (minsDraft.toIntOrNull() ?: 0).coerceIn(0, 59)
+                                                    val finalM = if (h == 0 && m == 0) 1 else m
+                                                    hoursDraft = h.toString()
+                                                    minsDraft = finalM.toString()
+                                                    AppPreferences.setWallpaperInterval(h, finalM)
+                                                },
+                                                backdrop = backdrop,
+                                                tint = colors.button,
+                                                height = 44.dp,
+                                            ) {
+                                                BasicText(
+                                                    text = s.applyHex,
+                                                    style = TextStyle(contrastOn(colors.button), 13.sp, FontWeight.SemiBold),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    val activeH = settings.wallpaperIntervalHours
+                                    val activeM = settings.wallpaperIntervalMinutes
+                                    val summary = buildString {
+                                        append("Switches every ")
+                                        if (activeH > 0) append("${activeH}h ")
+                                        append("${activeM}m")
+                                    }
+                                    BasicText(
+                                        text = summary,
+                                        style = TextStyle(colors.contentSecondary, 11.5.sp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

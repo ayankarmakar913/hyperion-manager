@@ -354,11 +354,9 @@ object AppPreferences {
             val adjusted = if (idx < cur.activeWallpaperIndex) cur.activeWallpaperIndex - 1 else cur.activeWallpaperIndex
             adjusted.coerceIn(0, nextList.lastIndex)
         }
-        val nextEnabled = if (nextList.isEmpty()) false else cur.wallpaperEnabled
         ed.putString(KEY_WP_LIST, encodeWallpapersJson(nextList))
             .putInt(KEY_WP_INDEX, nextIdx)
-            .putBoolean(KEY_WP_ENABLED, nextEnabled)
-        cur.copy(wallpapers = nextList, activeWallpaperIndex = nextIdx, wallpaperEnabled = nextEnabled)
+        cur.copy(wallpapers = nextList, activeWallpaperIndex = nextIdx)
     }
 
     fun selectWallpaper(index: Int) = update { ed, cur ->
