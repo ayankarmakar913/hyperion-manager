@@ -285,36 +285,37 @@ fun LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (liquidGlass && !frosted) {
+                if (liquidGlass || frosted) {
                     Modifier.drawBackdrop(
                         backdrop = bgBackdrop,
                         shape = { shape },
                         effects = {
                             vibrancy()
-                            if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                            val cBright = if (frosted) settings.frostedBrightness else settings.glassBrightness
+                            val cSat = if (frosted) settings.frostedSaturation else settings.glassSaturation
+                            if (cBright != 0f || cSat != 1f) {
                                 colorControls(
-                                    brightness = settings.glassBrightness,
-                                    saturation = settings.glassSaturation,
+                                    brightness = cBright,
+                                    saturation = cSat,
                                 )
                             }
-                            if (settings.glassBlurDp > 0.1f) {
-                                blur(settings.glassBlurDp.dp.toPx())
+                            val cBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
+                            if (cBlurDp > 0.1f) {
+                                blur(cBlurDp.dp.toPx())
                             }
-                            val lh = settings.glassLensHeightDp * 0.833f
-                            val la = settings.glassLensAmountDp * 0.75f
-                            if (lh > 0.1f && la > 0.1f) {
+                            if (liquidGlass && settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
                                 lens(
-                                    lh.dp.toPx(),
-                                    la.dp.toPx(),
+                                    settings.glassLensHeightDp.dp.toPx(),
+                                    settings.glassLensAmountDp.dp.toPx(),
                                     depthEffect = settings.glassDepthEffect,
                                     chromaticAberration = settings.glassChromaticAberration,
                                 )
                             }
                         },
-                        highlight = { Highlight.Default },
+                        highlight = { Highlight.Default.copy(alpha = if (liquidGlass) 1f else 0f) },
                         shadow = {
                             Shadow(
-                                radius = 12.dp,
+                                radius = if (frosted && !liquidGlass) 8.dp else 12.dp,
                                 color = Color.Black.copy(alpha = if (colors.isLight) 0.08f else 0.30f),
                             )
                         },
@@ -894,12 +895,10 @@ fun LiquidDialogCard(
                     if (baseBlurDp > 0.1f) {
                         blur(baseBlurDp.dp.toPx())
                     }
-                    val dlgLh = settings.glassLensHeightDp * 1.5f
-                    val dlgLa = settings.glassLensAmountDp * 1.333f
-                    if (dlgLh > 0.1f && dlgLa > 0.1f) {
+                    if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
                         lens(
-                            dlgLh.dp.toPx(),
-                            dlgLa.dp.toPx(),
+                            settings.glassLensHeightDp.dp.toPx(),
+                            settings.glassLensAmountDp.dp.toPx(),
                             depthEffect = settings.glassDepthEffect,
                             chromaticAberration = settings.glassChromaticAberration,
                         )

@@ -1,5 +1,6 @@
 package io.github.ayankarmakar913.hyperion.ui.glass
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -24,6 +25,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,12 +34,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
+import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -56,11 +65,60 @@ fun LiquidApplePullToRefresh(
     val density = LocalDensity.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val curHaptics by rememberUpdatedState(hapticsEnabled)
+    val scope = rememberCoroutineScope()
 
     val pullFraction = state.distanceFraction.coerceIn(0f, 1.5f)
     val dragShiftPx = with(density) { 58.dp.toPx() }
     val restingShiftPx = with(density) { 56.dp.toPx() }
+    val maxUpStretchPx = with(density) { 120.dp.toPx() }
+    val upHapticThresholdPx = with(density) { 26.dp.toPx() }
+    val upOverscroll = remember { Animatable(0f) }
     var triggerTicked by remember { mutableStateOf(false) }
+
+    val upElasticConnection = remember(scope, maxUpStretchPx, upHapticThresholdPx) {
+        var upEdgeHapticFired = false
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                val cur = upOverscroll.value
+                if (cur < 0f && available.y > 0f) {
+                    val next = (cur + available.y * 0.6f).coerceAtMost(0f)
+                    val consumedY = (next - cur) / 0.6f
+                    if (next == 0f) upEdgeHapticFired = false
+                    scope.launch { upOverscroll.snapTo(next) }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
+                val next = (upOverscroll.value + available.y * 0.40f).coerceIn(-maxUpStretchPx, 0f)
+                if (!upEdgeHapticFired && abs(next) >= upHapticThresholdPx) {
+                    upEdgeHapticFired = true
+                    performEdgeHaptic(view, curHaptics)
+                }
+                scope.launch { upOverscroll.snapTo(next) }
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                upEdgeHapticFired = false
+                if (upOverscroll.value != 0f) {
+                    upOverscroll.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
+                    )
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     LaunchedEffect(pullFraction, isRefreshing) {
         if (isRefreshing) {
@@ -99,7 +157,7 @@ fun LiquidApplePullToRefresh(
             onRefresh()
         },
         state = state,
-        modifier = modifier,
+        modifier = modifier.nestedScroll(upElasticConnection),
         indicator = {
             AppleRefreshIndicator(
                 isRefreshing = isRefreshing,
@@ -114,7 +172,7 @@ fun LiquidApplePullToRefresh(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationY = contentShiftY },
+                    .graphicsLayer { translationY = contentShiftY + upOverscroll.value },
                 content = content,
             )
         },

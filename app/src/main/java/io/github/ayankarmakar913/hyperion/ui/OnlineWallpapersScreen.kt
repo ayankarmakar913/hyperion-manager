@@ -152,69 +152,17 @@ fun OnlineWallpapersScreen(
     var downloadError by remember { mutableStateOf<String?>(null) }
 
     val activeCat = categories.getOrNull(selectedCategoryIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
-    val density = LocalDensity.current
-    val curHaptics by rememberUpdatedState(hapticsEnabled)
-    val overscrollUp = remember { Animatable(0f) }
-    val maxUpStretchPx = with(density) { 120.dp.toPx() }
-    val upHapticThresholdPx = with(density) { 26.dp.toPx() }
-
-    val upElasticConnection = remember(scope, maxUpStretchPx, upHapticThresholdPx) {
-        var edgeHapticFired = false
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                val cur = overscrollUp.value
-                if (cur < 0f && available.y > 0f) {
-                    val next = (cur + available.y * 0.6f).coerceAtMost(0f)
-                    val consumedY = (next - cur) / 0.6f
-                    if (next == 0f) edgeHapticFired = false
-                    scope.launch { overscrollUp.snapTo(next) }
-                    return Offset(0f, consumedY)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
-                val next = (overscrollUp.value + available.y * 0.40f).coerceIn(-maxUpStretchPx, 0f)
-                if (!edgeHapticFired && abs(next) >= upHapticThresholdPx) {
-                    edgeHapticFired = true
-                    performEdgeHaptic(view, curHaptics)
-                }
-                scope.launch { overscrollUp.snapTo(next) }
-                return Offset(0f, available.y)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                edgeHapticFired = false
-                if (overscrollUp.value != 0f) {
-                    overscrollUp.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
-                    )
-                }
-                return Velocity.Zero
-            }
-        }
-    }
 
     HyperionPullToRefresh(
         isRefreshing = loadingCategories || loadingItems,
         onRefresh = onRefresh,
         topInset = topClearance,
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(upElasticConnection),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .graphicsLayer { translationY = overscrollUp.value }
                 .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -642,7 +590,7 @@ fun OnlineCategoryBottomBar(
     val barLensH = settings.glassLensHeightDp
     val barLensAmt = settings.glassLensAmountDp
     val pillLensH = settings.glassLensHeightDp
-    val pillLensAmt = settings.glassLensAmountDp * 0.75f
+    val pillLensAmt = settings.glassLensAmountDp
     val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
     val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect

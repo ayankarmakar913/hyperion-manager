@@ -128,7 +128,7 @@ fun LiquidBottomTabs(
     val barLensH = settings.glassLensHeightDp
     val barLensAmt = settings.glassLensAmountDp
     val pillLensH = settings.glassLensHeightDp
-    val pillLensAmt = settings.glassLensAmountDp * 0.75f
+    val pillLensAmt = settings.glassLensAmountDp
     val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
     val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect

@@ -186,51 +186,51 @@ fun HyperionCard(
             .fillMaxWidth()
             .then(
                 when {
-                    liquidGlass && !frosted -> Modifier
+                    liquidGlass || frosted -> Modifier
                         .drawBackdrop(
                             backdrop = bgBackdrop,
                             shape = { shape },
                             effects = {
                                 vibrancy()
-                                if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                                val cBright = if (frosted) settings.frostedBrightness else settings.glassBrightness
+                                val cSat = if (frosted) settings.frostedSaturation else settings.glassSaturation
+                                if (cBright != 0f || cSat != 1f) {
                                     colorControls(
-                                        brightness = settings.glassBrightness,
-                                        saturation = settings.glassSaturation,
+                                        brightness = cBright,
+                                        saturation = cSat,
                                     )
                                 }
-                                if (settings.glassBlurDp > 0.1f) {
-                                    blur(settings.glassBlurDp.dp.toPx())
+                                val cBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
+                                if (cBlurDp > 0.1f) {
+                                    blur(cBlurDp.dp.toPx())
                                 }
-                                val lh = settings.glassLensHeightDp * 0.833f
-                                val la = settings.glassLensAmountDp * 0.75f
-                                if (lh > 0.1f && la > 0.1f) {
+                                if (liquidGlass && settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
                                     lens(
-                                        lh.dp.toPx(),
-                                        la.dp.toPx(),
+                                        settings.glassLensHeightDp.dp.toPx(),
+                                        settings.glassLensAmountDp.dp.toPx(),
                                         depthEffect = settings.glassDepthEffect,
                                         chromaticAberration = settings.glassChromaticAberration,
                                     )
                                 }
                             },
-                            highlight = { Highlight.Default },
+                            highlight = { Highlight.Default.copy(alpha = if (liquidGlass) 1f else 0f) },
                             shadow = {
                                 Shadow(
-                                    radius = 12.dp,
+                                    radius = if (frosted && !liquidGlass) 8.dp else 12.dp,
                                     color = Color.Black.copy(alpha = if (colors.isLight) 0.08f else 0.30f),
                                 )
                             },
                             onDrawSurface = { drawRect(colors.cardSurface) },
                         )
-                        .border(0.75.dp, colors.cardBorder, shape)
+                        .border(
+                            width = if (frosted || amoled) 1.dp else 0.75.dp,
+                            color = colors.cardBorder,
+                            shape = shape,
+                        )
                     else -> Modifier
                         .then(
-                            if (colors.isLight && (liquidGlass || frosted)) {
-                                Modifier.shadow(
-                                    elevation = if (frosted) 8.dp else 4.dp,
-                                    shape = shape,
-                                    ambientColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
-                                    spotColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
-                                )
+                            if (colors.isLight && amoled) {
+                                Modifier
                             } else {
                                 Modifier
                             }
@@ -238,9 +238,9 @@ fun HyperionCard(
                         .clip(shape)
                         .background(colors.cardSurface, shape)
                         .then(
-                            if (liquidGlass || frosted || amoled) {
+                            if (amoled) {
                                 Modifier.border(
-                                    width = if (frosted || amoled) 1.dp else 0.75.dp,
+                                    width = 1.dp,
                                     color = colors.cardBorder,
                                     shape = shape,
                                 )
@@ -747,21 +747,44 @@ fun HyperionButton(
         val colors = LocalHyperionColors.current
         val frosted = LocalFrostedGlassEnabled.current
         val amoled = LocalAmoledEnabled.current
+        val settings = LocalAppSettings.current
+        val fAlpha = settings.frostedTintAlpha.coerceIn(0.10f, 0.90f)
         val bg = when {
             tint.isSpecified -> tint
-            frosted && colors.isLight -> Color.White.copy(alpha = 0.62f)
-            frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = 0.56f)
+            frosted && colors.isLight -> Color.White.copy(alpha = (fAlpha + 0.06f).coerceIn(0.12f, 0.92f))
+            frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = fAlpha)
             amoled -> Color(0xFF141418)
             colors.isLight -> Color(0xFFE5E5EA)
             else -> Color(0xFF2C2C2E)
         }
+        val useBackdrop = frosted && !tint.isSpecified
         val fg = if (tint.isSpecified) contrastOn(bg) else colors.content
         MiuixButton(
             onClick = hapticClick,
             modifier = modifier
                 .alpha(if (enabled) 1f else 0.55f)
                 .then(
-                    if ((frosted || amoled) && !tint.isSpecified) {
+                    if (useBackdrop) {
+                        Modifier
+                            .drawBackdrop(
+                                backdrop = backdrop,
+                                shape = { CircleShape },
+                                effects = {
+                                    vibrancy()
+                                    if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                        colorControls(
+                                            brightness = settings.frostedBrightness,
+                                            saturation = settings.frostedSaturation,
+                                        )
+                                    }
+                                    if (settings.frostedBlurDp > 0.1f) {
+                                        blur(settings.frostedBlurDp.dp.toPx())
+                                    }
+                                },
+                                onDrawSurface = { drawRect(bg) },
+                            )
+                            .border(0.75.dp, colors.cardBorder, CircleShape)
+                    } else if (amoled && !tint.isSpecified) {
                         Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
                     } else {
                         Modifier
@@ -772,8 +795,8 @@ fun HyperionButton(
             minWidth = 0.dp,
             minHeight = height,
             colors = MiuixButtonDefaults.buttonColors(
-                color = bg,
-                disabledColor = bg.copy(alpha = 0.5f),
+                color = if (useBackdrop) Color.Transparent else bg,
+                disabledColor = if (useBackdrop) Color.Transparent else bg.copy(alpha = 0.5f),
                 contentColor = fg,
                 disabledContentColor = fg.copy(alpha = 0.6f),
             ),
@@ -817,9 +840,12 @@ fun HyperionIconButton(
         val colors = LocalHyperionColors.current
         val frosted = LocalFrostedGlassEnabled.current
         val amoled = LocalAmoledEnabled.current
+        val settings = LocalAppSettings.current
+        val bgBackdrop = LocalAppBackdrop.current
+        val fAlpha = settings.frostedTintAlpha.coerceIn(0.10f, 0.90f)
         val bg = when {
-            frosted && colors.isLight -> Color.White.copy(alpha = 0.58f)
-            frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = 0.54f)
+            frosted && colors.isLight -> Color.White.copy(alpha = (fAlpha + 0.02f).coerceIn(0.10f, 0.92f))
+            frosted && !colors.isLight -> Color(0xFF282A33).copy(alpha = (fAlpha - 0.02f).coerceIn(0.10f, 0.90f))
             amoled -> Color(0xFF141418)
             colors.isLight -> Color(0xFFEBEBF0)
             else -> Color(0xFF2C2C2E)
@@ -827,11 +853,32 @@ fun HyperionIconButton(
         MiuixIconButton(
             onClick = hapticClick,
             modifier = modifier.then(
-                if (frosted || amoled) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
-                else Modifier
+                when {
+                    frosted -> Modifier
+                        .drawBackdrop(
+                            backdrop = bgBackdrop,
+                            shape = { CircleShape },
+                            effects = {
+                                vibrancy()
+                                if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                    colorControls(
+                                        brightness = settings.frostedBrightness,
+                                        saturation = settings.frostedSaturation,
+                                    )
+                                }
+                                if (settings.frostedBlurDp > 0.1f) {
+                                    blur(settings.frostedBlurDp.dp.toPx())
+                                }
+                            },
+                            onDrawSurface = { drawRect(bg) },
+                        )
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                    amoled -> Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
+                    else -> Modifier
+                }
             ),
             enabled = enabled,
-            backgroundColor = bg,
+            backgroundColor = if (frosted) Color.Transparent else bg,
             cornerRadius = size / 2,
             minHeight = size,
             minWidth = size,
@@ -1095,9 +1142,12 @@ fun HyperionPullToRefresh(
         val triggerPx = with(density) { 68.dp.toPx() }
         val restingPx = with(density) { 56.dp.toPx() }
         val maxDragPx = with(density) { 108.dp.toPx() }
+        val maxUpStretchPx = with(density) { 120.dp.toPx() }
+        val upHapticThresholdPx = with(density) { 26.dp.toPx() }
         val indicatorSize = 36.dp
         val indicatorSizePx = with(density) { indicatorSize.toPx() }
         val pullOffset = remember { Animatable(0f) }
+        val upOverscroll = remember { Animatable(0f) }
         var crossedTrigger by remember { mutableStateOf(false) }
 
         LaunchedEffect(isRefreshing) {
@@ -1112,10 +1162,20 @@ fun HyperionPullToRefresh(
         }
 
         val nestedScroll = remember {
+            var upEdgeHapticFired = false
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    // Recover upward elastic stretch first before triggering pull-to-refresh
+                    if (available.y > 0f && upOverscroll.value < 0f) {
+                        val next = (upOverscroll.value + available.y * 0.6f).coerceAtMost(0f)
+                        val consumedY = (next - upOverscroll.value) / 0.6f
+                        if (next == 0f) upEdgeHapticFired = false
+                        scope.launch { upOverscroll.snapTo(next) }
+                        return Offset(0f, consumedY)
+                    }
                     // Only collapse pull offset when scrolling back up; NEVER lock scrolling while refreshing
-                    if (source == NestedScrollSource.UserInput && available.y < 0f && !curRefreshing && pullOffset.value > 0f) {
+                    if (available.y < 0f && !curRefreshing && pullOffset.value > 0f) {
                         val consumed = available.y.coerceAtLeast(-pullOffset.value)
                         val next = (pullOffset.value + consumed).coerceAtLeast(0f)
                         if (next < triggerPx * 0.85f) crossedTrigger = false
@@ -1130,7 +1190,8 @@ fun HyperionPullToRefresh(
                     available: Offset,
                     source: NestedScrollSource,
                 ): Offset {
-                    if (source == NestedScrollSource.UserInput && available.y > 0f && !curRefreshing) {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    if (available.y > 0f && !curRefreshing) {
                         chromeState?.show()
                         val next = (pullOffset.value + available.y * 0.52f).coerceIn(0f, maxDragPx)
                         if (next >= triggerPx && !crossedTrigger) {
@@ -1140,10 +1201,20 @@ fun HyperionPullToRefresh(
                         scope.launch { pullOffset.snapTo(next) }
                         return Offset(0f, available.y)
                     }
+                    if (available.y < 0f) {
+                        val next = (upOverscroll.value + available.y * 0.40f).coerceIn(-maxUpStretchPx, 0f)
+                        if (!upEdgeHapticFired && kotlin.math.abs(next) >= upHapticThresholdPx) {
+                            upEdgeHapticFired = true
+                            performEdgeHaptic(view, hapticsEnabled)
+                        }
+                        scope.launch { upOverscroll.snapTo(next) }
+                        return Offset(0f, available.y)
+                    }
                     return Offset.Zero
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
+                    upEdgeHapticFired = false
                     if (!curRefreshing) {
                         if (pullOffset.value >= triggerPx) {
                             chromeState?.show()
@@ -1152,6 +1223,17 @@ fun HyperionPullToRefresh(
                         } else if (pullOffset.value > 0f) {
                             pullOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
                         }
+                    }
+                    return Velocity.Zero
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    upEdgeHapticFired = false
+                    if (upOverscroll.value != 0f) {
+                        upOverscroll.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
+                        )
                     }
                     return Velocity.Zero
                 }
@@ -1168,7 +1250,7 @@ fun HyperionPullToRefresh(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationY = pullOffset.value },
+                    .graphicsLayer { translationY = pullOffset.value + upOverscroll.value },
                 content = content,
             )
             if (showIndicator) {
