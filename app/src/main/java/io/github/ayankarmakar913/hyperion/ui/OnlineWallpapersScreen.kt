@@ -9,7 +9,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -51,7 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -375,7 +381,10 @@ fun OnlineCategoryBottomBar(
 
     val pos = remember(count) { Animatable(safeIndex.toFloat()) }
     var dragging by remember { mutableStateOf(false) }
+    var viewportWidthPx by remember { mutableFloatStateOf(0f) }
     val scrollState = rememberScrollState()
+    val hitSlopPx = with(density) { 10.dp.toPx() }
+    val edgeMarginPx = with(density) { 44.dp.toPx() }
 
     val curEnabled by rememberUpdatedState(enabled)
     val curSafeIndex by rememberUpdatedState(safeIndex)
@@ -470,60 +479,79 @@ fun OnlineCategoryBottomBar(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
+                .onSizeChanged { viewportWidthPx = it.width.toFloat() }
                 .horizontalScroll(scrollState),
         ) {
             Box(
                 modifier = Modifier
                     .width(slotWidthDp * count)
                     .fillMaxHeight()
-                    .pointerInput(count, slotWidthPx, isLtr) {
-                        var lastTickIdx = curSafeIndex
-                        detectHorizontalDragGestures(
-                            onDragStart = { startOffset ->
-                                if (!curEnabled) return@detectHorizontalDragGestures
-                                dragging = true
-                                val xEff = if (isLtr) startOffset.x else (slotWidthPx * count - startOffset.x)
-                                val jump = (xEff / slotWidthPx - 0.5f).coerceIn(0f, (count - 1).toFloat())
-                                lastTickIdx = jump.roundToInt().coerceIn(0, count - 1)
-                                scope.launch { pos.snapTo(jump) }
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                if (!curEnabled || !dragging) return@detectHorizontalDragGestures
+                    .pointerInput(count, slotWidthPx, isLtr, hitSlopPx, edgeMarginPx) {
+                        awaitEachGesture {
+                            if (!curEnabled) return@awaitEachGesture
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val xEff = if (isLtr) down.position.x else (slotWidthPx * count - down.position.x)
+                            val pillStart = pos.value * slotWidthPx - hitSlopPx
+                            val pillEnd = (pos.value + 1f) * slotWidthPx + hitSlopPx
+                            // Outside the active pill: do NOT consume so horizontalScroll scrolls the bar sideways freely
+                            if (xEff !in pillStart..pillEnd) return@awaitEachGesture
+
+                            val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
                                 change.consume()
-                                val delta = (dragAmount / slotWidthPx) * if (isLtr) 1f else -1f
-                                val next = (pos.value + delta).coerceIn(0f, (count - 1).toFloat())
-                                val hovered = next.roundToInt().coerceIn(0, count - 1)
+                            } ?: return@awaitEachGesture
+
+                            dragging = true
+                            var lastTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
+                            var curPos = pos.value
+
+                            fun moveBy(dx: Float) {
+                                val delta = (dx / slotWidthPx) * if (isLtr) 1f else -1f
+                                curPos = (curPos + delta).coerceIn(0f, (count - 1).toFloat())
+                                val hovered = curPos.roundToInt().coerceIn(0, count - 1)
                                 if (hovered != lastTickIdx) {
                                     lastTickIdx = hovered
                                     performLightToggleHaptic(view, true, hapticsEnabled)
                                 }
-                                scope.launch { pos.snapTo(next) }
-                            },
-                            onDragEnd = {
-                                if (!dragging) return@detectHorizontalDragGestures
-                                dragging = false
-                                val targetIdx = pos.value.roundToInt().coerceIn(0, count - 1)
-                                scope.launch {
-                                    pos.animateTo(
-                                        targetValue = targetIdx.toFloat(),
-                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-                                    )
+                                // Auto-scroll bar horizontally when dragging pill close to viewport edges
+                                if (viewportWidthPx > 1f) {
+                                    val pillCenterPx = (curPos + 0.5f) * slotWidthPx
+                                    val viewLeft = scrollState.value.toFloat()
+                                    val viewRight = viewLeft + viewportWidthPx
+                                    val scrollDelta = when {
+                                        pillCenterPx > viewRight - edgeMarginPx ->
+                                            (pillCenterPx - (viewRight - edgeMarginPx)) * 0.28f
+                                        pillCenterPx < viewLeft + edgeMarginPx ->
+                                            (pillCenterPx - (viewLeft + edgeMarginPx)) * 0.28f
+                                        else -> 0f
+                                    }
+                                    if (scrollDelta != 0f) {
+                                        scrollState.dispatchRawDelta(scrollDelta)
+                                    }
                                 }
-                                if (targetIdx != curSafeIndex) {
-                                    playClickSound(view, soundEnabled)
-                                    curOnSelect(targetIdx)
+                                scope.launch { pos.snapTo(curPos) }
+                            }
+
+                            moveBy(slop.positionChange().x)
+                            val finished = horizontalDrag(slop.id) { change ->
+                                val dx = change.positionChange().x
+                                if (dx != 0f) {
+                                    change.consume()
+                                    moveBy(dx)
                                 }
-                            },
-                            onDragCancel = {
-                                dragging = false
-                                scope.launch {
-                                    pos.animateTo(
-                                        targetValue = curSafeIndex.toFloat(),
-                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-                                    )
-                                }
-                            },
-                        )
+                            }
+                            dragging = false
+                            val targetIdx = if (finished) curPos.roundToInt().coerceIn(0, count - 1) else curSafeIndex
+                            scope.launch {
+                                pos.animateTo(
+                                    targetValue = targetIdx.toFloat(),
+                                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                                )
+                            }
+                            if (finished && targetIdx != curSafeIndex) {
+                                playClickSound(view, soundEnabled)
+                                curOnSelect(targetIdx)
+                            }
+                        }
                     },
             ) {
                 // Resting frosted pill (NO static lens bending!) or Miuix accent pill
