@@ -7,6 +7,7 @@ Hyperion Manager reads this directory dynamically via the GitHub API — any new
 - `abstract/`
 - `amoled/`
 - `anime/`
+- `gaming/`
 - `landscape/`
 - `minimal/`
 - `nature/`
