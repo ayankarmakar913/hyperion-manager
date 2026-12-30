@@ -276,6 +276,89 @@ fun HyperionCollapsibleCard(
     }
 }
 
+/**
+ * Scrollable column with iOS/HyperOS-style dual-edge elastic rubber-band stretch
+ * that works even when content fits entirely on screen (scrollState.maxValue == 0).
+ */
+@Composable
+fun HyperionElasticColumn(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val hapticsEnabled by rememberUpdatedState(LocalHapticsEnabled.current)
+    val scrollState = rememberScrollState()
+    val overscroll = remember { Animatable(0f) }
+    val maxStretchPx = with(density) { 120.dp.toPx() }
+    val hapticThresholdPx = with(density) { 26.dp.toPx() }
+
+    val connection = remember(scope, maxStretchPx, hapticThresholdPx) {
+        var edgeHapticFired = false
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                val cur = overscroll.value
+                if (cur == 0f || available.y == 0f) return Offset.Zero
+                val pullingBack = (cur > 0f && available.y < 0f) || (cur < 0f && available.y > 0f)
+                if (!pullingBack) return Offset.Zero
+                val next = cur + available.y * 0.6f
+                val clamped = if (cur > 0f) next.coerceAtLeast(0f) else next.coerceAtMost(0f)
+                val consumedY = (clamped - cur) / 0.6f
+                if (clamped == 0f) edgeHapticFired = false
+                scope.launch { overscroll.snapTo(clamped) }
+                return Offset(0f, consumedY)
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+                val resistance = 0.40f
+                val next = (overscroll.value + available.y * resistance).coerceIn(-maxStretchPx, maxStretchPx)
+                if (!edgeHapticFired && kotlin.math.abs(next) >= hapticThresholdPx) {
+                    edgeHapticFired = true
+                    performEdgeHaptic(view, hapticsEnabled)
+                }
+                scope.launch { overscroll.snapTo(next) }
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                edgeHapticFired = false
+                if (overscroll.value != 0f) {
+                    overscroll.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
+                    )
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(connection),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .graphicsLayer { translationY = overscroll.value }
+                .padding(contentPadding),
+            verticalArrangement = verticalArrangement,
+            content = content,
+        )
+    }
+}
+
 @Composable
 fun HyperionSlider(
     value: Float,

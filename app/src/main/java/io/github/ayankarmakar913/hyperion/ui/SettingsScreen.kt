@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,6 +69,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionElasticColumn
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionRadioRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
@@ -116,12 +118,11 @@ fun SettingsScreen(
         }
     }
 
-    Column(
+    HyperionElasticColumn(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 36.dp),
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Appearance (collapsible, closed by default)

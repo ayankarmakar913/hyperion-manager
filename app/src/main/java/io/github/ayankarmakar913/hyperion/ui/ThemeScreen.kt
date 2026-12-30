@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,7 +61,9 @@ import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.WallpaperSwitchMode
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionElasticColumn
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSlider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
@@ -116,12 +119,11 @@ fun ThemeScreen(
         }
     }
 
-    Column(
+    HyperionElasticColumn(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 36.dp),
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Custom Wallpapers & Multi-Wallpaper Switching
@@ -244,14 +246,27 @@ fun ThemeScreen(
                     }
                 }
             }
+        }
 
-            HyperionDivider()
-
-            // Dim & Blur sliders (Liquid Glass capsule head-chip + glass bar in Liquid Glass mode)
+        // 2. Wallpaper Settings (Dim, Blur & Switching — collapsed by default)
+        val switchLabel = when (settings.wallpaperSwitchMode) {
+            WallpaperSwitchMode.MANUAL -> s.wpSwitchManual
+            WallpaperSwitchMode.ON_OPEN -> s.wpSwitchOnOpen
+            WallpaperSwitchMode.TIMED -> buildString {
+                if (settings.wallpaperIntervalHours > 0) append("${settings.wallpaperIntervalHours}h ")
+                append("${settings.wallpaperIntervalMinutes}m")
+            }
+        }
+        val wpSettingsSummary = "${s.wallpaperDim} ${(settings.wallpaperDim * 100f).roundToInt()}% • ${s.wallpaperBlur} ${settings.wallpaperBlur.roundToInt()} dp • $switchLabel"
+        HyperionCollapsibleCard(
+            title = "Wallpaper Settings",
+            subtitle = wpSettingsSummary,
+            initiallyExpanded = false,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 HyperionSlider(
@@ -277,7 +292,7 @@ fun ThemeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                        .padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     BasicText(
@@ -404,9 +419,12 @@ fun ThemeScreen(
             }
         }
 
-        // 2. Colors
-        HyperionSectionTitle(s.sectionColors)
-        HyperionCard {
+        // 3. Colors (collapsed by default)
+        HyperionCollapsibleCard(
+            title = s.sectionColors,
+            subtitle = "Toggle, accent & active tab colors",
+            initiallyExpanded = false,
+        ) {
             ColorPickerSection(
                 title = s.toggleColor,
                 selectedHex = settings.toggleColorHex,
