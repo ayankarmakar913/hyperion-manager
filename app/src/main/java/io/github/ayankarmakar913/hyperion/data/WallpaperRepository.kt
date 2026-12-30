@@ -12,7 +12,14 @@ import android.util.LruCache
 import android.view.Display
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -36,6 +43,96 @@ data class LocalWallpaperEntry(
     val uri: Uri,
     val group: String,
 )
+
+data class WallpaperImportState(
+    val active: Boolean = false,
+    val folderName: String = "",
+    val discovered: Int = 0,
+    val processed: Int = 0,
+    val added: Int = 0,
+    val duplicates: Int = 0,
+    val finishedMessage: String? = null,
+)
+
+/**
+ * App-scoped live wallpaper folder importer so users can leave ThemeScreen immediately
+ * and watch photos appear in Selected Wallpapers in real time.
+ */
+object WallpaperImportController {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    private val _state = MutableStateFlow(WallpaperImportState())
+    val state: StateFlow<WallpaperImportState> = _state.asStateFlow()
+
+    fun dismissNotice() {
+        if (!_state.value.active) {
+            _state.value = WallpaperImportState()
+        }
+    }
+
+    fun startFolderImport(context: Context, treeUri: Uri) {
+        val appCtx = context.applicationContext
+        job?.cancel()
+        _state.value = WallpaperImportState(active = true, folderName = "Scanning…")
+        job = scope.launch {
+            var folderName = "Folder"
+            var discovered = 0
+            var processed = 0
+            var added = 0
+            var duplicates = 0
+            try {
+                WallpaperRepository.streamFolderImport(
+                    context = appCtx,
+                    treeUri = treeUri,
+                    onFolderResolved = { name ->
+                        folderName = name
+                        _state.value = _state.value.copy(folderName = name)
+                    },
+                    onDiscovered = { total ->
+                        discovered = total
+                        _state.value = _state.value.copy(discovered = total)
+                    },
+                    onItemImported = { addedName, isDup ->
+                        processed++
+                        if (addedName != null) {
+                            added++
+                            AppPreferences.addWallpapers(listOf(addedName))
+                        } else if (isDup) {
+                            duplicates++
+                        }
+                        _state.value = _state.value.copy(
+                            processed = processed,
+                            added = added,
+                            duplicates = duplicates,
+                        )
+                    },
+                )
+                val msg = when {
+                    discovered == 0 -> "No supported images found in \"$folderName\"."
+                    added == 0 && duplicates > 0 -> "All $duplicates wallpaper(s) in \"$folderName\" were already saved."
+                    added > 0 && duplicates > 0 -> "Added $added from \"$folderName\" ($duplicates duplicate(s) skipped)."
+                    added > 0 -> "Added $added wallpaper(s) from \"$folderName\"."
+                    else -> "No new images imported from \"$folderName\"."
+                }
+                _state.value = WallpaperImportState(
+                    active = false,
+                    folderName = folderName,
+                    discovered = discovered,
+                    processed = processed,
+                    added = added,
+                    duplicates = duplicates,
+                    finishedMessage = msg,
+                )
+            } catch (_: Exception) {
+                _state.value = WallpaperImportState(
+                    active = false,
+                    folderName = folderName,
+                    finishedMessage = "Could not finish importing \"$folderName\".",
+                )
+            }
+        }
+    }
+}
 
 /**
  * Stores imported custom wallpapers inside internal app storage (filesDir/wallpapers)
@@ -260,6 +357,141 @@ object WallpaperRepository {
 
         walk(rootDocId, rootName, 0)
         rootName to collected
+    }
+
+    /**
+     * Streams images from a SAF folder tree and imports each photo live one-by-one so callers
+     * can update UI immediately without waiting for the entire directory scan to complete.
+     */
+    suspend fun streamFolderImport(
+        context: Context,
+        treeUri: Uri,
+        maxDepth: Int = 3,
+        onFolderResolved: (String) -> Unit,
+        onDiscovered: (Int) -> Unit,
+        onItemImported: (addedName: String?, isDuplicate: Boolean) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val appCtx = context.applicationContext
+        val dir = wallpaperDir(appCtx)
+        val resolver = appCtx.contentResolver
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return@withContext
+
+        val rootName = runCatching {
+            val rootUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+            resolver.query(
+                rootUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.trim() else null
+            }
+        }.getOrNull().orEmpty().ifBlank {
+            rootDocId.substringAfterLast(':').substringAfterLast('/').ifBlank { "Folder" }
+        }
+        onFolderResolved(rootName)
+
+        val screen = getDeviceScreenBounds(appCtx)
+        val hashToName = mutableMapOf<String, String>()
+        synchronized(indexLock) {
+            val hashIndex = readHashIndexLocked(appCtx)
+            for (name in AppPreferences.settings.value.wallpapers) {
+                val existingHash = hashIndex.optString(name).orEmpty()
+                val f = fileFor(appCtx, name)
+                if (f.exists() && existingHash.isNotEmpty()) {
+                    hashToName[existingHash] = name
+                }
+            }
+        }
+
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        var discoveredCount = 0
+        var seq = 0
+
+        fun importOne(uri: Uri, groupLabel: String) {
+            var addedName: String? = null
+            var isDup = false
+            runCatching {
+                val rawBytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching
+                val rawHash = sha256Hex(rawBytes)
+                if (hashToName.containsKey(rawHash)) {
+                    isDup = true
+                    return@runCatching
+                }
+                val bmp = decodeScaledBitmap(appCtx, uri, screen) ?: return@runCatching
+                val name = "wp_${System.currentTimeMillis()}_${seq++}.jpg"
+                val outFile = File(dir, name)
+                FileOutputStream(outFile).use { fos ->
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                }
+                bmp.recycle()
+                if (outFile.exists() && outFile.length() > 0L) {
+                    hashToName[rawHash] = name
+                    synchronized(indexLock) {
+                        val hashIndex = readHashIndexLocked(appCtx)
+                        hashIndex.put(name, rawHash)
+                        writeHashIndexLocked(appCtx, hashIndex)
+                        val metaIndex = readMetaIndexLocked(appCtx)
+                        metaIndex.put(
+                            name,
+                            JSONObject()
+                                .put("origin", ORIGIN_LOCAL)
+                                .put("group", groupLabel.trim().ifBlank { DEFAULT_LOCAL_GROUP }),
+                        )
+                        writeMetaIndexLocked(appCtx, metaIndex)
+                    }
+                    addedName = name
+                }
+            }
+            onItemImported(addedName, isDup)
+        }
+
+        fun walkAndImport(parentDocId: String, groupLabel: String, depth: Int) {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+            val subDirs = mutableListOf<Pair<String, String>>()
+            val filesHere = mutableListOf<Uri>()
+            runCatching {
+                resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    while (cursor.moveToNext()) {
+                        val docId = if (idCol >= 0) cursor.getString(idCol).orEmpty() else continue
+                        val displayName = if (nameCol >= 0) cursor.getString(nameCol).orEmpty().trim() else ""
+                        if (displayName.startsWith(".")) continue
+                        val mime = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else ""
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (depth < maxDepth) {
+                                val childLabel = if (displayName.isNotEmpty()) "$groupLabel / $displayName" else groupLabel
+                                subDirs.add(docId to childLabel)
+                            }
+                        } else {
+                            val ext = displayName.substringAfterLast('.', "").lowercase()
+                            if (mime.startsWith("image/", ignoreCase = true) || ext in IMAGE_EXTS) {
+                                filesHere.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
+                            }
+                        }
+                    }
+                }
+            }
+            if (filesHere.isNotEmpty()) {
+                discoveredCount += filesHere.size
+                onDiscovered(discoveredCount)
+                for (uri in filesHere) {
+                    importOne(uri, groupLabel)
+                }
+            }
+            subDirs.sortedBy { it.second.lowercase() }.forEach { (subId, subLabel) ->
+                walkAndImport(subId, subLabel, depth + 1)
+            }
+        }
+
+        walkAndImport(rootDocId, rootName, 0)
     }
 
     suspend fun importWallpapers(context: Context, uris: List<Uri>): List<String> =

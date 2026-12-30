@@ -60,18 +60,19 @@ fun HyperionTheme(content: @Composable () -> Unit) {
     val frosted = settings.frostedGlassEnabled
     val pureLiquidGlass = settings.liquidGlassEnabled && !frosted
     val systemDark = isSystemInDarkTheme()
-    val isDark = if (pureLiquidGlass) {
-        true
-    } else {
-        when (settings.themeMode) {
-            ThemeMode.SYSTEM -> systemDark
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-        }
+    val isDark = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
     }
 
-    val base = if (isDark) DarkGlassColors else LightGlassColors
-    val amoled = !pureLiquidGlass && isDark && settings.amoledEnabled
+    // Background follows Theme Mode & AMOLED Black across ALL modes (visible when no wallpaper is selected)
+    val amoledBg = isDark && settings.amoledEnabled
+    // Pure Liquid Glass keeps options/tabs untinted; text follows wallpaper (light on dimmed wall) or background
+    val uiIsDark = if (pureLiquidGlass && settings.activeWallpaperFile != null) true else isDark
+    val base = if (uiIsDark) DarkGlassColors else LightGlassColors
+    // AMOLED only affects options/tabs in plain Miuix (never in Liquid Glass or Frosted Glass)
+    val amoledControls = !settings.liquidGlassEnabled && !frosted && amoledBg
     val button = parseHexColor(settings.buttonColorHex, parseHexColor(DEFAULT_BUTTON_COLOR_HEX, HyperionAccent))
     val accent = parseHexColor(settings.accentColorHex, parseHexColor(DEFAULT_ACCENT_COLOR_HEX, Color(0xFF007AFF)))
     val toggle = parseHexColor(settings.toggleColorHex, parseHexColor(DEFAULT_TOGGLE_COLOR_HEX, HyperionGreen))
@@ -80,61 +81,58 @@ fun HyperionTheme(content: @Composable () -> Unit) {
 
     val fAlpha = settings.frostedTintAlpha.coerceIn(0.10f, 0.90f)
     val resolvedColors = base.copy(
+        isLight = !uiIsDark,
         accent = accent,
         button = button,
         toggle = toggle,
         activeTab = activeTab,
         background = when {
-            pureLiquidGlass -> Color(0xFF111113)
-            amoled -> Color(0xFF000000)
+            amoledBg -> Color(0xFF000000)
             frosted && !isDark -> Color(0xFFECEFF5)
-            frosted && isDark -> Color(0xFF111113)
             isDark -> Color(0xFF111113)
             else -> Color(0xFFF7F7F7)
         },
         cardSurface = when {
             pureLiquidGlass -> Color.Transparent
-            amoled && frosted -> Color(0xFF000000).copy(alpha = (fAlpha + 0.10f).coerceIn(0.12f, 0.92f))
-            amoled -> Color(0xFF000000)
-            frosted && !isDark -> Color(0xFFFFFFFF).copy(alpha = (fAlpha + 0.06f).coerceIn(0.12f, 0.92f))
-            frosted && isDark -> Color(0xFF202026).copy(alpha = fAlpha)
-            isDark -> Color(0xFF1E1E22)
+            frosted && !uiIsDark -> Color(0xFFFFFFFF).copy(alpha = (fAlpha + 0.06f).coerceIn(0.12f, 0.92f))
+            frosted && uiIsDark -> Color(0xFF202026).copy(alpha = fAlpha)
+            amoledControls -> Color(0xFF000000)
+            uiIsDark -> Color(0xFF1E1E22)
             else -> Color(0xFFFFFFFF)
         },
         cardBorder = when {
-            pureLiquidGlass -> Color.White.copy(alpha = 0.16f)
-            amoled && frosted -> Color.White.copy(alpha = 0.24f)
-            amoled -> Color.White.copy(alpha = 0.20f)
-            frosted && !isDark -> Color.White.copy(alpha = 0.72f)
-            frosted && isDark -> Color.White.copy(alpha = 0.22f)
+            pureLiquidGlass && uiIsDark -> Color.White.copy(alpha = 0.16f)
+            pureLiquidGlass && !uiIsDark -> Color.Black.copy(alpha = 0.12f)
+            frosted && !uiIsDark -> Color.White.copy(alpha = 0.72f)
+            frosted && uiIsDark -> Color.White.copy(alpha = 0.22f)
+            amoledControls -> Color.White.copy(alpha = 0.20f)
             else -> Color.Transparent
         },
         chromeSurface = when {
             pureLiquidGlass -> Color.Transparent
-            amoled && frosted -> Color(0xFF000000).copy(alpha = fAlpha)
-            amoled -> Color(0xFF000000).copy(alpha = 0.96f)
-            frosted && !isDark -> Color.White.copy(alpha = (fAlpha + 0.02f).coerceIn(0.10f, 0.92f))
-            frosted && isDark -> Color(0xFF202026).copy(alpha = (fAlpha - 0.02f).coerceIn(0.08f, 0.90f))
+            frosted && !uiIsDark -> Color.White.copy(alpha = (fAlpha + 0.02f).coerceIn(0.10f, 0.92f))
+            frosted && uiIsDark -> Color(0xFF202026).copy(alpha = (fAlpha - 0.02f).coerceIn(0.08f, 0.90f))
+            amoledControls -> Color(0xFF000000).copy(alpha = 0.96f)
             else -> base.chromeSurface
         },
         dialogSurface = when {
-            pureLiquidGlass -> Color.Black.copy(alpha = 0.28f)
-            amoled && frosted -> Color(0xFF000000).copy(alpha = (fAlpha + 0.16f).coerceIn(0.16f, 0.94f))
-            amoled -> Color(0xFF000000)
-            frosted && !isDark -> Color(0xFFFAFAFC).copy(alpha = (fAlpha + 0.12f).coerceIn(0.16f, 0.94f))
-            frosted && isDark -> Color(0xFF202026).copy(alpha = (fAlpha + 0.08f).coerceIn(0.14f, 0.94f))
+            pureLiquidGlass && uiIsDark -> Color.Black.copy(alpha = 0.28f)
+            pureLiquidGlass && !uiIsDark -> Color.White.copy(alpha = 0.42f)
+            frosted && !uiIsDark -> Color(0xFFFAFAFC).copy(alpha = (fAlpha + 0.12f).coerceIn(0.16f, 0.94f))
+            frosted && uiIsDark -> Color(0xFF202026).copy(alpha = (fAlpha + 0.08f).coerceIn(0.14f, 0.94f))
+            amoledControls -> Color(0xFF000000)
             else -> base.dialogSurface
         },
         fieldSurface = when {
-            amoled -> Color.White.copy(alpha = 0.08f)
-            frosted && !isDark -> Color.White.copy(alpha = 0.45f)
-            frosted && isDark -> Color.White.copy(alpha = 0.10f)
+            amoledControls -> Color.White.copy(alpha = 0.08f)
+            frosted && !uiIsDark -> Color.White.copy(alpha = 0.45f)
+            frosted && uiIsDark -> Color.White.copy(alpha = 0.10f)
             else -> base.fieldSurface
         },
-        divider = if (amoled) Color.White.copy(alpha = 0.16f) else base.divider,
+        divider = if (amoledControls) Color.White.copy(alpha = 0.16f) else base.divider,
     )
 
-    val m3Scheme = if (isDark) {
+    val m3Scheme = if (uiIsDark) {
         darkColorScheme(
             primary = accent,
             background = resolvedColors.background,
@@ -154,7 +152,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         )
     }
 
-    val miuixColors = if (isDark) {
+    val miuixColors = if (uiIsDark) {
         miuixDarkColorScheme(primary = accent)
     } else {
         miuixLightColorScheme(primary = accent)
@@ -170,7 +168,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         LocalLiquidGlassEnabled provides settings.liquidGlassEnabled,
         LocalFrostedGlassEnabled provides frosted,
         LocalProgressiveStatusBlurEnabled provides settings.progressiveStatusBlurEnabled,
-        LocalAmoledEnabled provides amoled,
+        LocalAmoledEnabled provides amoledControls,
         LocalHapticsEnabled provides settings.hapticsEnabled,
         LocalTouchSoundsEnabled provides settings.touchSoundsEnabled,
         LocalHapticFeedback provides effectiveHaptics,

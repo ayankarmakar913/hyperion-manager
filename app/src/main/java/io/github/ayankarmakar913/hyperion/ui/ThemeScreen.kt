@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import io.github.ayankarmakar913.hyperion.data.DEFAULT_BUTTON_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_TOGGLE_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.WallpaperCacheStats
+import io.github.ayankarmakar913.hyperion.data.WallpaperImportController
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.WallpaperSwitchMode
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
@@ -102,6 +104,7 @@ fun ThemeScreen(
     val backdrop = LocalAppBackdrop.current
 
     var importingSource by remember { mutableStateOf<String?>(null) }
+    val importState by WallpaperImportController.state.collectAsState()
     val importing = importingSource != null
     var noticeDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editingColorKey by remember { mutableStateOf<String?>(null) }
@@ -160,36 +163,8 @@ fun ThemeScreen(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri: Uri? ->
         if (treeUri == null) return@rememberLauncherForActivityResult
-        importingSource = "folder"
-        scope.launch {
-            val (folderName, entries) = WallpaperRepository.collectImagesFromTree(context, treeUri)
-            if (entries.isEmpty()) {
-                noticeDialog = "No Images Found" to "No supported image files were found in \"$folderName\"."
-                importingSource = null
-                return@launch
-            }
-            val res = WallpaperRepository.importWallpaperEntriesWithDedup(
-                context = context,
-                entries = entries,
-                origin = WallpaperRepository.ORIGIN_LOCAL,
-            )
-            if (res.added.isNotEmpty()) {
-                AppPreferences.addWallpapers(res.added)
-                val firstNewIdx = AppPreferences.settings.value.wallpapers.indexOf(res.added.first())
-                if (firstNewIdx >= 0) AppPreferences.selectWallpaper(firstNewIdx)
-            }
-            noticeDialog = when {
-                res.added.isEmpty() && res.existingMatches.isNotEmpty() ->
-                    "Already Added" to "All ${res.existingMatches.size} wallpaper(s) in \"$folderName\" are already saved."
-                res.added.isNotEmpty() && res.existingMatches.isNotEmpty() ->
-                    "Folder Imported" to "Added ${res.added.size} wallpaper(s) from \"$folderName\". ${res.existingMatches.size} duplicate(s) skipped."
-                res.added.isNotEmpty() ->
-                    "Folder Imported" to "Added ${res.added.size} wallpaper(s) from \"$folderName\"."
-                else ->
-                    "Import Failed" to "Could not import images from \"$folderName\"."
-            }
-            importingSource = null
-        }
+        // App-scoped streaming import: leave ThemeScreen anytime while photos populate live
+        WallpaperImportController.startFolderImport(context, treeUri)
     }
 
     HyperionElasticColumn(
@@ -260,10 +235,10 @@ fun ThemeScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             BasicText(
-                                text = if (settings.wallpapers.isEmpty()) {
-                                    "Browse & manage local and downloaded wallpapers"
-                                } else {
-                                    "$localCount local • $onlineCount downloaded (${settings.wallpapers.size} total)"
+                                text = when {
+                                    importState.active -> "Adding \"${importState.folderName}\"… ${importState.processed}/${importState.discovered} (${importState.added} added)"
+                                    settings.wallpapers.isEmpty() -> "Browse & manage local and downloaded wallpapers"
+                                    else -> "$localCount local • $onlineCount downloaded (${settings.wallpapers.size} total)"
                                 },
                                 style = TextStyle(colors.contentSecondary, 12.sp),
                             )
@@ -318,7 +293,7 @@ fun ThemeScreen(
                                 height = 42.dp,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                if (importingSource == "folder") {
+                                if (importState.active) {
                                     HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = colors.content)
                                 } else {
                                     Icon(
@@ -329,7 +304,7 @@ fun ThemeScreen(
                                     )
                                 }
                                 BasicText(
-                                    text = "Local Folder",
+                                    text = if (importState.active) "Adding…" else "Local Folder",
                                     maxLines = 1,
                                     style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
                                 )

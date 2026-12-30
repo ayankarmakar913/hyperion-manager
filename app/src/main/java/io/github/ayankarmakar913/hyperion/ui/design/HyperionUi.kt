@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1251,10 +1252,14 @@ fun HyperionPullToRefresh(
         }
 
         val progress = (pullOffset.value / triggerPx).coerceIn(0f, 1f)
-        val indicatorAlpha = (pullOffset.value / (restingPx * 0.55f)).coerceIn(0f, 1f)
-        val indicatorScale = 0.72f + 0.28f * indicatorAlpha
+        val indicatorAlpha = ((progress - 0.18f) / 0.82f).coerceIn(0f, 1f)
         val showIndicator = pullOffset.value > 1f || isRefreshing
-        val indicatorY = ((pullOffset.value - indicatorSizePx) / 2f).coerceAtLeast(with(density) { 4.dp.toPx() })
+        val circleSize = 24.dp
+        val circleSizePx = with(density) { circleSize.toPx() }
+        val indicatorY = ((restingPx - circleSizePx) / 2f).coerceAtLeast(with(density) { 4.dp.toPx() })
+        val stretchExtraPx = (pullOffset.value - triggerPx).coerceIn(0f, maxDragPx - triggerPx)
+        val totalIndicatorH = circleSize + with(density) { stretchExtraPx.toDp() }
+        val ringColor = if (colors.isLight) colors.content.copy(alpha = 0.82f) else colors.content.copy(alpha = 0.90f)
 
         Box(modifier = modifier.fillMaxSize().nestedScroll(nestedScroll)) {
             Box(
@@ -1264,51 +1269,75 @@ fun HyperionPullToRefresh(
                 content = content,
             )
             if (showIndicator) {
-                val frosted = LocalFrostedGlassEnabled.current
-                val amoled = LocalAmoledEnabled.current
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = topInset)
                         .graphicsLayer {
                             translationY = indicatorY
-                            scaleX = indicatorScale
-                            scaleY = indicatorScale
                             alpha = if (isRefreshing) 1f else indicatorAlpha
                         }
-                        .size(indicatorSize)
-                        .shadow(4.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                frosted && colors.isLight -> Color.White.copy(alpha = 0.68f)
-                                frosted && !colors.isLight -> Color(0xFF23232A).copy(alpha = 0.64f)
-                                amoled -> Color(0xFF101014)
-                                colors.isLight -> Color.White
-                                else -> Color(0xFF232326)
-                            },
-                        )
-                        .then(
-                            if (frosted || amoled) Modifier.border(0.75.dp, colors.cardBorder, CircleShape)
-                            else Modifier
-                        ),
-                    contentAlignment = Alignment.Center,
+                        .width(circleSize)
+                        .height(if (isRefreshing) circleSize else totalIndicatorH),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
                     if (isRefreshing) {
+                        // Clean Miuix spinning ring once released (zero blocking of scroll/navigation)
                         MiuixInfiniteProgressIndicator(
-                            color = colors.accent,
-                            size = 20.dp,
+                            color = ringColor,
+                            size = circleSize,
                             strokeWidth = 2.4.dp,
                         )
                     } else {
-                        Canvas(modifier = Modifier.size(20.dp)) {
-                            drawArc(
-                                color = colors.accent.copy(alpha = 0.25f + 0.75f * progress),
-                                startAngle = -90f,
-                                sweepAngle = 300f * progress,
-                                useCenter = false,
-                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
-                            )
+                        // Miuix v0.9.0 pulling ring -> vertical stretching capsule ball past threshold
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeW = circleSize.toPx() / 10f
+                            val radius = (circleSize.toPx() - strokeW) / 2f
+                            val cx = size.width / 2f
+                            val topY = radius + strokeW / 2f
+                            if (pullOffset.value < triggerPx) {
+                                val r = radius * (0.55f + 0.45f * progress)
+                                drawCircle(
+                                    color = ringColor,
+                                    radius = r,
+                                    center = Offset(cx, topY),
+                                    style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                                )
+                            } else {
+                                val bottomY = topY + stretchExtraPx
+                                drawArc(
+                                    color = ringColor,
+                                    startAngle = 180f,
+                                    sweepAngle = 180f,
+                                    useCenter = false,
+                                    topLeft = Offset(cx - radius, topY - radius),
+                                    size = Size(radius * 2f, radius * 2f),
+                                    style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                                )
+                                drawArc(
+                                    color = ringColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 180f,
+                                    useCenter = false,
+                                    topLeft = Offset(cx - radius, bottomY - radius),
+                                    size = Size(radius * 2f, radius * 2f),
+                                    style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                                )
+                                drawLine(
+                                    color = ringColor,
+                                    start = Offset(cx - radius, topY),
+                                    end = Offset(cx - radius, bottomY),
+                                    strokeWidth = strokeW,
+                                    cap = StrokeCap.Round,
+                                )
+                                drawLine(
+                                    color = ringColor,
+                                    start = Offset(cx + radius, topY),
+                                    end = Offset(cx + radius, bottomY),
+                                    strokeWidth = strokeW,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
                         }
                     }
                 }

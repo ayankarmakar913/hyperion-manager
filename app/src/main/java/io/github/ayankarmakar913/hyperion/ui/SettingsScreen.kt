@@ -251,71 +251,62 @@ fun SettingsScreen(
                     accentColor = colors.toggle,
                 )
             }
-            AnimatedVisibility(
-                visible = !settings.liquidGlassEnabled || settings.frostedGlassEnabled,
-                enter = expandVertically(tween(240)) + fadeIn(tween(200)),
-                exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+            HyperionDivider()
+
+            // Theme Mode: System / Light / Dark (applies to background when no wallpaper is selected)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
-                    HyperionDivider()
-
-                    // Theme Mode: System / Light / Dark
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        BasicText(
-                            text = s.themeMode,
-                            style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
-                        )
-                        val themeModes = listOf(
-                            ThemeMode.SYSTEM to s.themeSystem,
-                            ThemeMode.LIGHT to s.themeLight,
-                            ThemeMode.DARK to s.themeDark,
-                        )
-                        HyperionSegmentedControl(
-                            options = themeModes.map { it.second },
-                            selectedIndex = themeModes.indexOfFirst { it.first == settings.themeMode }.coerceAtLeast(0),
-                            onSelected = { AppPreferences.setThemeMode(themeModes[it].first) },
-                            accent = colors.accent,
-                        )
-                    }
-                    HyperionDivider()
-
-                    // AMOLED Black toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            BasicText(
-                                text = s.amoledMode,
-                                style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            BasicText(
-                                text = s.amoledModeSub,
-                                style = TextStyle(colors.contentSecondary, 12.sp),
-                            )
-                        }
-                        HyperionToggle(
-                            checked = settings.amoledEnabled,
-                            onCheckedChange = { AppPreferences.setAmoledEnabled(it) },
-                            backdrop = backdrop,
-                            accentColor = colors.toggle,
-                        )
-                    }
-                }
+                BasicText(
+                    text = s.themeMode,
+                    style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
+                )
+                val themeModes = listOf(
+                    ThemeMode.SYSTEM to s.themeSystem,
+                    ThemeMode.LIGHT to s.themeLight,
+                    ThemeMode.DARK to s.themeDark,
+                )
+                HyperionSegmentedControl(
+                    options = themeModes.map { it.second },
+                    selectedIndex = themeModes.indexOfFirst { it.first == settings.themeMode }.coerceAtLeast(0),
+                    onSelected = { AppPreferences.setThemeMode(themeModes[it].first) },
+                    accent = colors.accent,
+                )
             }
-        }
+            HyperionDivider()
 
-        // Theme sub-page entry (colors + custom multi-wallpapers, dim & blur)
-        HyperionCard {
+            // AMOLED Black toggle (background-only in Liquid Glass & Frosted Glass modes)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    BasicText(
+                        text = s.amoledMode,
+                        style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        text = s.amoledModeSub,
+                        style = TextStyle(colors.contentSecondary, 12.sp),
+                    )
+                }
+                HyperionToggle(
+                    checked = settings.amoledEnabled,
+                    onCheckedChange = { AppPreferences.setAmoledEnabled(it) },
+                    backdrop = backdrop,
+                    accentColor = colors.toggle,
+                )
+            }
+            HyperionDivider()
+
+            // Theme sub-page entry inside Appearance under AMOLED Black toggle
             ActionRow(
                 icon = Icons.Rounded.Palette,
                 title = s.themeSection,
@@ -326,6 +317,7 @@ fun SettingsScreen(
                 },
                 tint = colors.accent,
                 busy = false,
+                horizontalPadding = 0.dp,
                 onClick = onOpenTheme,
             )
         }

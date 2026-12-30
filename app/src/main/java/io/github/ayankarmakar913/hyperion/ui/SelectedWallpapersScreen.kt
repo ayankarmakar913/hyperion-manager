@@ -26,11 +26,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
+import io.github.ayankarmakar913.hyperion.data.WallpaperImportController
 import io.github.ayankarmakar913.hyperion.data.WallpaperMeta
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
@@ -60,6 +61,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionElasticColumn
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
@@ -77,6 +79,12 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SelectedWallpapersScreen(
     topClearance: Dp = 84.dp,
+    selectionMode: Boolean,
+    selectedFiles: Set<String>,
+    confirmRemove: Boolean,
+    onSelectionModeChange: (Boolean) -> Unit,
+    onSelectedFilesChange: (Set<String>) -> Unit,
+    onConfirmRemoveChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -87,10 +95,8 @@ fun SelectedWallpapersScreen(
     val backdrop = LocalAppBackdrop.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val touchSoundsEnabled = LocalTouchSoundsEnabled.current
+    val importState by WallpaperImportController.state.collectAsState()
 
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedFiles by remember { mutableStateOf(setOf<String>()) }
-    var confirmRemove by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
 
     val metadata by produceState<Map<String, WallpaperMeta>>(
@@ -105,16 +111,16 @@ fun SelectedWallpapersScreen(
     LaunchedEffect(settings.wallpapers) {
         val currentSet = settings.wallpapers.toSet()
         val pruned = selectedFiles.intersect(currentSet)
-        if (pruned != selectedFiles) selectedFiles = pruned
+        if (pruned != selectedFiles) onSelectedFilesChange(pruned)
         if (settings.wallpapers.isEmpty() && selectionMode) {
-            selectionMode = false
-            selectedFiles = emptySet()
+            onSelectionModeChange(false)
+            onSelectedFilesChange(emptySet())
         }
     }
 
     BackHandler(enabled = selectionMode && !confirmRemove) {
-        selectionMode = false
-        selectedFiles = emptySet()
+        onSelectionModeChange(false)
+        onSelectedFilesChange(emptySet())
     }
 
     val indexByName = remember(settings.wallpapers) {
@@ -152,21 +158,79 @@ fun SelectedWallpapersScreen(
     val onlineTotal = remember(onlineGroups) { onlineGroups.sumOf { it.second.size } }
 
     fun toggleFileSelection(fileName: String) {
-        selectedFiles = if (fileName in selectedFiles) selectedFiles - fileName else selectedFiles + fileName
+        val next = if (fileName in selectedFiles) selectedFiles - fileName else selectedFiles + fileName
+        onSelectedFilesChange(next)
     }
 
     fun toggleGroupSelection(files: List<String>) {
         val allIn = files.isNotEmpty() && files.all { it in selectedFiles }
-        selectedFiles = if (allIn) selectedFiles - files.toSet() else selectedFiles + files
+        val next = if (allIn) selectedFiles - files.toSet() else selectedFiles + files
+        onSelectedFilesChange(next)
     }
 
     HyperionElasticColumn(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topClearance + 4.dp,
+            bottom = if (selectionMode) 108.dp else 36.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Live non-blocking folder import status banner
+        if (importState.active || !importState.finishedMessage.isNullOrBlank()) {
+            HyperionCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (importState.active) {
+                        HyperionSpinner(size = 18.dp, strokeWidth = 2.dp, color = colors.accent)
+                        Column(modifier = Modifier.weight(1f)) {
+                            BasicText(
+                                text = "Adding from \"${importState.folderName}\"",
+                                style = TextStyle(colors.content, 13.5.sp, FontWeight.SemiBold),
+                            )
+                            BasicText(
+                                text = if (importState.discovered > 0) {
+                                    "${importState.processed} / ${importState.discovered} scanned • ${importState.added} added live"
+                                } else {
+                                    "Scanning folder…"
+                                },
+                                style = TextStyle(colors.contentSecondary, 11.5.sp),
+                            )
+                        }
+                    } else {
+                        BasicText(
+                            text = importState.finishedMessage.orEmpty(),
+                            style = TextStyle(colors.content, 13.sp, FontWeight.Medium),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable { WallpaperImportController.dismissNotice() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Dismiss",
+                                tint = colors.contentSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (settings.wallpapers.isEmpty()) {
             HyperionCard {
                 Column(
@@ -188,136 +252,82 @@ fun SelectedWallpapersScreen(
             return@HyperionElasticColumn
         }
 
-        // Summary & Multi-select Toolbar Card
+        // Compact summary & Select toggle (Select All / Clear All / Remove live in bottom floating pill)
         HyperionCard {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        BasicText(
-                            text = if (selectionMode) {
-                                "${selectedFiles.size} selected"
-                            } else {
-                                "${settings.wallpapers.size} wallpaper(s)"
-                            },
-                            style = TextStyle(colors.content, 15.5.sp, FontWeight.SemiBold),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        BasicText(
-                            text = if (selectionMode) {
-                                "Tap wallpapers or categories to select for removal"
-                            } else {
-                                "$localTotal local • $onlineTotal downloaded • Long-press to select"
-                            },
-                            style = TextStyle(colors.contentSecondary, 12.sp),
-                        )
-                    }
-                    if (!selectionMode) {
-                        HyperionButton(
-                            onClick = {
-                                performClickHaptic(view, hapticsEnabled)
-                                playClickSound(view, touchSoundsEnabled)
-                                selectionMode = true
-                            },
-                            backdrop = backdrop,
-                            height = 38.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SelectAll,
-                                contentDescription = null,
-                                tint = colors.content,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            BasicText(
-                                text = "Select",
-                                style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
-                            )
-                        }
-                    } else {
-                        HyperionButton(
-                            onClick = {
-                                performClickHaptic(view, hapticsEnabled)
-                                playClickSound(view, touchSoundsEnabled)
-                                selectionMode = false
-                                selectedFiles = emptySet()
-                            },
-                            backdrop = backdrop,
-                            height = 38.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = null,
-                                tint = colors.content,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            BasicText(
-                                text = "Done",
-                                style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
-                            )
-                        }
-                    }
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    BasicText(
+                        text = if (selectionMode) {
+                            "${selectedFiles.size} selected"
+                        } else {
+                            "${settings.wallpapers.size} wallpaper(s)"
+                        },
+                        style = TextStyle(colors.content, 15.5.sp, FontWeight.SemiBold),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        text = if (selectionMode) {
+                            "Use the floating pill below to select all or delete"
+                        } else {
+                            "$localTotal local • $onlineTotal downloaded • Long-press to select"
+                        },
+                        style = TextStyle(colors.contentSecondary, 12.sp),
+                    )
                 }
-
-                if (selectionMode) {
-                    val allSelected = selectedFiles.size == settings.wallpapers.size
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                if (!selectionMode) {
+                    HyperionButton(
+                        onClick = {
+                            performClickHaptic(view, hapticsEnabled)
+                            playClickSound(view, touchSoundsEnabled)
+                            onSelectionModeChange(true)
+                        },
+                        backdrop = backdrop,
+                        height = 38.dp,
                     ) {
-                        HyperionButton(
-                            onClick = {
-                                performLightToggleHaptic(view, !allSelected, hapticsEnabled)
-                                playClickSound(view, touchSoundsEnabled)
-                                selectedFiles = if (allSelected) emptySet() else settings.wallpapers.toSet()
-                            },
-                            backdrop = backdrop,
-                            height = 40.dp,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            BasicText(
-                                text = if (allSelected) "Clear All" else "Select All",
-                                maxLines = 1,
-                                style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
-                            )
-                        }
-                        HyperionButton(
-                            onClick = {
-                                performClickHaptic(view, hapticsEnabled)
-                                playClickSound(view, touchSoundsEnabled)
-                                confirmRemove = true
-                            },
-                            backdrop = backdrop,
-                            tint = colors.red,
-                            enabled = selectedFiles.isNotEmpty() && !removing,
-                            height = 40.dp,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            BasicText(
-                                text = "Remove (${selectedFiles.size})",
-                                maxLines = 1,
-                                style = TextStyle(Color.White, 12.5.sp, FontWeight.SemiBold),
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.SelectAll,
+                            contentDescription = null,
+                            tint = colors.content,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        BasicText(
+                            text = "Select",
+                            style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+                        )
+                    }
+                } else {
+                    HyperionButton(
+                        onClick = {
+                            performClickHaptic(view, hapticsEnabled)
+                            playClickSound(view, touchSoundsEnabled)
+                            onSelectionModeChange(false)
+                            onSelectedFilesChange(emptySet())
+                        },
+                        backdrop = backdrop,
+                        height = 38.dp,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            tint = colors.content,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        BasicText(
+                            text = "Done",
+                            style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+                        )
                     }
                 }
             }
         }
 
-        // Local Directories Section
+        // Local Directories Section (collapsed by default, 2 wallpapers per row)
         if (localGroups.isNotEmpty()) {
             HyperionSectionTitle("Local Wallpapers")
             localGroups.forEach { (groupName, groupFiles) ->
@@ -344,7 +354,7 @@ fun SelectedWallpapersScreen(
                     onLongPressFile = { fileName ->
                         performClickHaptic(view, hapticsEnabled)
                         playClickSound(view, touchSoundsEnabled)
-                        if (!selectionMode) selectionMode = true
+                        if (!selectionMode) onSelectionModeChange(true)
                         toggleFileSelection(fileName)
                     },
                     onToggleGroupSelection = {
@@ -356,7 +366,7 @@ fun SelectedWallpapersScreen(
             }
         }
 
-        // Downloaded from Internet Section
+        // Downloaded from Internet Section (collapsed by default, 2 wallpapers per row)
         if (onlineGroups.isNotEmpty()) {
             HyperionSectionTitle("Downloaded from Internet")
             onlineGroups.forEach { (groupName, groupFiles) ->
@@ -383,7 +393,7 @@ fun SelectedWallpapersScreen(
                     onLongPressFile = { fileName ->
                         performClickHaptic(view, hapticsEnabled)
                         playClickSound(view, touchSoundsEnabled)
-                        if (!selectionMode) selectionMode = true
+                        if (!selectionMode) onSelectionModeChange(true)
                         toggleFileSelection(fileName)
                     },
                     onToggleGroupSelection = {
@@ -401,10 +411,10 @@ fun SelectedWallpapersScreen(
         val toRemove = selectedFiles.toSet()
         HyperionDialog(
             title = "Remove $count wallpaper${if (count == 1) "" else "s"}?",
-            onDismissRequest = { if (!removing) confirmRemove = false },
+            onDismissRequest = { if (!removing) onConfirmRemoveChange(false) },
             actions = { dlgBackdrop ->
                 HyperionButton(
-                    onClick = { confirmRemove = false },
+                    onClick = { onConfirmRemoveChange(false) },
                     backdrop = dlgBackdrop,
                     enabled = !removing,
                     height = 42.dp,
@@ -423,10 +433,10 @@ fun SelectedWallpapersScreen(
                             withContext(Dispatchers.IO) {
                                 WallpaperRepository.deleteWallpapers(context, toRemove)
                             }
-                            selectedFiles = emptySet()
-                            selectionMode = false
+                            onSelectedFilesChange(emptySet())
+                            onSelectionModeChange(false)
                             removing = false
-                            confirmRemove = false
+                            onConfirmRemoveChange(false)
                         }
                     },
                     backdrop = dlgBackdrop,
@@ -473,7 +483,7 @@ private fun WallpaperCategoryGroupCard(
     HyperionCollapsibleCard(
         title = groupTitle,
         subtitle = subtitle,
-        initiallyExpanded = true,
+        initiallyExpanded = false,
     ) {
         Column(
             modifier = Modifier
@@ -506,10 +516,10 @@ private fun WallpaperCategoryGroupCard(
                 }
             }
 
-            files.chunked(3).forEach { rowFiles ->
+            files.chunked(2).forEach { rowFiles ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     rowFiles.forEach { fileName ->
                         SelectableWallpaperTile(
@@ -522,7 +532,7 @@ private fun WallpaperCategoryGroupCard(
                             onLongClick = { onLongPressFile(fileName) },
                         )
                     }
-                    repeat(3 - rowFiles.size) {
+                    if (rowFiles.size == 1) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
@@ -544,7 +554,7 @@ private fun SelectableWallpaperTile(
 ) {
     val context = LocalContext.current
     val colors = LocalHyperionColors.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = fileName) {
         value = WallpaperRepository.loadThumbnail(context, fileName)
@@ -559,7 +569,7 @@ private fun SelectableWallpaperTile(
 
     Box(
         modifier = modifier
-            .aspectRatio(0.66f)
+            .aspectRatio(0.64f)
             .clip(shape)
             .background(colors.fieldSurface, shape)
             .border(borderWidth, borderColor, shape)
@@ -590,8 +600,8 @@ private fun SelectableWallpaperTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(22.dp)
+                    .padding(8.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
                     .background(
                         if (isChecked) colors.toggle else Color.Black.copy(alpha = 0.42f),
@@ -609,7 +619,7 @@ private fun SelectableWallpaperTile(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = "Selected",
                         tint = contrastOn(colors.toggle),
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -619,8 +629,8 @@ private fun SelectableWallpaperTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .size(21.dp)
+                    .padding(8.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
                     .background(colors.accent, CircleShape),
                 contentAlignment = Alignment.Center,
@@ -629,7 +639,7 @@ private fun SelectableWallpaperTile(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Active wallpaper",
                     tint = contrastOn(colors.accent),
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }

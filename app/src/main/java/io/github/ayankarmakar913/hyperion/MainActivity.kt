@@ -58,6 +58,8 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -254,6 +256,19 @@ private fun HyperionRootGate() {
     var showGlassSettings by remember { mutableStateOf(false) }
     var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
+    // Shared Selected Wallpapers multi-select state so actions live in the bottom floating pill
+    var selectedWpSelectionMode by remember { mutableStateOf(false) }
+    var selectedWpFiles by remember { mutableStateOf(setOf<String>()) }
+    var selectedWpConfirmRemove by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showSelectedWallpapers) {
+        if (!showSelectedWallpapers) {
+            selectedWpSelectionMode = false
+            selectedWpFiles = emptySet()
+            selectedWpConfirmRemove = false
+        }
+    }
+
     // Online Wallpapers shared state so the floating bottom category bar stays synced
     var onlineCategories by remember { mutableStateOf<List<OnlineWallpaperCategory>>(emptyList()) }
     var onlineSelectedIdx by remember { mutableIntStateOf(0) }
@@ -318,7 +333,7 @@ private fun HyperionRootGate() {
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
     // Always reset floating bars to visible on navigation or engine toggle
-    LaunchedEffect(selectedTab, showSettings, showTheme, showOnlineWallpapers, showSelectedWallpapers, showGlassSettings, glassEnabled) {
+    LaunchedEffect(selectedTab, showSettings, showTheme, showOnlineWallpapers, showSelectedWallpapers, showGlassSettings, selectedWpSelectionMode, glassEnabled) {
         chromeState.show()
     }
 
@@ -472,6 +487,12 @@ private fun HyperionRootGate() {
                         onOpenGlassSettings = { showGlassSettings = true },
                         onOpenOnlineWallpapers = { showOnlineWallpapers = true },
                         onOpenSelectedWallpapers = { showSelectedWallpapers = true },
+                        selectedWpSelectionMode = selectedWpSelectionMode,
+                        selectedWpFiles = selectedWpFiles,
+                        selectedWpConfirmRemove = selectedWpConfirmRemove,
+                        onSelectedWpSelectionModeChange = { selectedWpSelectionMode = it },
+                        onSelectedWpFilesChange = { selectedWpFiles = it },
+                        onSelectedWpConfirmRemoveChange = { selectedWpConfirmRemove = it },
                         onRetryRoot = { checkRoot(forceRefresh = true) },
                     )
                 }
@@ -634,8 +655,36 @@ private fun HyperionRootGate() {
                         }
                     }
 
-                    // Floating Liquid Glass bottom pill (Home tabs OR Online Wallpaper categories)
-                    if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
+                    // Floating Liquid Glass bottom pill (Home tabs, Online Wallpaper categories, OR Selected Wallpapers actions)
+                    if (rooted && showSelectedWallpapers && selectedWpSelectionMode) {
+                        val allSelected = settings.wallpapers.isNotEmpty() && selectedWpFiles.size == settings.wallpapers.size
+                        SelectedWallpapersActionPill(
+                            selectedCount = selectedWpFiles.size,
+                            allSelected = allSelected,
+                            glassEnabled = true,
+                            frosted = frosted,
+                            pillBg = colors.chromeSurface,
+                            backdrop = contentBackdrop,
+                            enabled = chromeState.barsVisible,
+                            onToggleSelectAll = {
+                                selectedWpFiles = if (allSelected) emptySet() else settings.wallpapers.toSet()
+                            },
+                            onDelete = { selectedWpConfirmRemove = true },
+                            onClose = {
+                                selectedWpSelectionMode = false
+                                selectedWpFiles = emptySet()
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .onSizeChanged { bottomBarHeightPx = it.height }
+                                .graphicsLayer {
+                                    translationY = bottomBarHeightPx * hideProgress
+                                    alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                                }
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
                         OnlineCategoryBottomBar(
                             categories = onlineCategories,
                             selectedIndex = onlineSelectedIdx,
@@ -846,8 +895,36 @@ private fun HyperionRootGate() {
                         }
                     }
 
-                    // Floating Miuix bottom bar (Home tabs OR Online Wallpaper categories)
-                    if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
+                    // Floating Miuix bottom bar (Home tabs, Online Wallpaper categories, OR Selected Wallpapers actions)
+                    if (rooted && showSelectedWallpapers && selectedWpSelectionMode) {
+                        val allSelected = settings.wallpapers.isNotEmpty() && selectedWpFiles.size == settings.wallpapers.size
+                        SelectedWallpapersActionPill(
+                            selectedCount = selectedWpFiles.size,
+                            allSelected = allSelected,
+                            glassEnabled = false,
+                            frosted = frosted,
+                            pillBg = pillBg,
+                            backdrop = contentBackdrop,
+                            enabled = chromeState.barsVisible,
+                            onToggleSelectAll = {
+                                selectedWpFiles = if (allSelected) emptySet() else settings.wallpapers.toSet()
+                            },
+                            onDelete = { selectedWpConfirmRemove = true },
+                            onClose = {
+                                selectedWpSelectionMode = false
+                                selectedWpFiles = emptySet()
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .onSizeChanged { bottomBarHeightPx = it.height }
+                                .graphicsLayer {
+                                    translationY = bottomBarHeightPx * hideProgress
+                                    alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                                }
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
                         OnlineCategoryBottomBar(
                             categories = onlineCategories,
                             selectedIndex = onlineSelectedIdx,
@@ -1203,6 +1280,156 @@ private fun StatusBarScrim(
 }
 
 @Composable
+private fun SelectedWallpapersActionPill(
+    selectedCount: Int,
+    allSelected: Boolean,
+    glassEnabled: Boolean,
+    frosted: Boolean,
+    pillBg: Color,
+    backdrop: Backdrop,
+    enabled: Boolean,
+    onToggleSelectAll: () -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHyperionColors.current
+    val settings = LocalAppSettings.current
+    val view = LocalView.current
+    val hapticsEnabled = settings.hapticsEnabled
+    val soundEnabled = settings.touchSoundsEnabled
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                when {
+                    glassEnabled -> Modifier
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { Capsule() },
+                            effects = {
+                                vibrancy()
+                                val b = if (frosted) settings.frostedBrightness else settings.glassBrightness
+                                val sat = if (frosted) settings.frostedSaturation else settings.glassSaturation
+                                if (b != 0f || sat != 1f) colorControls(brightness = b, saturation = sat)
+                                val blurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
+                                if (blurDp > 0.1f) blur(blurDp.dp.toPx())
+                                if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
+                                    lens(
+                                        settings.glassLensHeightDp.dp.toPx(),
+                                        settings.glassLensAmountDp.dp.toPx(),
+                                        depthEffect = settings.glassDepthEffect,
+                                        chromaticAberration = settings.glassChromaticAberration,
+                                    )
+                                }
+                            },
+                            highlight = { Highlight.Default },
+                            shadow = {
+                                Shadow(
+                                    radius = 16.dp,
+                                    color = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.40f),
+                                )
+                            },
+                            onDrawSurface = { drawRect(colors.chromeSurface) },
+                        )
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                    frosted -> Modifier
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { CircleShape },
+                            effects = {
+                                vibrancy()
+                                if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                    colorControls(
+                                        brightness = settings.frostedBrightness,
+                                        saturation = settings.frostedSaturation,
+                                    )
+                                }
+                                if (settings.frostedBlurDp > 0.1f) blur(settings.frostedBlurDp.dp.toPx())
+                            },
+                            shadow = {
+                                Shadow(
+                                    radius = 12.dp,
+                                    color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
+                                )
+                            },
+                            onDrawSurface = { drawRect(colors.chromeSurface) },
+                        )
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                    else -> Modifier
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
+                            spotColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
+                        )
+                        .clip(CircleShape)
+                        .background(pillBg, CircleShape)
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                }
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HyperionButton(
+            onClick = {
+                performLightToggleHaptic(view, !allSelected, hapticsEnabled)
+                playClickSound(view, soundEnabled)
+                onToggleSelectAll()
+            },
+            backdrop = backdrop,
+            enabled = enabled,
+            height = 40.dp,
+            modifier = Modifier.weight(1f),
+        ) {
+            BasicText(
+                text = if (allSelected) "Clear All" else "Select All",
+                maxLines = 1,
+                style = TextStyle(colors.content, 12.5.sp, FontWeight.SemiBold),
+            )
+        }
+        HyperionButton(
+            onClick = {
+                performClickHaptic(view, hapticsEnabled)
+                playClickSound(view, soundEnabled)
+                onDelete()
+            },
+            backdrop = backdrop,
+            tint = colors.red,
+            enabled = enabled && selectedCount > 0,
+            height = 40.dp,
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Delete,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+            BasicText(
+                text = "Delete ($selectedCount)",
+                maxLines = 1,
+                style = TextStyle(Color.White, 12.5.sp, FontWeight.SemiBold),
+            )
+        }
+        HyperionIconButton(
+            onClick = onClose,
+            size = 38.dp,
+            enabled = enabled,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Exit selection",
+                tint = colors.content,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     checking: Boolean,
     rooted: Boolean,
@@ -1228,6 +1455,12 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     onOpenGlassSettings: () -> Unit,
     onOpenOnlineWallpapers: () -> Unit,
     onOpenSelectedWallpapers: () -> Unit,
+    selectedWpSelectionMode: Boolean,
+    selectedWpFiles: Set<String>,
+    selectedWpConfirmRemove: Boolean,
+    onSelectedWpSelectionModeChange: (Boolean) -> Unit,
+    onSelectedWpFilesChange: (Set<String>) -> Unit,
+    onSelectedWpConfirmRemoveChange: (Boolean) -> Unit,
     onRetryRoot: () -> Unit,
 ) {
     val colors = LocalHyperionColors.current
@@ -1339,6 +1572,12 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                 }
                 104 -> SelectedWallpapersScreen(
                     topClearance = topClearance,
+                    selectionMode = selectedWpSelectionMode,
+                    selectedFiles = selectedWpFiles,
+                    confirmRemove = selectedWpConfirmRemove,
+                    onSelectionModeChange = onSelectedWpSelectionModeChange,
+                    onSelectedFilesChange = onSelectedWpFilesChange,
+                    onConfirmRemoveChange = onSelectedWpConfirmRemoveChange,
                 )
                 103 -> GlassSettingsScreen(
                     topClearance = topClearance,
