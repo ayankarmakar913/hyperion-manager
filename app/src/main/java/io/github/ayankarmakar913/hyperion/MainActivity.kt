@@ -1356,27 +1356,24 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f * (1f - backDragProgress))),
+                    .background(Color.Black.copy(alpha = 0.40f * (1f - backDragProgress))),
             )
         }
 
-        // Foreground active destination (shrinks + rounds corners + follows finger during Predictive Back)
+        // Foreground active destination (shrinks + rounds corners + follows finger cleanly without black box)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
                     if (isPeekingBack) {
-                        Modifier
-                            .graphicsLayer {
-                                val sc = 1f - 0.14f * backDragProgress
-                                scaleX = sc
-                                scaleY = sc
-                                translationX = size.width * 0.26f * backDragProgress * swipeDir
-                                shadowElevation = 24f * backDragProgress
-                                shape = RoundedCornerShape(cornerDp)
-                                clip = true
-                            }
-                            .background(colors.background.copy(alpha = 0.85f))
+                        Modifier.graphicsLayer {
+                            val sc = 1f - 0.14f * backDragProgress
+                            scaleX = sc
+                            scaleY = sc
+                            translationX = size.width * 0.26f * backDragProgress * swipeDir
+                            shape = RoundedCornerShape(cornerDp)
+                            clip = true
+                        }
                     } else {
                         Modifier
                     }

@@ -99,7 +99,8 @@ fun HyperionTheme(content: @Composable () -> Unit) {
             amoled -> Color.White.copy(alpha = 0.20f)
             frosted && !isDark -> Color.White.copy(alpha = 0.72f)
             frosted && isDark -> Color.White.copy(alpha = 0.22f)
-            else -> base.cardBorder
+            settings.liquidGlassEnabled -> base.cardBorder
+            else -> Color.Transparent
         },
         chromeSurface = when {
             amoled && frosted -> Color(0xFF0A0A0D).copy(alpha = 0.56f)
