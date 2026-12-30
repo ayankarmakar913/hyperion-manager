@@ -94,6 +94,7 @@ import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -367,11 +368,13 @@ fun HyperionSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     label: String,
     valueLabel: String,
-    accent: Color,
+    accent: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val colors = LocalHyperionColors.current
+    // Sliders belong to the toggle color category everywhere
+    val sliderColor = colors.toggle
     val frosted = LocalFrostedGlassEnabled.current
     val liquidGlass = LocalLiquidGlassEnabled.current
     val settings = LocalAppSettings.current
@@ -421,7 +424,7 @@ fun HyperionSlider(
             )
             BasicText(
                 text = valueLabel,
-                style = TextStyle(accent, 12.5.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace),
+                style = TextStyle(sliderColor, 12.5.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace),
             )
         }
         BoxWithConstraints(
@@ -497,7 +500,7 @@ fun HyperionSlider(
                         .fillMaxWidth(frac.coerceAtLeast(0.03f))
                         .height(trackH)
                         .clip(CircleShape)
-                        .background(accent, CircleShape),
+                        .background(sliderColor, CircleShape),
                 )
                 // Head chip / thumb
                 if (liquidGlass) {
@@ -1207,6 +1210,7 @@ private fun MiuixDraggableSegmentedBar(
 ) {
     val colors = LocalHyperionColors.current
     val frosted = LocalFrostedGlassEnabled.current
+    val settings = LocalAppSettings.current
     val backdrop = LocalAppBackdrop.current
     val view = LocalView.current
     val density = LocalDensity.current
@@ -1252,7 +1256,15 @@ private fun MiuixDraggableSegmentedBar(
                         shape = { CircleShape },
                         effects = {
                             vibrancy()
-                            blur(12.dp.toPx())
+                            if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                colorControls(
+                                    brightness = settings.frostedBrightness,
+                                    saturation = settings.frostedSaturation,
+                                )
+                            }
+                            if (settings.frostedBlurDp > 0.1f) {
+                                blur(settings.frostedBlurDp.dp.toPx())
+                            }
                         },
                         onDrawSurface = { drawRect(colors.chromeSurface) },
                     )
@@ -1422,6 +1434,7 @@ fun HyperionDialog(
             {
                 val c = LocalHyperionColors.current
                 val frosted = LocalFrostedGlassEnabled.current
+                val settings = LocalAppSettings.current
                 val amoled = LocalAmoledEnabled.current
                 val dlgBgBackdrop = LocalDialogBackdrop.current
                 val tColor = if (curTitleColor.isSpecified) curTitleColor else c.content
@@ -1453,7 +1466,15 @@ fun HyperionDialog(
                                             shape = { dlgShape },
                                             effects = {
                                                 vibrancy()
-                                                blur(22.dp.toPx())
+                                                if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                                    colorControls(
+                                                        brightness = settings.frostedBrightness,
+                                                        saturation = settings.frostedSaturation,
+                                                    )
+                                                }
+                                                if (settings.frostedBlurDp > 0.1f) {
+                                                    blur(settings.frostedBlurDp.dp.toPx())
+                                                }
                                             },
                                             onDrawSurface = { drawRect(c.dialogSurface) },
                                         )
@@ -1545,12 +1566,12 @@ fun HyperionResultDialog(
                 HyperionButton(
                     onClick = onDismiss,
                     backdrop = dlgBackdrop,
-                    tint = colors.accent,
+                    tint = colors.button,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BasicText(
                         text = strings.ok,
-                        style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
+                        style = TextStyle(contrastOn(colors.button), 14.5.sp, FontWeight.SemiBold),
                     )
                 }
             },

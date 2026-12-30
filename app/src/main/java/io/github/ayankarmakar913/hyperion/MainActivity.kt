@@ -134,8 +134,8 @@ import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.ui.DiagnosticsScreen
 import io.github.ayankarmakar913.hyperion.ui.DrivesScreen
 import io.github.ayankarmakar913.hyperion.ui.HidGadgetScreen
+import io.github.ayankarmakar913.hyperion.ui.GlassSettingsScreen
 import io.github.ayankarmakar913.hyperion.ui.HomeScreen
-import io.github.ayankarmakar913.hyperion.ui.LiquidGlassSettingsScreen
 import io.github.ayankarmakar913.hyperion.ui.OnlineCategoryBottomBar
 import io.github.ayankarmakar913.hyperion.ui.OnlineWallpapersScreen
 import io.github.ayankarmakar913.hyperion.ui.SettingsScreen
@@ -248,7 +248,7 @@ private fun HyperionRootGate() {
     var showSettings by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
     var showOnlineWallpapers by remember { mutableStateOf(false) }
-    var showLiquidGlassSettings by remember { mutableStateOf(false) }
+    var showGlassSettings by remember { mutableStateOf(false) }
     var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     // Online Wallpapers shared state so the floating bottom category bar stays synced
@@ -305,7 +305,7 @@ private fun HyperionRootGate() {
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
     // Always reset floating bars to visible on navigation or engine toggle
-    LaunchedEffect(selectedTab, showSettings, showTheme, showOnlineWallpapers, showLiquidGlassSettings, glassEnabled) {
+    LaunchedEffect(selectedTab, showSettings, showTheme, showOnlineWallpapers, showGlassSettings, glassEnabled) {
         chromeState.show()
     }
 
@@ -385,7 +385,7 @@ private fun HyperionRootGate() {
     var backDragProgress by remember { mutableFloatStateOf(0f) }
     var backSwipeEdge by remember { mutableIntStateOf(0) }
     var skipNextSlide by remember { mutableStateOf(false) }
-    PredictiveBackHandler(enabled = showOnlineWallpapers || showLiquidGlassSettings || showTheme || showSettings || selectedTab != 0) { progress ->
+    PredictiveBackHandler(enabled = showOnlineWallpapers || showGlassSettings || showTheme || showSettings || selectedTab != 0) { progress ->
         try {
             progress.collect { backEvent ->
                 backDragProgress = backEvent.progress.coerceIn(0f, 1f)
@@ -395,7 +395,7 @@ private fun HyperionRootGate() {
             backDragProgress = 0f
             when {
                 showOnlineWallpapers -> showOnlineWallpapers = false
-                showLiquidGlassSettings -> showLiquidGlassSettings = false
+                showGlassSettings -> showGlassSettings = false
                 showTheme -> showTheme = false
                 showSettings -> showSettings = false
                 selectedTab != 0 -> selectedTab = 0
@@ -439,7 +439,7 @@ private fun HyperionRootGate() {
                             showSettings = showSettings,
                             showTheme = showTheme,
                             showOnlineWallpapers = showOnlineWallpapers,
-                            showLiquidGlassSettings = showLiquidGlassSettings,
+                            showGlassSettings = showGlassSettings,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
                             backDragProgress = backDragProgress,
@@ -454,7 +454,7 @@ private fun HyperionRootGate() {
                             onlineError = onlineError,
                             onRefreshOnline = { loadOnlineGallery() },
                             onOpenTheme = { showTheme = true },
-                            onOpenLiquidGlassSettings = { showLiquidGlassSettings = true },
+                            onOpenGlassSettings = { showGlassSettings = true },
                             onOpenOnlineWallpapers = { showOnlineWallpapers = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
@@ -491,17 +491,15 @@ private fun HyperionRootGate() {
                                     shape = { Capsule() },
                                     effects = {
                                         vibrancy()
-                                        if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                                        val topBright = if (frosted) settings.frostedBrightness else settings.glassBrightness
+                                        val topSat = if (frosted) settings.frostedSaturation else settings.glassSaturation
+                                        if (topBright != 0f || topSat != 1f) {
                                             colorControls(
-                                                brightness = settings.glassBrightness,
-                                                saturation = settings.glassSaturation,
+                                                brightness = topBright,
+                                                saturation = topSat,
                                             )
                                         }
-                                        val topBlurDp = if (frosted) {
-                                            (settings.glassBlurDp + 14f).coerceAtMost(30f)
-                                        } else {
-                                            settings.glassBlurDp
-                                        }
+                                        val topBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
                                         if (topBlurDp > 0.1f) {
                                             blur(topBlurDp.dp.toPx())
                                         }
@@ -533,12 +531,12 @@ private fun HyperionRootGate() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                if (showSettings || showTheme || showOnlineWallpapers || showLiquidGlassSettings) {
+                                if (showSettings || showTheme || showOnlineWallpapers || showGlassSettings) {
                                     HyperionIconButton(
                                         onClick = {
                                             when {
                                                 showOnlineWallpapers -> showOnlineWallpapers = false
-                                                showLiquidGlassSettings -> showLiquidGlassSettings = false
+                                                showGlassSettings -> showGlassSettings = false
                                                 showTheme -> showTheme = false
                                                 else -> showSettings = false
                                             }
@@ -559,7 +557,7 @@ private fun HyperionRootGate() {
                                     BasicText(
                                         text = when {
                                             showOnlineWallpapers -> s.onlineWallpaper
-                                            showLiquidGlassSettings -> s.liquidGlassSettings
+                                            showGlassSettings -> s.glassSettings
                                             showTheme -> s.themeSection
                                             showSettings -> s.settings
                                             else -> s.appName
@@ -573,7 +571,7 @@ private fun HyperionRootGate() {
                                     BasicText(
                                         text = when {
                                             showOnlineWallpapers -> s.themeSection
-                                            showLiquidGlassSettings -> s.settings
+                                            showGlassSettings -> s.settings
                                             showTheme -> s.settings
                                             showSettings -> s.appName
                                             else -> s.appSubtitle
@@ -585,7 +583,7 @@ private fun HyperionRootGate() {
                                     )
                                 }
                             }
-                            if (!showSettings && !showTheme && !showOnlineWallpapers && !showLiquidGlassSettings) {
+                            if (!showSettings && !showTheme && !showOnlineWallpapers && !showGlassSettings) {
                                 HyperionIconButton(
                                     onClick = { showSettings = true },
                                     size = 36.dp,
@@ -620,7 +618,7 @@ private fun HyperionRootGate() {
                                 .navigationBarsPadding()
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
-                    } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers && !showLiquidGlassSettings) {
+                    } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers && !showGlassSettings) {
                         LiquidBottomTabs(
                             selectedTabIndex = { selectedTab },
                             onTabSelected = { selectedTab = it },
@@ -696,7 +694,7 @@ private fun HyperionRootGate() {
                             showSettings = showSettings,
                             showTheme = showTheme,
                             showOnlineWallpapers = showOnlineWallpapers,
-                            showLiquidGlassSettings = showLiquidGlassSettings,
+                            showGlassSettings = showGlassSettings,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
                             backDragProgress = backDragProgress,
@@ -711,7 +709,7 @@ private fun HyperionRootGate() {
                             onlineError = onlineError,
                             onRefreshOnline = { loadOnlineGallery() },
                             onOpenTheme = { showTheme = true },
-                            onOpenLiquidGlassSettings = { showLiquidGlassSettings = true },
+                            onOpenGlassSettings = { showGlassSettings = true },
                             onOpenOnlineWallpapers = { showOnlineWallpapers = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
@@ -752,7 +750,15 @@ private fun HyperionRootGate() {
                                                 shape = { CircleShape },
                                                 effects = {
                                                     vibrancy()
-                                                    blur(16.dp.toPx())
+                                                    if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                                        colorControls(
+                                                            brightness = settings.frostedBrightness,
+                                                            saturation = settings.frostedSaturation,
+                                                        )
+                                                    }
+                                                    if (settings.frostedBlurDp > 0.1f) {
+                                                        blur(settings.frostedBlurDp.dp.toPx())
+                                                    }
                                                 },
                                                 shadow = {
                                                     Shadow(
@@ -786,14 +792,14 @@ private fun HyperionRootGate() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                if (showSettings || showTheme || showOnlineWallpapers || showLiquidGlassSettings) {
+                                if (showSettings || showTheme || showOnlineWallpapers || showGlassSettings) {
                                     MiuixIconButton(
                                         onClick = {
                                             performClickHaptic(view, settings.hapticsEnabled)
                                             playClickSound(view, settings.touchSoundsEnabled)
                                             when {
                                                 showOnlineWallpapers -> showOnlineWallpapers = false
-                                                showLiquidGlassSettings -> showLiquidGlassSettings = false
+                                                showGlassSettings -> showGlassSettings = false
                                                 showTheme -> showTheme = false
                                                 else -> showSettings = false
                                             }
@@ -817,7 +823,7 @@ private fun HyperionRootGate() {
                                     BasicText(
                                         text = when {
                                             showOnlineWallpapers -> s.onlineWallpaper
-                                            showLiquidGlassSettings -> s.liquidGlassSettings
+                                            showGlassSettings -> s.glassSettings
                                             showTheme -> s.themeSection
                                             showSettings -> s.settings
                                             else -> s.appName
@@ -831,7 +837,7 @@ private fun HyperionRootGate() {
                                     BasicText(
                                         text = when {
                                             showOnlineWallpapers -> s.themeSection
-                                            showLiquidGlassSettings -> s.settings
+                                            showGlassSettings -> s.settings
                                             showTheme -> s.settings
                                             showSettings -> s.appName
                                             else -> s.appSubtitle
@@ -843,7 +849,7 @@ private fun HyperionRootGate() {
                                     )
                                 }
                             }
-                            if (!showSettings && !showTheme && !showOnlineWallpapers && !showLiquidGlassSettings) {
+                            if (!showSettings && !showTheme && !showOnlineWallpapers && !showGlassSettings) {
                                 MiuixIconButton(
                                     onClick = {
                                         performClickHaptic(view, settings.hapticsEnabled)
@@ -885,7 +891,7 @@ private fun HyperionRootGate() {
                                 .navigationBarsPadding()
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
-                    } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers && !showLiquidGlassSettings) {
+                    } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers && !showGlassSettings) {
                         MiuixPillBottomBar(
                             tabs = tabs,
                             selectedIndex = selectedTab,
@@ -939,6 +945,7 @@ private fun MiuixPillBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHyperionColors.current
+    val settings = LocalAppSettings.current
     val view = LocalView.current
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -982,7 +989,15 @@ private fun MiuixPillBottomBar(
                             shape = { CircleShape },
                             effects = {
                                 vibrancy()
-                                blur(16.dp.toPx())
+                                if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                    colorControls(
+                                        brightness = settings.frostedBrightness,
+                                        saturation = settings.frostedSaturation,
+                                    )
+                                }
+                                if (settings.frostedBlurDp > 0.1f) {
+                                    blur(settings.frostedBlurDp.dp.toPx())
+                                }
                             },
                             shadow = {
                                 Shadow(
@@ -1225,7 +1240,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     showSettings: Boolean,
     showTheme: Boolean,
     showOnlineWallpapers: Boolean,
-    showLiquidGlassSettings: Boolean,
+    showGlassSettings: Boolean,
     selectedTab: Int,
     topClearance: Dp,
     backDragProgress: Float,
@@ -1240,7 +1255,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     onlineError: String?,
     onRefreshOnline: () -> Unit,
     onOpenTheme: () -> Unit,
-    onOpenLiquidGlassSettings: () -> Unit,
+    onOpenGlassSettings: () -> Unit,
     onOpenOnlineWallpapers: () -> Unit,
     onRetryRoot: () -> Unit,
 ) {
@@ -1252,7 +1267,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
         checking -> -2
         !rooted -> -1
         showOnlineWallpapers -> 102
-        showLiquidGlassSettings -> 103
+        showGlassSettings -> 103
         showTheme -> 101
         showSettings -> 100
         else -> selectedTab
@@ -1338,18 +1353,18 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                             HyperionButton(
                                 onClick = onRetryRoot,
                                 backdrop = bgBackdrop,
-                                tint = colors.accent,
+                                tint = colors.button,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 BasicText(
                                     text = s.retryRoot,
-                                    style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
+                                    style = TextStyle(contrastOn(colors.button), 14.5.sp, FontWeight.SemiBold),
                                 )
                             }
                         }
                     }
                 }
-                103 -> LiquidGlassSettingsScreen(
+                103 -> GlassSettingsScreen(
                     topClearance = topClearance,
                 )
                 102 -> OnlineWallpapersScreen(
@@ -1369,7 +1384,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                 100 -> SettingsScreen(
                     topClearance = topClearance,
                     onOpenTheme = onOpenTheme,
-                    onOpenLiquidGlassSettings = onOpenLiquidGlassSettings,
+                    onOpenGlassSettings = onOpenGlassSettings,
                 )
                 0 -> HomeScreen(topClearance = topClearance)
                 1 -> DrivesScreen(topClearance = topClearance)

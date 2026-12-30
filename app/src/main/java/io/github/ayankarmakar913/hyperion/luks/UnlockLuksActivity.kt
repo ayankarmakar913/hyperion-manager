@@ -162,7 +162,7 @@ class UnlockLuksActivity : ComponentActivity() {
                             LiquidButton(
                                 enabled = !checkingTool && toolReady && !busy && passphrase.isNotEmpty(),
                                 backdrop = dlgBackdrop,
-                                tint = colors.accent,
+                                tint = colors.button,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     val bytes = passphrase.toByteArray(StandardCharsets.UTF_8)
@@ -188,11 +188,11 @@ class UnlockLuksActivity : ComponentActivity() {
                                 },
                             ) {
                                 if (busy) {
-                                    LiquidSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.accent))
+                                    LiquidSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.button))
                                 } else {
                                     BasicText(
                                         text = "Unlock & Mount",
-                                        style = TextStyle(contrastOn(colors.accent), 13.5.sp, FontWeight.SemiBold),
+                                        style = TextStyle(contrastOn(colors.button), 13.5.sp, FontWeight.SemiBold),
                                     )
                                 }
                             }

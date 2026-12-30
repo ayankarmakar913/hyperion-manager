@@ -114,6 +114,7 @@ data class HyperionGlassColors(
     val content: Color,
     val contentSecondary: Color,
     val accent: Color,
+    val button: Color,
     val toggle: Color,
     val activeTab: Color,
     val green: Color,
@@ -136,6 +137,7 @@ val LightGlassColors = HyperionGlassColors(
     content = Color(0xFF000000),
     contentSecondary = Color(0xFF636366),
     accent = Color(0xFF007AFF),
+    button = Color(0xFFFF9500),
     toggle = Color(0xFF34C759),
     activeTab = Color(0xFF007AFF),
     green = Color(0xFF34C759),
@@ -158,6 +160,7 @@ val DarkGlassColors = HyperionGlassColors(
     content = Color(0xFFFFFFFF),
     contentSecondary = Color(0xFF98989F),
     accent = Color(0xFF0A84FF),
+    button = Color(0xFFFF9500),
     toggle = Color(0xFF30D158),
     activeTab = Color(0xFF0A84FF),
     green = Color(0xFF30D158),
@@ -864,12 +867,14 @@ fun LiquidDialogCard(
     val effectiveTitleColor = if (titleColor != Color.Unspecified) titleColor else colors.content
     val shape = remember { RoundedRectangle(34.dp) }
     val baseBlurDp = if (frosted) {
-        (settings.glassBlurDp + 24f).coerceAtMost(36f)
+        settings.frostedBlurDp
     } else if (colors.isLight) {
         (settings.glassBlurDp + 18f).coerceAtMost(32f)
     } else {
         (settings.glassBlurDp + 16f).coerceAtMost(32f)
     }
+    val dlgBright = if (frosted) settings.frostedBrightness else settings.glassBrightness
+    val dlgSat = if (frosted) settings.frostedSaturation else settings.glassSaturation
 
     Column(
         modifier = modifier
@@ -879,8 +884,8 @@ fun LiquidDialogCard(
                 shape = { shape },
                 effects = {
                     colorControls(
-                        brightness = (if (colors.isLight) 0.12f else 0f) + settings.glassBrightness,
-                        saturation = (1.35f * settings.glassSaturation).coerceIn(0f, 3f),
+                        brightness = (if (colors.isLight) 0.12f else 0f) + dlgBright,
+                        saturation = (if (frosted) dlgSat else (1.35f * dlgSat)).coerceIn(0f, 3f),
                     )
                     if (baseBlurDp > 0.1f) {
                         blur(baseBlurDp.dp.toPx())
@@ -959,12 +964,12 @@ fun LiquidResultDialog(
             LiquidButton(
                 onClick = onDismiss,
                 backdrop = dlgBackdrop,
-                tint = colors.accent,
+                tint = colors.button,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 BasicText(
                     text = "OK",
-                    style = TextStyle(contrastOn(colors.accent), 14.5.sp, FontWeight.SemiBold),
+                    style = TextStyle(contrastOn(colors.button), 14.5.sp, FontWeight.SemiBold),
                 )
             }
         },

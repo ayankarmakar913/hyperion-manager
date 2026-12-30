@@ -56,21 +56,18 @@ fun LiquidButton(
     val frosted = LocalFrostedGlassEnabled.current
     val settings = LocalAppSettings.current
     val gAlpha = settings.glassTintAlpha.coerceIn(0.05f, 0.80f)
+    val fAlpha = settings.frostedTintAlpha.coerceIn(0.10f, 0.90f)
     val defaultSurface = when {
-        frosted && isLight -> Color.White.copy(alpha = (gAlpha + 0.30f).coerceIn(0.10f, 0.90f))
-        frosted && !isLight -> Color(0xFF282A33).copy(alpha = (gAlpha + 0.24f).coerceIn(0.10f, 0.90f))
+        frosted && isLight -> Color.White.copy(alpha = (fAlpha + 0.06f).coerceIn(0.10f, 0.92f))
+        frosted && !isLight -> Color(0xFF282A33).copy(alpha = fAlpha)
         isLight -> Color(0xFFFAFAFA).copy(alpha = (gAlpha + 0.23f).coerceIn(0.10f, 0.90f))
         else -> Color(0xFF22242B).copy(alpha = (gAlpha + 0.13f).coerceIn(0.08f, 0.85f))
     }
-    val btnBlurDp = if (frosted) {
-        (settings.glassBlurDp + 10f).coerceAtMost(30f)
-    } else {
-        settings.glassBlurDp
-    }
+    val btnBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val lensH = settings.glassLensHeightDp
     val lensAmt = settings.glassLensAmountDp
-    val glassBrightness = settings.glassBrightness
-    val glassSaturation = settings.glassSaturation
+    val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
+    val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect
     val glassChromatic = settings.glassChromaticAberration
     val effectiveSurface = if (surfaceColor.isSpecified) surfaceColor else if (tint.isSpecified) Color.Unspecified else defaultSurface

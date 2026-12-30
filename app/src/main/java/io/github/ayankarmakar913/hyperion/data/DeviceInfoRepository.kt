@@ -435,7 +435,7 @@ object DeviceInfoRepository {
                 appendLine("  Theme / AMOLED : ${settings.themeMode.key} / amoled=${settings.amoledEnabled}")
                 appendLine("  Language       : ${settings.language.code}")
                 appendLine("  Haptics/Sounds : haptics=${settings.hapticsEnabled} / touchSounds=${settings.touchSoundsEnabled}")
-                appendLine("  Colors         : toggle=${settings.toggleColorHex} accent=${settings.accentColorHex} tab=${settings.activeTabColorHex}")
+                appendLine("  Colors         : toggle=${settings.toggleColorHex} button=${settings.buttonColorHex} accent=${settings.accentColorHex}")
                 appendLine()
                 appendLine("[Bundle Contents]")
                 appendLine("  - 00-summary.txt")

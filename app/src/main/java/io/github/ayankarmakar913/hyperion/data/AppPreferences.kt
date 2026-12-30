@@ -57,8 +57,8 @@ enum class AppLanguage(val code: String, val nativeName: String, val englishName
 data class ColorSwatch(val name: String, val hex: String, val color: Color)
 
 const val DEFAULT_TOGGLE_COLOR_HEX = "#34C759"
-const val DEFAULT_ACCENT_COLOR_HEX = "#FF9500"
-const val DEFAULT_ACTIVE_TAB_COLOR_HEX = "#007AFF"
+const val DEFAULT_BUTTON_COLOR_HEX = "#FF9500"
+const val DEFAULT_ACCENT_COLOR_HEX = "#007AFF"
 
 const val DEFAULT_GLASS_BLUR_DP = 2f
 const val DEFAULT_GLASS_LENS_HEIGHT_DP = 12f
@@ -68,6 +68,11 @@ const val DEFAULT_GLASS_SATURATION = 1.0f
 const val DEFAULT_GLASS_TINT_ALPHA = 0.32f
 const val DEFAULT_GLASS_DEPTH_EFFECT = true
 const val DEFAULT_GLASS_CHROMATIC_ABERRATION = true
+
+const val DEFAULT_FROSTED_BLUR_DP = 16f
+const val DEFAULT_FROSTED_TINT_ALPHA = 0.56f
+const val DEFAULT_FROSTED_BRIGHTNESS = 0f
+const val DEFAULT_FROSTED_SATURATION = 1.15f
 
 val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
     ColorSwatch("Green", "#34C759", Color(0xFF34C759)),
@@ -91,8 +96,8 @@ data class AppSettings(
     val hapticsEnabled: Boolean = true,
     val touchSoundsEnabled: Boolean = true,
     val toggleColorHex: String = DEFAULT_TOGGLE_COLOR_HEX,
+    val buttonColorHex: String = DEFAULT_BUTTON_COLOR_HEX,
     val accentColorHex: String = DEFAULT_ACCENT_COLOR_HEX,
-    val activeTabColorHex: String = DEFAULT_ACTIVE_TAB_COLOR_HEX,
     val wallpaperEnabled: Boolean = false,
     val wallpapers: List<String> = emptyList(),
     val activeWallpaperIndex: Int = 0,
@@ -109,6 +114,10 @@ data class AppSettings(
     val glassTintAlpha: Float = DEFAULT_GLASS_TINT_ALPHA,
     val glassDepthEffect: Boolean = DEFAULT_GLASS_DEPTH_EFFECT,
     val glassChromaticAberration: Boolean = DEFAULT_GLASS_CHROMATIC_ABERRATION,
+    val frostedBlurDp: Float = DEFAULT_FROSTED_BLUR_DP,
+    val frostedTintAlpha: Float = DEFAULT_FROSTED_TINT_ALPHA,
+    val frostedBrightness: Float = DEFAULT_FROSTED_BRIGHTNESS,
+    val frostedSaturation: Float = DEFAULT_FROSTED_SATURATION,
     val dismissedUpdateTag: String = "",
 ) {
     val activeWallpaperFile: String?
@@ -154,7 +163,9 @@ object AppPreferences {
     private const val KEY_HAPTICS = "haptics_enabled"
     private const val KEY_TOUCH_SOUNDS = "touch_sounds_enabled"
     private const val KEY_TOGGLE_COLOR = "toggle_color_hex"
+    private const val KEY_BUTTON_COLOR = "button_color_hex"
     private const val KEY_ACCENT_COLOR = "accent_color_hex"
+    private const val KEY_ACCENT_COLOR_V2 = "accent_v2_color_hex"
     private const val KEY_ACTIVE_TAB_COLOR = "active_tab_color_hex"
     private const val KEY_WP_ENABLED = "wallpaper_enabled"
     private const val KEY_WP_LIST = "wallpaper_list_json"
@@ -172,6 +183,10 @@ object AppPreferences {
     private const val KEY_GLASS_TINT_ALPHA = "glass_tint_alpha"
     private const val KEY_GLASS_DEPTH = "glass_depth_effect"
     private const val KEY_GLASS_CHROMATIC = "glass_chromatic_aberration"
+    private const val KEY_FROSTED_BLUR = "frosted_blur_dp"
+    private const val KEY_FROSTED_TINT_ALPHA = "frosted_tint_alpha"
+    private const val KEY_FROSTED_BRIGHTNESS = "frosted_brightness"
+    private const val KEY_FROSTED_SATURATION = "frosted_saturation"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_tag"
 
     private var prefs: SharedPreferences? = null
@@ -216,10 +231,12 @@ object AppPreferences {
             touchSoundsEnabled = sp.getBoolean(KEY_TOUCH_SOUNDS, true),
             toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, DEFAULT_TOGGLE_COLOR_HEX)
                 .orEmpty().ifBlank { DEFAULT_TOGGLE_COLOR_HEX },
-            accentColorHex = sp.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT_COLOR_HEX)
-                .orEmpty().ifBlank { DEFAULT_ACCENT_COLOR_HEX },
-            activeTabColorHex = sp.getString(KEY_ACTIVE_TAB_COLOR, DEFAULT_ACTIVE_TAB_COLOR_HEX)
-                .orEmpty().ifBlank { DEFAULT_ACTIVE_TAB_COLOR_HEX },
+            buttonColorHex = (sp.getString(KEY_BUTTON_COLOR, null)
+                ?: sp.getString(KEY_ACCENT_COLOR, null)
+                ?: DEFAULT_BUTTON_COLOR_HEX).ifBlank { DEFAULT_BUTTON_COLOR_HEX },
+            accentColorHex = (sp.getString(KEY_ACCENT_COLOR_V2, null)
+                ?: sp.getString(KEY_ACTIVE_TAB_COLOR, null)
+                ?: DEFAULT_ACCENT_COLOR_HEX).ifBlank { DEFAULT_ACCENT_COLOR_HEX },
             wallpaperEnabled = sp.getBoolean(KEY_WP_ENABLED, false),
             wallpapers = wpList,
             activeWallpaperIndex = safeIdx,
@@ -236,6 +253,10 @@ object AppPreferences {
             glassTintAlpha = sp.getFloat(KEY_GLASS_TINT_ALPHA, DEFAULT_GLASS_TINT_ALPHA).coerceIn(0.05f, 0.80f),
             glassDepthEffect = sp.getBoolean(KEY_GLASS_DEPTH, DEFAULT_GLASS_DEPTH_EFFECT),
             glassChromaticAberration = sp.getBoolean(KEY_GLASS_CHROMATIC, DEFAULT_GLASS_CHROMATIC_ABERRATION),
+            frostedBlurDp = sp.getFloat(KEY_FROSTED_BLUR, DEFAULT_FROSTED_BLUR_DP).coerceIn(0f, 36f),
+            frostedTintAlpha = sp.getFloat(KEY_FROSTED_TINT_ALPHA, DEFAULT_FROSTED_TINT_ALPHA).coerceIn(0.10f, 0.90f),
+            frostedBrightness = sp.getFloat(KEY_FROSTED_BRIGHTNESS, DEFAULT_FROSTED_BRIGHTNESS).coerceIn(-0.40f, 0.40f),
+            frostedSaturation = sp.getFloat(KEY_FROSTED_SATURATION, DEFAULT_FROSTED_SATURATION).coerceIn(0.50f, 2.00f),
             dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
         )
     }
@@ -294,16 +315,16 @@ object AppPreferences {
         cur.copy(toggleColorHex = norm)
     }
 
-    fun setAccentColorHex(hex: String) = update { ed, cur ->
+    fun setButtonColorHex(hex: String) = update { ed, cur ->
         val norm = normalizeHexOrEmpty(hex)
-        ed.putString(KEY_ACCENT_COLOR, norm)
-        cur.copy(accentColorHex = norm)
+        ed.putString(KEY_BUTTON_COLOR, norm)
+        cur.copy(buttonColorHex = norm)
     }
 
-    fun setActiveTabColorHex(hex: String) = update { ed, cur ->
+    fun setAccentColorHex(hex: String) = update { ed, cur ->
         val norm = normalizeHexOrEmpty(hex)
-        ed.putString(KEY_ACTIVE_TAB_COLOR, norm)
-        cur.copy(activeTabColorHex = norm)
+        ed.putString(KEY_ACCENT_COLOR_V2, norm)
+        cur.copy(accentColorHex = norm)
     }
 
     fun setWallpaperEnabled(enabled: Boolean) = update { ed, cur ->
@@ -448,6 +469,43 @@ object AppPreferences {
             glassTintAlpha = DEFAULT_GLASS_TINT_ALPHA,
             glassDepthEffect = DEFAULT_GLASS_DEPTH_EFFECT,
             glassChromaticAberration = DEFAULT_GLASS_CHROMATIC_ABERRATION,
+        )
+    }
+
+    fun setFrostedBlurDp(blur: Float) = update { ed, cur ->
+        val clamped = blur.coerceIn(0f, 36f)
+        ed.putFloat(KEY_FROSTED_BLUR, clamped)
+        cur.copy(frostedBlurDp = clamped)
+    }
+
+    fun setFrostedTintAlpha(alpha: Float) = update { ed, cur ->
+        val clamped = alpha.coerceIn(0.10f, 0.90f)
+        ed.putFloat(KEY_FROSTED_TINT_ALPHA, clamped)
+        cur.copy(frostedTintAlpha = clamped)
+    }
+
+    fun setFrostedBrightness(brightness: Float) = update { ed, cur ->
+        val clamped = brightness.coerceIn(-0.40f, 0.40f)
+        ed.putFloat(KEY_FROSTED_BRIGHTNESS, clamped)
+        cur.copy(frostedBrightness = clamped)
+    }
+
+    fun setFrostedSaturation(saturation: Float) = update { ed, cur ->
+        val clamped = saturation.coerceIn(0.50f, 2.00f)
+        ed.putFloat(KEY_FROSTED_SATURATION, clamped)
+        cur.copy(frostedSaturation = clamped)
+    }
+
+    fun resetFrostedGlassDefaults() = update { ed, cur ->
+        ed.remove(KEY_FROSTED_BLUR)
+            .remove(KEY_FROSTED_TINT_ALPHA)
+            .remove(KEY_FROSTED_BRIGHTNESS)
+            .remove(KEY_FROSTED_SATURATION)
+        cur.copy(
+            frostedBlurDp = DEFAULT_FROSTED_BLUR_DP,
+            frostedTintAlpha = DEFAULT_FROSTED_TINT_ALPHA,
+            frostedBrightness = DEFAULT_FROSTED_BRIGHTNESS,
+            frostedSaturation = DEFAULT_FROSTED_SATURATION,
         )
     }
 

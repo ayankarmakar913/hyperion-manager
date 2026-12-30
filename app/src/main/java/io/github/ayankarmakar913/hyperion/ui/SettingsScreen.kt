@@ -56,7 +56,7 @@ import io.github.ayankarmakar913.hyperion.BuildConfig
 import io.github.ayankarmakar913.hyperion.data.AppLanguage
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACCENT_COLOR_HEX
-import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACTIVE_TAB_COLOR_HEX
+import io.github.ayankarmakar913.hyperion.data.DEFAULT_BUTTON_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_TOGGLE_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DeviceInfoRepository
 import io.github.ayankarmakar913.hyperion.data.HYPERION_COLOR_SWATCHES
@@ -94,7 +94,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     topClearance: Dp = 84.dp,
     onOpenTheme: () -> Unit = {},
-    onOpenLiquidGlassSettings: () -> Unit = {},
+    onOpenGlassSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -172,20 +172,6 @@ fun SettingsScreen(
                     accentColor = colors.toggle,
                 )
             }
-            AnimatedVisibility(visible = settings.liquidGlassEnabled) {
-                Column {
-                    HyperionDivider()
-                    ActionRow(
-                        icon = Icons.Rounded.AutoAwesome,
-                        title = s.liquidGlassSettings,
-                        subtitle = s.liquidGlassSettingsSub,
-                        tint = colors.activeTab,
-                        busy = false,
-                        horizontalPadding = 0.dp,
-                        onClick = onOpenLiquidGlassSettings,
-                    )
-                }
-            }
             HyperionDivider()
 
             // Frosted Glass toggle (applies across both Liquid Glass and Miuix modes)
@@ -213,6 +199,20 @@ fun SettingsScreen(
                     backdrop = backdrop,
                     accentColor = colors.toggle,
                 )
+            }
+            AnimatedVisibility(visible = settings.liquidGlassEnabled || settings.frostedGlassEnabled) {
+                Column {
+                    HyperionDivider()
+                    ActionRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = s.glassSettings,
+                        subtitle = s.glassSettingsSub,
+                        tint = colors.accent,
+                        busy = false,
+                        horizontalPadding = 0.dp,
+                        onClick = onOpenGlassSettings,
+                    )
+                }
             }
             HyperionDivider()
 
@@ -498,7 +498,7 @@ fun SettingsScreen(
             HyperionDivider()
             LinkRow(
                 title = s.telegram,
-                url = "t.me/Khabylame7",
+                url = null,
                 onClick = { openUrl("https://t.me/Khabylame7") },
             )
         }

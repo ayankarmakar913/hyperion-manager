@@ -117,12 +117,12 @@ fun UpdateAvailableDialog(
                 },
                 backdrop = dlgBackdrop,
                 enabled = !downloading,
-                tint = colors.accent,
+                tint = colors.button,
                 modifier = Modifier.weight(1f),
             ) {
                 BasicText(
                     text = s.download,
-                    style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold),
+                    style = TextStyle(contrastOn(colors.button), 14.sp, FontWeight.SemiBold),
                 )
             }
         },

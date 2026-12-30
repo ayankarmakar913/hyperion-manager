@@ -124,17 +124,13 @@ fun LiquidBottomTabs(
     val accentColor = colors.activeTab
     // Frosted mode deepens blur and surface translucency while keeping all drag/pill physics untouched
     val containerColor = colors.chromeSurface
-    val barBlurDp = if (frosted) {
-        (settings.glassBlurDp + 14f).coerceAtMost(30f)
-    } else {
-        settings.glassBlurDp
-    }
+    val barBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val barLensH = settings.glassLensHeightDp
     val barLensAmt = settings.glassLensAmountDp
     val pillLensH = settings.glassLensHeightDp
     val pillLensAmt = settings.glassLensAmountDp * 0.75f
-    val glassBrightness = settings.glassBrightness
-    val glassSaturation = settings.glassSaturation
+    val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
+    val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect
     val glassChromatic = settings.glassChromaticAberration
 

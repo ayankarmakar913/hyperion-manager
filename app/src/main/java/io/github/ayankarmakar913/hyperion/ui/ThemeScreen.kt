@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACCENT_COLOR_HEX
-import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACTIVE_TAB_COLOR_HEX
+import io.github.ayankarmakar913.hyperion.data.DEFAULT_BUTTON_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_TOGGLE_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.WallpaperSwitchMode
@@ -205,25 +205,25 @@ fun ThemeScreen(
                     HyperionButton(
                         onClick = { multiPicker.launch(arrayOf("image/*")) },
                         backdrop = backdrop,
-                        tint = colors.accent,
+                        tint = colors.button,
                         enabled = !importing,
                         height = 42.dp,
                         modifier = Modifier.weight(1f),
                     ) {
                         if (importing) {
-                            HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.accent))
+                            HyperionSpinner(size = 16.dp, strokeWidth = 2.dp, color = contrastOn(colors.button))
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.AddPhotoAlternate,
                                 contentDescription = null,
-                                tint = contrastOn(colors.accent),
+                                tint = contrastOn(colors.button),
                                 modifier = Modifier.size(17.dp),
                             )
                         }
                         BasicText(
                             text = s.addWallpaper,
                             maxLines = 1,
-                            style = TextStyle(contrastOn(colors.accent), 12.5.sp, FontWeight.SemiBold),
+                            style = TextStyle(contrastOn(colors.button), 12.5.sp, FontWeight.SemiBold),
                         )
                     }
                     HyperionButton(
@@ -275,7 +275,6 @@ fun ThemeScreen(
                     valueRange = 0f..0.90f,
                     label = s.wallpaperDim,
                     valueLabel = "${(settings.wallpaperDim * 100f).roundToInt()}%",
-                    accent = colors.accent,
                 )
                 HyperionSlider(
                     value = settings.wallpaperBlur,
@@ -283,7 +282,6 @@ fun ThemeScreen(
                     valueRange = 0f..30f,
                     label = s.wallpaperBlur,
                     valueLabel = "${settings.wallpaperBlur.roundToInt()} dp",
-                    accent = colors.accent,
                 )
             }
 
@@ -393,12 +391,12 @@ fun ThemeScreen(
                                         AppPreferences.setWallpaperInterval(h, finalM)
                                     },
                                     backdrop = backdrop,
-                                    tint = colors.accent,
+                                    tint = colors.button,
                                     height = 44.dp,
                                 ) {
                                     BasicText(
                                         text = s.applyHex,
-                                        style = TextStyle(contrastOn(colors.accent), 13.sp, FontWeight.SemiBold),
+                                        style = TextStyle(contrastOn(colors.button), 13.sp, FontWeight.SemiBold),
                                     )
                                 }
                             }
@@ -419,10 +417,10 @@ fun ThemeScreen(
             }
         }
 
-        // 3. Colors (collapsed by default)
+        // 3. Colors (collapsed by default) — 3 categories: Toggle (incl. sliders), Button, Accent (incl. active tabs)
         HyperionCollapsibleCard(
             title = s.sectionColors,
-            subtitle = "Toggle, accent & active tab colors",
+            subtitle = "Toggle, button & accent colors",
             initiallyExpanded = false,
         ) {
             ColorPickerSection(
@@ -436,23 +434,23 @@ fun ThemeScreen(
             )
             HyperionDivider()
             ColorPickerSection(
-                title = s.buttonAccentColor,
+                title = s.buttonColor,
+                selectedHex = settings.buttonColorHex,
+                defaultHex = DEFAULT_BUTTON_COLOR_HEX,
+                defaultLabel = s.defaultColor,
+                applyLabel = s.applyHex,
+                hexPlaceholder = s.hexPlaceholder,
+                onSelectHex = { AppPreferences.setButtonColorHex(it) },
+            )
+            HyperionDivider()
+            ColorPickerSection(
+                title = s.accentColor,
                 selectedHex = settings.accentColorHex,
                 defaultHex = DEFAULT_ACCENT_COLOR_HEX,
                 defaultLabel = s.defaultColor,
                 applyLabel = s.applyHex,
                 hexPlaceholder = s.hexPlaceholder,
                 onSelectHex = { AppPreferences.setAccentColorHex(it) },
-            )
-            HyperionDivider()
-            ColorPickerSection(
-                title = s.activeTabColor,
-                selectedHex = settings.activeTabColorHex,
-                defaultHex = DEFAULT_ACTIVE_TAB_COLOR_HEX,
-                defaultLabel = s.defaultColor,
-                applyLabel = s.applyHex,
-                hexPlaceholder = s.hexPlaceholder,
-                onSelectHex = { AppPreferences.setActiveTabColorHex(it) },
             )
         }
     }

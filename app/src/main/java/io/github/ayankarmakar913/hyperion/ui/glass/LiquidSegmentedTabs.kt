@@ -97,17 +97,13 @@ fun LiquidSegmentedTabs(
         isLightTheme -> Color.Black.copy(alpha = 0.06f)
         else -> Color.White.copy(alpha = 0.10f)
     }
-    val segBlurDp = if (frosted) {
-        (settings.glassBlurDp + 10f).coerceAtMost(30f)
-    } else {
-        settings.glassBlurDp
-    }
+    val segBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val barLensH = settings.glassLensHeightDp * 0.833f
     val barLensAmt = settings.glassLensAmountDp * 0.833f
     val pillLensH = settings.glassLensHeightDp * 0.833f
     val pillLensAmt = settings.glassLensAmountDp * 0.667f
-    val glassBrightness = settings.glassBrightness
-    val glassSaturation = settings.glassSaturation
+    val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
+    val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect
     val glassChromatic = settings.glassChromaticAberration
     val innerHeight = (barHeight - 8.dp).coerceAtLeast(24.dp)

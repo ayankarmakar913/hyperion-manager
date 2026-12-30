@@ -564,20 +564,20 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         HyperionButton(
                             onClick = { showAddSafDialog = true },
                             backdrop = backdrop,
-                            tint = colors.accent,
+                            tint = colors.button,
                             height = 42.dp,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = null,
-                                tint = contrastOn(colors.accent),
+                                tint = contrastOn(colors.button),
                                 modifier = Modifier.size(18.dp),
                             )
                             BasicText(
                                 text = strings.addDirToSaf,
                                 style = TextStyle(
-                                    color = contrastOn(colors.accent),
+                                    color = contrastOn(colors.button),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
@@ -802,10 +802,10 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         }
                     },
                     backdrop = dlgBackdrop,
-                    tint = colors.accent,
+                    tint = colors.button,
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText(strings.unmount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
+                    BasicText(strings.unmount, style = TextStyle(contrastOn(colors.button), 14.sp, FontWeight.SemiBold))
                 }
             },
         ) {
@@ -894,11 +894,11 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         }
                     },
                     backdrop = dlgBackdrop,
-                    tint = colors.accent,
+                    tint = colors.button,
                     enabled = customPath.isNotBlank(),
                     modifier = Modifier.weight(1f),
                 ) {
-                    BasicText(strings.add, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
+                    BasicText(strings.add, style = TextStyle(contrastOn(colors.button), 14.sp, FontWeight.SemiBold))
                 }
             },
         ) {
@@ -967,10 +967,10 @@ private fun MountDeviceDialog(
             HyperionButton(
                 onClick = { onConfirm(selectedFs, mnt.trim(), ro) },
                 backdrop = dlgBackdrop,
-                tint = colors.accent,
+                tint = colors.button,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText(strings.mount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(contrastOn(colors.button), 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
@@ -1116,10 +1116,10 @@ private fun CifsMountDialog(
             HyperionButton(
                 onClick = { onConfirm(share, mnt, user, pass, vers) },
                 backdrop = dlgBackdrop,
-                tint = colors.accent,
+                tint = colors.button,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText(strings.mount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(contrastOn(colors.button), 14.sp, FontWeight.SemiBold))
             }
         },
     ) {
@@ -1182,10 +1182,10 @@ private fun NfsMountDialog(
             HyperionButton(
                 onClick = { onConfirm(exportPath, mnt, opts) },
                 backdrop = dlgBackdrop,
-                tint = colors.accent,
+                tint = colors.button,
                 modifier = Modifier.weight(1f),
             ) {
-                BasicText(strings.mount, style = TextStyle(contrastOn(colors.accent), 14.sp, FontWeight.SemiBold))
+                BasicText(strings.mount, style = TextStyle(contrastOn(colors.button), 14.sp, FontWeight.SemiBold))
             }
         },
     ) {

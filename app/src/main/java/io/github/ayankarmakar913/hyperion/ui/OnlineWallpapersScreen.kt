@@ -551,17 +551,13 @@ fun OnlineCategoryBottomBar(
     }
     val settings = LocalAppSettings.current
     val catsBackdrop = rememberLayerBackdrop()
-    val effectiveBarBlurDp = if (frosted) {
-        (settings.glassBlurDp + 14f).coerceAtMost(30f)
-    } else {
-        settings.glassBlurDp
-    }
+    val effectiveBarBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val barLensH = settings.glassLensHeightDp
     val barLensAmt = settings.glassLensAmountDp
     val pillLensH = settings.glassLensHeightDp
     val pillLensAmt = settings.glassLensAmountDp * 0.75f
-    val glassBrightness = settings.glassBrightness
-    val glassSaturation = settings.glassSaturation
+    val glassBrightness = if (frosted) settings.frostedBrightness else settings.glassBrightness
+    val glassSaturation = if (frosted) settings.frostedSaturation else settings.glassSaturation
     val glassDepth = settings.glassDepthEffect
     val glassChromatic = settings.glassChromaticAberration
     val pillColor = if (glassEnabled) {
@@ -627,7 +623,15 @@ fun OnlineCategoryBottomBar(
                                 shape = { CircleShape },
                                 effects = {
                                     vibrancy()
-                                    blur(16.dp.toPx())
+                                    if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                        colorControls(
+                                            brightness = settings.frostedBrightness,
+                                            saturation = settings.frostedSaturation,
+                                        )
+                                    }
+                                    if (settings.frostedBlurDp > 0.1f) {
+                                        blur(settings.frostedBlurDp.dp.toPx())
+                                    }
                                 },
                                 shadow = {
                                     Shadow(
