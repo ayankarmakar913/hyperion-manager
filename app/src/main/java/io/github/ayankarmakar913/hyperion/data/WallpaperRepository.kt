@@ -11,10 +11,17 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+data class WallpaperImportResult(
+    val added: List<String>,
+    val existingMatches: List<String>,
+)
 
 /**
  * Stores imported custom wallpapers inside internal app storage (filesDir/wallpapers)
@@ -23,6 +30,7 @@ import kotlin.math.roundToInt
  */
 object WallpaperRepository {
     private const val DIR_NAME = "wallpapers"
+    private const val HASH_FILE = ".hashes.json"
     private const val MAX_WALLPAPER_DIM = 1440
     private const val THUMB_MAX_DIM = 320
     private const val BLUR_WORK_DIM = 320
@@ -38,32 +46,125 @@ object WallpaperRepository {
         return File(wallpaperDir(context), safeName)
     }
 
-    suspend fun importWallpapers(context: Context, uris: List<Uri>): List<String> = withContext(Dispatchers.IO) {
-        val appCtx = context.applicationContext
-        val dir = wallpaperDir(appCtx)
-        val saved = mutableListOf<String>()
-        val ts = System.currentTimeMillis()
-        uris.forEachIndexed { idx, uri ->
-            runCatching {
-                val bmp = decodeScaledBitmap(appCtx, uri, MAX_WALLPAPER_DIM) ?: return@runCatching
-                val name = "wp_${ts}_${idx}.jpg"
-                val outFile = File(dir, name)
-                FileOutputStream(outFile).use { fos ->
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+    private fun hashIndexFile(context: Context): File =
+        File(wallpaperDir(context), HASH_FILE)
+
+    private fun readHashIndex(context: Context): JSONObject =
+        runCatching {
+            val f = hashIndexFile(context)
+            if (f.exists()) JSONObject(f.readText()) else JSONObject()
+        }.getOrElse { JSONObject() }
+
+    private fun writeHashIndex(context: Context, obj: JSONObject) {
+        runCatching { hashIndexFile(context).writeText(obj.toString()) }
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return buildString(digest.size * 2) {
+            for (b in digest) {
+                append("%02x".format(b.toInt() and 0xFF))
+            }
+        }
+    }
+
+    suspend fun importWallpapers(context: Context, uris: List<Uri>): List<String> =
+        importWallpapersWithDedup(context, uris).added
+
+    suspend fun importWallpapersWithDedup(context: Context, uris: List<Uri>): WallpaperImportResult =
+        withContext(Dispatchers.IO) {
+            val appCtx = context.applicationContext
+            val dir = wallpaperDir(appCtx)
+            val hashIndex = readHashIndex(appCtx)
+            val activeList = AppPreferences.settings.value.wallpapers
+            // Map existing SHA-256 -> fileName only for files still present in the user's list & disk
+            val hashToName = mutableMapOf<String, String>()
+            for (name in activeList) {
+                val existingHash = hashIndex.optString(name).orEmpty()
+                val f = fileFor(appCtx, name)
+                if (f.exists()) {
+                    if (existingHash.isNotEmpty()) {
+                        hashToName[existingHash] = name
+                    } else {
+                        val computed = runCatching { sha256Hex(f.readBytes()) }.getOrNull()
+                        if (!computed.isNullOrEmpty()) {
+                            hashIndex.put(name, computed)
+                            hashToName[computed] = name
+                        }
+                    }
                 }
-                bmp.recycle()
-                if (outFile.exists() && outFile.length() > 0L) {
-                    saved.add(name)
+            }
+
+            val added = mutableListOf<String>()
+            val existingMatches = mutableListOf<String>()
+            val ts = System.currentTimeMillis()
+            uris.forEachIndexed { idx, uri ->
+                runCatching {
+                    val rawBytes = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: return@runCatching
+                    val rawHash = sha256Hex(rawBytes)
+                    val dup = hashToName[rawHash]
+                    if (dup != null) {
+                        existingMatches.add(dup)
+                        return@runCatching
+                    }
+                    val bmp = decodeScaledBitmap(appCtx, uri, MAX_WALLPAPER_DIM) ?: return@runCatching
+                    val name = "wp_${ts}_${idx}.jpg"
+                    val outFile = File(dir, name)
+                    FileOutputStream(outFile).use { fos ->
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                    }
+                    bmp.recycle()
+                    if (outFile.exists() && outFile.length() > 0L) {
+                        hashIndex.put(name, rawHash)
+                        hashToName[rawHash] = name
+                        added.add(name)
+                    }
+                }
+            }
+            writeHashIndex(appCtx, hashIndex)
+            WallpaperImportResult(added = added, existingMatches = existingMatches)
+        }
+
+    /** Imports an already-downloaded file under a stable name so online tiles stay synced across restarts. */
+    suspend fun importCachedFileWithName(
+        context: Context,
+        sourceFile: File,
+        targetName: String,
+    ): String = withContext(Dispatchers.IO) {
+        val appCtx = context.applicationContext
+        val safeTarget = targetName.substringAfterLast('/').substringAfterLast('\\')
+        val outFile = fileFor(appCtx, safeTarget)
+        if (!outFile.exists() || outFile.length() == 0L) {
+            val bmp = decodeFileScaled(sourceFile, MAX_WALLPAPER_DIM)
+                ?: throw IllegalStateException("Could not decode downloaded image.")
+            FileOutputStream(outFile).use { fos ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+            }
+            bmp.recycle()
+            if (outFile.exists() && outFile.length() > 0L) {
+                val hashIndex = readHashIndex(appCtx)
+                runCatching { sha256Hex(sourceFile.readBytes()) }.getOrNull()?.let { h ->
+                    hashIndex.put(safeTarget, h)
+                    writeHashIndex(appCtx, hashIndex)
                 }
             }
         }
-        saved
+        if (!outFile.exists() || outFile.length() == 0L) {
+            throw IllegalStateException("Could not save downloaded image.")
+        }
+        safeTarget
     }
 
     fun deleteWallpaper(context: Context, fileName: String) {
         runCatching {
             val f = fileFor(context, fileName)
             if (f.exists()) f.delete()
+            val hashIndex = readHashIndex(context)
+            if (hashIndex.has(fileName)) {
+                hashIndex.remove(fileName)
+                writeHashIndex(context, hashIndex)
+            }
         }
         thumbCache.remove(fileName)
         evictFullFor(fileName)

@@ -8,6 +8,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 
+enum class CacheLimitMode(val key: String) {
+    SIZE("size"),
+    COUNT("count");
+
+    companion object {
+        fun fromKey(key: String?): CacheLimitMode = if (key == "count") COUNT else SIZE
+    }
+}
+
 enum class WallpaperSwitchMode(val key: String) {
     MANUAL("manual"),
     ON_OPEN("on_open"),
@@ -106,6 +115,9 @@ data class AppSettings(
     val wallpaperSwitchMode: WallpaperSwitchMode = WallpaperSwitchMode.MANUAL,
     val wallpaperIntervalHours: Int = 0,
     val wallpaperIntervalMinutes: Int = 5,
+    val wallpaperCacheLimitMode: CacheLimitMode = CacheLimitMode.SIZE,
+    val wallpaperCacheLimitMb: Int = 100,
+    val wallpaperCacheLimitCount: Int = 50,
     val glassBlurDp: Float = DEFAULT_GLASS_BLUR_DP,
     val glassLensHeightDp: Float = DEFAULT_GLASS_LENS_HEIGHT_DP,
     val glassLensAmountDp: Float = DEFAULT_GLASS_LENS_AMOUNT_DP,
@@ -175,6 +187,9 @@ object AppPreferences {
     private const val KEY_WP_SWITCH = "wallpaper_switch_mode"
     private const val KEY_WP_INTERVAL_H = "wallpaper_interval_hours"
     private const val KEY_WP_INTERVAL_M = "wallpaper_interval_minutes"
+    private const val KEY_WP_CACHE_MODE = "wallpaper_cache_limit_mode"
+    private const val KEY_WP_CACHE_MB = "wallpaper_cache_limit_mb"
+    private const val KEY_WP_CACHE_COUNT = "wallpaper_cache_limit_count"
     private const val KEY_GLASS_BLUR = "glass_blur_dp"
     private const val KEY_GLASS_LENS_H = "glass_lens_height_dp"
     private const val KEY_GLASS_LENS_AMT = "glass_lens_amount_dp"
@@ -245,6 +260,9 @@ object AppPreferences {
             wallpaperSwitchMode = WallpaperSwitchMode.fromKey(sp.getString(KEY_WP_SWITCH, WallpaperSwitchMode.MANUAL.key)),
             wallpaperIntervalHours = sp.getInt(KEY_WP_INTERVAL_H, 0).coerceIn(0, 99),
             wallpaperIntervalMinutes = sp.getInt(KEY_WP_INTERVAL_M, 5).coerceIn(0, 59),
+            wallpaperCacheLimitMode = CacheLimitMode.fromKey(sp.getString(KEY_WP_CACHE_MODE, CacheLimitMode.SIZE.key)),
+            wallpaperCacheLimitMb = sp.getInt(KEY_WP_CACHE_MB, 100).coerceIn(25, 2048),
+            wallpaperCacheLimitCount = sp.getInt(KEY_WP_CACHE_COUNT, 50).coerceIn(10, 500),
             glassBlurDp = sp.getFloat(KEY_GLASS_BLUR, DEFAULT_GLASS_BLUR_DP).coerceIn(0f, 30f),
             glassLensHeightDp = sp.getFloat(KEY_GLASS_LENS_H, DEFAULT_GLASS_LENS_HEIGHT_DP).coerceIn(0f, 32f),
             glassLensAmountDp = sp.getFloat(KEY_GLASS_LENS_AMT, DEFAULT_GLASS_LENS_AMOUNT_DP).coerceIn(0f, 48f),
@@ -401,6 +419,23 @@ object AppPreferences {
             wallpaperIntervalMinutes = safeM,
             wallpaperSwitchMode = WallpaperSwitchMode.TIMED,
         )
+    }
+
+    fun setWallpaperCacheLimitMode(mode: CacheLimitMode) = update { ed, cur ->
+        ed.putString(KEY_WP_CACHE_MODE, mode.key)
+        cur.copy(wallpaperCacheLimitMode = mode)
+    }
+
+    fun setWallpaperCacheLimitMb(mb: Int) = update { ed, cur ->
+        val clamped = mb.coerceIn(25, 2048)
+        ed.putInt(KEY_WP_CACHE_MB, clamped)
+        cur.copy(wallpaperCacheLimitMb = clamped)
+    }
+
+    fun setWallpaperCacheLimitCount(count: Int) = update { ed, cur ->
+        val clamped = count.coerceIn(10, 500)
+        ed.putInt(KEY_WP_CACHE_COUNT, clamped)
+        cur.copy(wallpaperCacheLimitCount = clamped)
     }
 
     fun setGlassBlurDp(blur: Float) = update { ed, cur ->

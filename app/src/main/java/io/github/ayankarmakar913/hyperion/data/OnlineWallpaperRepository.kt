@@ -3,6 +3,7 @@ package io.github.ayankarmakar913.hyperion.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -30,16 +31,49 @@ data class OnlineWallpaperItem(
     val sha: String,
 )
 
+data class WallpaperCacheStats(
+    val fullCount: Int,
+    val thumbCount: Int,
+    val totalBytes: Long,
+)
+
 /**
  * Dynamically browses `wallpapers/<category>/` in the repository via GitHub Contents API.
- * Any new subfolder or image uploaded to GitHub appears automatically without an app update.
+ * Previews fetch ~30 KB 320px WebP thumbnails via wsrv.nl (saving ~97% mobile data) with
+ * automatic fallback to downsampled originals. Full downloads live in an LRU disk cache
+ * governed by the user's MB/GB or wallpaper count limit.
  */
 object OnlineWallpaperRepository {
     private const val REPO = "ayankarmakar913/hyperion-manager"
     private const val ROOT_PATH = "wallpapers"
     private const val CONTENTS_API = "https://api.github.com/repos/$REPO/contents"
+    private const val THUMB_DIR_NAME = "online_wp_thumbs"
+    private const val FULL_CACHE_DIR_NAME = "online_wp_full"
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
-    private val thumbCache = object : LruCache<String, ImageBitmap>(32) {}
+    private val thumbMemCache = object : LruCache<String, ImageBitmap>(64) {}
+
+    private fun thumbDir(context: Context): File =
+        File(context.applicationContext.cacheDir, THUMB_DIR_NAME).apply { mkdirs() }
+
+    private fun fullCacheDir(context: Context): File =
+        File(context.applicationContext.cacheDir, FULL_CACHE_DIR_NAME).apply { mkdirs() }
+
+    private fun sanitizeToken(raw: String): String =
+        raw.lowercase().replace(Regex("[^a-z0-9_-]"), "_")
+
+    /** Deterministic filename stored in WallpaperRepository when an online wallpaper is applied. */
+    fun onlineLocalFileName(item: OnlineWallpaperItem): String {
+        val cat = sanitizeToken(item.category).take(24)
+        val key = item.sha.take(12).ifBlank { item.name.hashCode().toUInt().toString(16) }
+        return "online_${cat}_${key}.jpg"
+    }
+
+    private fun fullCacheFile(context: Context, item: OnlineWallpaperItem): File {
+        val cat = sanitizeToken(item.category).take(24)
+        val key = item.sha.take(12).ifBlank { item.name.hashCode().toUInt().toString(16) }
+        val ext = item.name.substringAfterLast('.', "jpg").lowercase().takeIf { it in IMAGE_EXTS } ?: "jpg"
+        return File(fullCacheDir(context), "full_${cat}_${key}.$ext")
+    }
 
     private fun prettifyCategory(name: String): String =
         name.replace('-', ' ').replace('_', ' ')
@@ -119,31 +153,60 @@ object OnlineWallpaperRepository {
             }
         }
 
+    private fun downloadBytes(url: String, timeoutReadMs: Int = 12_000): ByteArray? {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = timeoutReadMs
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "HyperionManager/${BuildConfig.VERSION_NAME}")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) null
+            else conn.inputStream.use { it.readBytes() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun proxyThumbUrl(rawUrl: String): String {
+        val encoded = URLEncoder.encode(rawUrl, "UTF-8")
+        return "https://wsrv.nl/?url=$encoded&w=320&output=webp&q=70"
+    }
+
     suspend fun loadRemoteThumbnail(context: Context, item: OnlineWallpaperItem): ImageBitmap? =
         withContext(Dispatchers.IO) {
             val cacheKey = "${item.category}/${item.name}:${item.sha.take(8)}"
-            thumbCache.get(cacheKey)?.let { return@withContext it }
+            thumbMemCache.get(cacheKey)?.let { return@withContext it }
 
-            val thumbDir = File(context.applicationContext.cacheDir, "online_wp_thumbs").apply { mkdirs() }
-            val safeFile = File(thumbDir, "${item.category}_${item.sha.take(10).ifBlank { item.name.hashCode().toString() }}.jpg")
+            val appCtx = context.applicationContext
+            val tDir = thumbDir(appCtx)
+            val base = "${sanitizeToken(item.category)}_${item.sha.take(10).ifBlank { item.name.hashCode().toUInt().toString(16) }}"
+            val webpFile = File(tDir, "$base.webp")
+            val legacyJpg = File(tDir, "$base.jpg")
+            val existing = when {
+                webpFile.exists() && webpFile.length() > 0L -> webpFile
+                legacyJpg.exists() && legacyJpg.length() > 0L -> legacyJpg
+                else -> null
+            }
 
-            val bmp = if (safeFile.exists() && safeFile.length() > 0L) {
-                runCatching { BitmapFactory.decodeFile(safeFile.absolutePath) }.getOrNull()
-            } else {
+            val bmp = if (existing != null) {
                 runCatching {
-                    val conn = (URL(item.downloadUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 10_000
-                        readTimeout = 15_000
-                        instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "HyperionManager/${BuildConfig.VERSION_NAME}")
-                    }
-                    if (conn.responseCode !in 200..299) {
-                        conn.disconnect()
-                        return@runCatching null
-                    }
-                    val bytes = conn.inputStream.use { it.readBytes() }
-                    conn.disconnect()
+                    existing.setLastModified(System.currentTimeMillis())
+                    BitmapFactory.decodeFile(existing.absolutePath)
+                }.getOrNull()
+            } else {
+                // 1. Try lightweight ~30 KB WebP preview first to save bandwidth
+                val smallBmp = runCatching {
+                    val bytes = downloadBytes(proxyThumbUrl(item.downloadUrl), timeoutReadMs = 10_000)
+                        ?: return@runCatching null
+                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+                    FileOutputStream(webpFile).use { fos -> fos.write(bytes) }
+                    decoded
+                }.getOrNull()
 
+                // 2. Fallback to raw GitHub file downsampled in RAM + cached locally as compact WebP/JPEG
+                smallBmp ?: runCatching {
+                    val bytes = downloadBytes(item.downloadUrl, timeoutReadMs = 15_000) ?: return@runCatching null
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     var sample = 1
@@ -152,48 +215,127 @@ object OnlineWallpaperRepository {
                     while (largest / sample > maxDim * 2) sample *= 2
                     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                     val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@runCatching null
-                    FileOutputStream(safeFile).use { fos -> decoded.compress(Bitmap.CompressFormat.JPEG, 82, fos) }
+                    val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        Bitmap.CompressFormat.WEBP
+                    }
+                    FileOutputStream(webpFile).use { fos -> decoded.compress(format, 72, fos) }
                     decoded
                 }.getOrNull()
             } ?: return@withContext null
 
+            enforceCacheLimit(appCtx)
             val img = bmp.asImageBitmap()
-            thumbCache.put(cacheKey, img)
+            thumbMemCache.put(cacheKey, img)
             img
         }
 
-    /** Downloads a remote wallpaper and saves it into internal storage via WallpaperRepository. */
+    /** Downloads (or hits LRU disk cache for) a remote wallpaper and imports it under a stable name. */
     suspend fun downloadWallpaper(context: Context, item: OnlineWallpaperItem): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val appCtx = context.applicationContext
-                val conn = (URL(item.downloadUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12_000
-                    readTimeout = 25_000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "HyperionManager/${BuildConfig.VERSION_NAME}")
-                }
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    conn.disconnect()
-                    throw IllegalStateException("Download failed (HTTP $code)")
-                }
-                val tmpDir = File(appCtx.cacheDir, "online_wp_dl").apply { mkdirs() }
-                val ext = item.name.substringAfterLast('.', "jpg").lowercase()
-                val tmpFile = File(tmpDir, "dl_${System.currentTimeMillis()}.$ext")
-                try {
-                    conn.inputStream.use { input ->
-                        FileOutputStream(tmpFile).use { output -> input.copyTo(output) }
+                val cachedFile = fullCacheFile(appCtx, item)
+                if (!cachedFile.exists() || cachedFile.length() == 0L) {
+                    val conn = (URL(item.downloadUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 12_000
+                        readTimeout = 25_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "HyperionManager/${BuildConfig.VERSION_NAME}")
                     }
-                    conn.disconnect()
-                    val saved = WallpaperRepository.importWallpapers(
-                        appCtx,
-                        listOf(android.net.Uri.fromFile(tmpFile)),
-                    )
-                    saved.firstOrNull() ?: throw IllegalStateException("Could not decode downloaded image.")
-                } finally {
-                    runCatching { tmpFile.delete() }
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        conn.disconnect()
+                        throw IllegalStateException("Download failed (HTTP $code)")
+                    }
+                    val tmpFile = File(fullCacheDir(appCtx), "${cachedFile.name}.tmp")
+                    try {
+                        conn.inputStream.use { input ->
+                            FileOutputStream(tmpFile).use { output -> input.copyTo(output) }
+                        }
+                        conn.disconnect()
+                        if (!tmpFile.renameTo(cachedFile)) {
+                            tmpFile.copyTo(cachedFile, overwrite = true)
+                            tmpFile.delete()
+                        }
+                    } finally {
+                        runCatching { if (tmpFile.exists()) tmpFile.delete() }
+                    }
+                }
+                cachedFile.setLastModified(System.currentTimeMillis())
+                val savedName = WallpaperRepository.importCachedFileWithName(
+                    context = appCtx,
+                    sourceFile = cachedFile,
+                    targetName = onlineLocalFileName(item),
+                )
+                enforceCacheLimit(appCtx)
+                savedName
+            }
+        }
+
+    fun getCacheStats(context: Context): WallpaperCacheStats {
+        val fullFiles = fullCacheDir(context).listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }.orEmpty()
+        val thumbFiles = thumbDir(context).listFiles()?.filter { it.isFile }.orEmpty()
+        val totalBytes = fullFiles.sumOf { it.length() } + thumbFiles.sumOf { it.length() }
+        return WallpaperCacheStats(
+            fullCount = fullFiles.size,
+            thumbCount = thumbFiles.size,
+            totalBytes = totalBytes,
+        )
+    }
+
+    /** Enforces the user's configured cache limit (MB/GB or wallpaper count) using LRU eviction. */
+    fun enforceCacheLimit(context: Context) {
+        val settings = AppPreferences.settings.value
+        val fullFiles = fullCacheDir(context).listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".tmp") }
+            ?.sortedBy { it.lastModified() }
+            ?.toMutableList()
+            ?: mutableListOf()
+        val thumbFiles = thumbDir(context).listFiles()
+            ?.filter { it.isFile }
+            ?.sortedBy { it.lastModified() }
+            ?.toMutableList()
+            ?: mutableListOf()
+
+        when (settings.wallpaperCacheLimitMode) {
+            CacheLimitMode.SIZE -> {
+                val maxBytes = settings.wallpaperCacheLimitMb.coerceIn(25, 2048).toLong() * 1024L * 1024L
+                var totalBytes = fullFiles.sumOf { it.length() } + thumbFiles.sumOf { it.length() }
+                // Evict oldest full downloads first so lightweight preview grid stays fast
+                while (totalBytes > maxBytes && fullFiles.isNotEmpty()) {
+                    val oldest = fullFiles.removeAt(0)
+                    val len = oldest.length()
+                    if (oldest.delete()) totalBytes -= len
+                }
+                while (totalBytes > maxBytes && thumbFiles.isNotEmpty()) {
+                    val oldest = thumbFiles.removeAt(0)
+                    val len = oldest.length()
+                    if (oldest.delete()) totalBytes -= len
+                }
+            }
+            CacheLimitMode.COUNT -> {
+                val maxFull = settings.wallpaperCacheLimitCount.coerceIn(10, 500)
+                while (fullFiles.size > maxFull) {
+                    val oldest = fullFiles.removeAt(0)
+                    runCatching { oldest.delete() }
+                }
+                val maxThumbs = max(maxFull * 4, 80)
+                while (thumbFiles.size > maxThumbs) {
+                    val oldest = thumbFiles.removeAt(0)
+                    runCatching { oldest.delete() }
                 }
             }
         }
+    }
+
+    fun clearCache(context: Context) {
+        runCatching {
+            fullCacheDir(context).listFiles()?.forEach { runCatching { it.delete() } }
+            thumbDir(context).listFiles()?.forEach { runCatching { it.delete() } }
+        }
+        thumbMemCache.evictAll()
+    }
 }

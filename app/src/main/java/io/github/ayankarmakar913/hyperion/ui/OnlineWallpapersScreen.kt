@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -52,13 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -99,6 +97,7 @@ import io.github.ayankarmakar913.hyperion.data.AppPreferences
 import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperCategory
 import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperItem
 import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperRepository
+import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
@@ -116,9 +115,11 @@ import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable
@@ -138,9 +139,9 @@ fun OnlineWallpapersScreen(
     val touchSoundsEnabled = LocalTouchSoundsEnabled.current
     val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
+    val settings = LocalAppSettings.current
 
     var downloadingKey by remember { mutableStateOf<String?>(null) }
-    var downloadedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var downloadError by remember { mutableStateOf<String?>(null) }
 
     val activeCat = categories.getOrNull(selectedCategoryIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
@@ -310,26 +311,37 @@ fun OnlineWallpapersScreen(
                         ) {
                             rowItems.forEach { item ->
                                 val key = "${item.category}/${item.name}"
+                                val localName = OnlineWallpaperRepository.onlineLocalFileName(item)
                                 val downloading = downloadingKey == key
-                                val saved = key in downloadedKeys
+                                val isApplied = settings.wallpaperEnabled && settings.activeWallpaperFile == localName
                                 OnlineWallpaperGridTile(
                                     item = item,
                                     downloading = downloading,
-                                    saved = saved,
+                                    saved = isApplied,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         if (downloadingKey != null) return@OnlineWallpaperGridTile
                                         performClickHaptic(view, hapticsEnabled)
                                         playClickSound(view, touchSoundsEnabled)
-                                        downloadingKey = key
                                         downloadError = null
+                                        if (isApplied) {
+                                            // Tap applied wallpaper again to unapply (cached full file remains available)
+                                            AppPreferences.removeWallpaper(localName)
+                                            WallpaperRepository.deleteWallpaper(context, localName)
+                                            return@OnlineWallpaperGridTile
+                                        }
+                                        val existingIdx = AppPreferences.settings.value.wallpapers.indexOf(localName)
+                                        if (existingIdx >= 0) {
+                                            AppPreferences.selectWallpaper(existingIdx)
+                                            return@OnlineWallpaperGridTile
+                                        }
+                                        downloadingKey = key
                                         scope.launch {
                                             OnlineWallpaperRepository.downloadWallpaper(context, item)
                                                 .onSuccess { savedName ->
                                                     AppPreferences.addWallpapers(listOf(savedName))
                                                     val idx = AppPreferences.settings.value.wallpapers.indexOf(savedName)
                                                     if (idx >= 0) AppPreferences.selectWallpaper(idx)
-                                                    downloadedKeys = downloadedKeys + key
                                                 }
                                                 .onFailure {
                                                     downloadError = it.message ?: "Download failed."
@@ -440,6 +452,7 @@ fun OnlineCategoryBottomBar(
     val glassEnabled = LocalLiquidGlassEnabled.current
     val frosted = LocalFrostedGlassEnabled.current
     val amoled = LocalAmoledEnabled.current
+    val settings = LocalAppSettings.current
     val view = LocalView.current
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -450,24 +463,39 @@ fun OnlineCategoryBottomBar(
     val count = categories.size
     val safeIndex = selectedIndex.coerceIn(0, count - 1)
     val slotWidthDp = 88.dp
+    val padDp = 4.dp
     val slotWidthPx = with(density) { slotWidthDp.toPx() }.coerceAtLeast(1f)
+    val padPx = with(density) { padDp.toPx() }
+    val hitSlopPx = with(density) { 10.dp.toPx() }
+    val edgePadPx = with(density) { 12.dp.toPx() }
+    val maxOverscrollPx = with(density) { 28.dp.toPx() }
+    val maxPanelPullPx = with(density) { 6.dp.toPx() }
 
+    // Single source of truth for bar position + overscroll keeps labels, catsBackdrop, and pill locked together
     val pos = remember(count) { Animatable(safeIndex.toFloat()) }
+    val scrollX = remember(count) { Animatable(0f) }
+    val overscrollX = remember { Animatable(0f) }
+    val tapJumpAnim = remember { Animatable(0f) }
     var dragging by remember { mutableStateOf(false) }
     var dragPos by remember(count) { mutableFloatStateOf(safeIndex.toFloat()) }
-    var lastDragTickIdx by remember(count) { mutableStateOf(safeIndex) }
+    var lastDragTickIdx by remember(count) { mutableIntStateOf(safeIndex) }
+    var lastDispatchedIdx by remember(count) { mutableIntStateOf(safeIndex) }
     var edgePullPx by remember { mutableFloatStateOf(0f) }
-    var viewportWidthPx by remember { mutableFloatStateOf(0f) }
-    val scrollState = rememberScrollState()
-    val hitSlopPx = with(density) { 10.dp.toPx() }
-    val edgeMarginPx = with(density) { 48.dp.toPx() }
-    val maxPanelPullPx = with(density) { 6.dp.toPx() }
+    var barWidthPx by remember { mutableFloatStateOf(0f) }
+    var jumpJob by remember { mutableStateOf<Job?>(null) }
+
+    val viewportWidthPx = (barWidthPx - padPx * 2f).coerceAtLeast(0f)
+    val maxScrollPx = (slotWidthPx * count - viewportWidthPx).coerceAtLeast(0f)
+    val maxPillX = (viewportWidthPx - slotWidthPx).coerceAtLeast(0f)
+    val visualScrollX = scrollX.value - overscrollX.value
 
     val pressAnim by animateFloatAsState(
         targetValue = if (dragging) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
         label = "online_cat_press_progress",
     )
+    // Shared lens progress drives BOTH drag refraction AND tap jump (frosted -> liquid glass -> frosted)
+    val lensProgress = max(pressAnim, tapJumpAnim.value)
     val panelOffset by animateFloatAsState(
         targetValue = if (dragging) edgePullPx else 0f,
         animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
@@ -478,78 +506,82 @@ fun OnlineCategoryBottomBar(
     val curSafeIndex by rememberUpdatedState(safeIndex)
     val curOnSelect by rememberUpdatedState(onSelect)
     val curHaptics by rememberUpdatedState(hapticsEnabled)
+    val curSound by rememberUpdatedState(soundEnabled)
+    val curViewportPx by rememberUpdatedState(viewportWidthPx)
+    val curMaxScrollPx by rememberUpdatedState(maxScrollPx)
 
-    LaunchedEffect(safeIndex, dragging) {
+    fun startJumpTo(targetIdx: Int, dispatchSelect: Boolean) {
+        val clamped = targetIdx.coerceIn(0, count - 1)
+        val vp = curViewportPx
+        val maxSc = curMaxScrollPx
+        val targetScroll = if (vp > 1f) {
+            ((clamped + 0.5f) * slotWidthPx - vp / 2f).coerceIn(0f, maxSc)
+        } else {
+            0f
+        }
+        jumpJob?.cancel()
+        jumpJob = scope.launch {
+            coroutineScope {
+                val liftJob = launch {
+                    tapJumpAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    )
+                }
+                val movePos = launch {
+                    pos.animateTo(
+                        targetValue = clamped.toFloat(),
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                    )
+                }
+                val moveScroll = launch {
+                    scrollX.animateTo(
+                        targetValue = targetScroll,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                    )
+                }
+                launch { overscrollX.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)) }
+                movePos.join()
+                moveScroll.join()
+                liftJob.join()
+            }
+            tapJumpAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+            )
+        }
+        if (dispatchSelect && clamped != curSafeIndex) {
+            lastDispatchedIdx = clamped
+            performLightToggleHaptic(view, true, curHaptics)
+            playClickSound(view, curSound)
+            curOnSelect(clamped)
+        }
+    }
+
+    LaunchedEffect(safeIndex, maxScrollPx) {
         if (!dragging) {
             dragPos = safeIndex.toFloat()
-            pos.animateTo(
-                targetValue = safeIndex.toFloat(),
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-            )
-            // Keep selected category cleanly visible after tap or drag commit
-            val targetScroll = ((safeIndex - 1) * slotWidthPx).roundToInt().coerceIn(0, scrollState.maxValue)
-            scrollState.animateScrollTo(targetScroll)
+            if (safeIndex != lastDispatchedIdx) {
+                lastDispatchedIdx = safeIndex
+                startJumpTo(safeIndex, dispatchSelect = false)
+            } else if (scrollX.value > maxScrollPx) {
+                scrollX.snapTo(maxScrollPx)
+            }
         }
     }
 
-    // Continuous smooth edge auto-scroll when holding/dragging the pill near either end of the bar
-    LaunchedEffect(dragging, viewportWidthPx) {
-        if (!dragging || viewportWidthPx <= 1f) {
-            edgePullPx = 0f
-            return@LaunchedEffect
-        }
-        while (dragging) {
-            val pillCenterPx = (dragPos + 0.5f) * slotWidthPx
-            val viewLeft = scrollState.value.toFloat()
-            val viewRight = viewLeft + viewportWidthPx
-            val desiredDelta = when {
-                pillCenterPx > viewRight - edgeMarginPx && scrollState.value < scrollState.maxValue -> {
-                    val depth = ((pillCenterPx - (viewRight - edgeMarginPx)) / edgeMarginPx).coerceIn(0.15f, 1.4f)
-                    depth * 14f
-                }
-                pillCenterPx < viewLeft + edgeMarginPx && scrollState.value > 0 -> {
-                    val depth = (((viewLeft + edgeMarginPx) - pillCenterPx) / edgeMarginPx).coerceIn(0.15f, 1.4f)
-                    -depth * 14f
-                }
-                else -> 0f
-            }
-            if (desiredDelta != 0f) {
-                val consumed = scrollState.dispatchRawDelta(desiredDelta)
-                if (consumed != 0f) {
-                    val next = (dragPos + consumed / slotWidthPx).coerceIn(0f, (count - 1).toFloat())
-                    dragPos = next
-                    val hovered = next.roundToInt().coerceIn(0, count - 1)
-                    if (hovered != lastDragTickIdx) {
-                        lastDragTickIdx = hovered
-                        performLightToggleHaptic(view, true, curHaptics)
-                    }
-                    pos.snapTo(next)
-                }
-                edgePullPx = (desiredDelta.coerceIn(-1f, 1f) * maxPanelPullPx * 0.65f)
-            } else {
-                edgePullPx = when {
-                    dragPos >= (count - 1) - 0.05f -> maxPanelPullPx * 0.55f
-                    dragPos <= 0.05f -> -maxPanelPullPx * 0.55f
-                    else -> 0f
-                }
-            }
-            delay(16L)
-        }
-    }
-
+    val activeVisualIndex = if (dragging) pos.value.roundToInt().coerceIn(0, count - 1) else safeIndex
     val pillScale by animateFloatAsState(
-        targetValue = if (dragging) 1.09f else 1f,
+        targetValue = 1f + 0.09f * lensProgress,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
         label = "online_cat_pill_scale",
     )
-    val activeVisualIndex = if (dragging) pos.value.roundToInt().coerceIn(0, count - 1) else safeIndex
 
     val barPillBg = when {
         amoled -> Color(0xFF000000)
         colors.isLight -> Color(0xFFFFFFFF)
         else -> Color(0xFF1C1C1E)
     }
-    val settings = LocalAppSettings.current
     val catsBackdrop = rememberLayerBackdrop()
     val effectiveBarBlurDp = if (frosted) settings.frostedBlurDp else settings.glassBlurDp
     val barLensH = settings.glassLensHeightDp
@@ -566,14 +598,162 @@ fun OnlineCategoryBottomBar(
         colors.activeTab
     }
 
-    // Outer Box stays UNCLIPPED so the dragged Liquid Glass pill floats above/outside bar edges
+    // Single outer container handles all touch gestures in bar coordinates so scrolling,
+    // overscroll stretch, pill drag, and tap-jumps stay 100% locked together.
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .height(50.dp)
+            .onSizeChanged { barWidthPx = it.width.toFloat() }
+            .pointerInput(count, slotWidthPx, isLtr, hitSlopPx, padPx, edgePadPx, maxOverscrollPx) {
+                awaitEachGesture {
+                    if (!curEnabled) return@awaitEachGesture
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val curBarW = size.width.toFloat()
+                    val vp = (curBarW - padPx * 2f).coerceAtLeast(1f)
+                    val maxSc = (slotWidthPx * count - vp).coerceAtLeast(0f)
+                    val xTrack = (if (isLtr) down.position.x else curBarW - down.position.x) - padPx
+                    val curVisualScroll = scrollX.value - overscrollX.value
+                    val pillLeftTrack = pos.value * slotWidthPx - curVisualScroll
+                    val pillVisible = pillLeftTrack + slotWidthPx > 0f && pillLeftTrack < vp
+                    val grabbedPill = pillVisible &&
+                        xTrack in (pillLeftTrack - hitSlopPx)..(pillLeftTrack + slotWidthPx + hitSlopPx)
+
+                    val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                        change.consume()
+                    }
+                    if (slop == null) {
+                        // Clean tap — trigger jump animation (frosted -> liquid glass -> move -> frosted)
+                        if (xTrack in 0f..vp) {
+                            val tappedIdx = ((xTrack + curVisualScroll) / slotWidthPx).toInt().coerceIn(0, count - 1)
+                            if (tappedIdx != curSafeIndex) {
+                                startJumpTo(tappedIdx, dispatchSelect = true)
+                            }
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    jumpJob?.cancel()
+                    if (grabbedPill) {
+                        dragging = true
+                        dragPos = pos.value
+                        lastDragTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
+                        scope.launch {
+                            tapJumpAnim.snapTo(0f)
+                            overscrollX.snapTo(0f)
+                        }
+
+                        fun movePillBy(dx: Float) {
+                            val delta = (dx / slotWidthPx) * if (isLtr) 1f else -1f
+                            val next = (dragPos + delta).coerceIn(0f, (count - 1).toFloat())
+                            dragPos = next
+                            val hovered = next.roundToInt().coerceIn(0, count - 1)
+                            if (hovered != lastDragTickIdx) {
+                                lastDragTickIdx = hovered
+                                performLightToggleHaptic(view, true, curHaptics)
+                            }
+                            // Synchronously scroll bar track so the dragged pill stays strictly inside the bar
+                            var nextScroll = scrollX.value
+                            val desiredLeft = next * slotWidthPx
+                            val desiredRight = desiredLeft + slotWidthPx
+                            if (desiredLeft < nextScroll + edgePadPx) {
+                                nextScroll = (desiredLeft - edgePadPx).coerceIn(0f, maxSc)
+                            } else if (desiredRight > nextScroll + vp - edgePadPx) {
+                                nextScroll = (desiredRight - vp + edgePadPx).coerceIn(0f, maxSc)
+                            }
+                            edgePullPx = when {
+                                next <= 0.02f && dx * (if (isLtr) 1f else -1f) < 0f -> -maxPanelPullPx
+                                next >= count - 1.02f && dx * (if (isLtr) 1f else -1f) > 0f -> maxPanelPullPx
+                                next <= 0.02f -> -maxPanelPullPx * 0.45f
+                                next >= count - 1.02f -> maxPanelPullPx * 0.45f
+                                else -> 0f
+                            }
+                            scope.launch {
+                                pos.snapTo(next)
+                                scrollX.snapTo(nextScroll)
+                            }
+                        }
+
+                        movePillBy(slop.positionChange().x)
+                        val finished = horizontalDrag(slop.id) { change ->
+                            val dx = change.positionChange().x
+                            if (dx != 0f) {
+                                change.consume()
+                                movePillBy(dx)
+                            }
+                        }
+                        dragging = false
+                        edgePullPx = 0f
+                        val targetIdx = if (finished) dragPos.roundToInt().coerceIn(0, count - 1) else curSafeIndex
+                        lastDispatchedIdx = targetIdx
+                        scope.launch {
+                            pos.animateTo(
+                                targetValue = targetIdx.toFloat(),
+                                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                            )
+                        }
+                        if (finished && targetIdx != curSafeIndex) {
+                            playClickSound(view, curSound)
+                            curOnSelect(targetIdx)
+                        }
+                    } else {
+                        // Outside pill: pan track + rubber-band overscroll moving labels AND pill together
+                        fun panBy(dx: Float) {
+                            val dirDx = if (isLtr) dx else -dx
+                            var nextScroll = scrollX.value
+                            var nextOver = overscrollX.value
+                            if (nextOver != 0f && ((nextOver > 0f && dirDx < 0f) || (nextOver < 0f && dirDx > 0f))) {
+                                val cand = nextOver + dirDx * 0.55f
+                                if ((nextOver > 0f && cand <= 0f) || (nextOver < 0f && cand >= 0f)) {
+                                    nextOver = 0f
+                                } else {
+                                    nextOver = cand
+                                }
+                            } else {
+                                val rawScroll = nextScroll - dirDx
+                                when {
+                                    rawScroll < 0f -> {
+                                        val extra = -rawScroll
+                                        nextScroll = 0f
+                                        nextOver = (nextOver + extra * 0.42f).coerceIn(-maxOverscrollPx, maxOverscrollPx)
+                                    }
+                                    rawScroll > maxSc -> {
+                                        val extra = rawScroll - maxSc
+                                        nextScroll = maxSc
+                                        nextOver = (nextOver - extra * 0.42f).coerceIn(-maxOverscrollPx, maxOverscrollPx)
+                                    }
+                                    else -> {
+                                        nextScroll = rawScroll
+                                        nextOver = 0f
+                                    }
+                                }
+                            }
+                            scope.launch {
+                                scrollX.snapTo(nextScroll)
+                                overscrollX.snapTo(nextOver)
+                            }
+                        }
+
+                        panBy(slop.positionChange().x)
+                        horizontalDrag(slop.id) { change ->
+                            val dx = change.positionChange().x
+                            if (dx != 0f) {
+                                change.consume()
+                                panBy(dx)
+                            }
+                        }
+                        scope.launch {
+                            overscrollX.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                            )
+                        }
+                    }
+                }
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
-        // 1. Base capsule bar + visible scrollable category labels (clipped cleanly inside bar)
+        // 1. Base capsule bar + visible synchronized category labels (clipped inside capsule)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -611,7 +791,7 @@ fun OnlineCategoryBottomBar(
                                 )
                             },
                             layerBlock = {
-                                val s = lerp(1f, 1f + 6.dp.toPx() / size.width.coerceAtLeast(1f), pressAnim)
+                                val s = lerp(1f, 1f + 6.dp.toPx() / size.width.coerceAtLeast(1f), lensProgress)
                                 scaleX = s
                                 scaleY = s
                             },
@@ -654,74 +834,23 @@ fun OnlineCategoryBottomBar(
                             .border(0.75.dp, colors.cardBorder, CircleShape)
                     }
                 )
-                .padding(4.dp),
+                .padding(padDp),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(CircleShape)
-                    .onSizeChanged { viewportWidthPx = it.width.toFloat() }
-                    .horizontalScroll(scrollState),
+                    .clip(CircleShape),
             ) {
                 Box(
                     modifier = Modifier
+                        .wrapContentWidth(align = if (isLtr) Alignment.Start else Alignment.End, unbounded = true)
                         .width(slotWidthDp * count)
                         .fillMaxHeight()
-                        .pointerInput(count, slotWidthPx, isLtr, hitSlopPx, edgeMarginPx) {
-                            awaitEachGesture {
-                                if (!curEnabled) return@awaitEachGesture
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val xEff = if (isLtr) down.position.x else (slotWidthPx * count - down.position.x)
-                                val pillStart = pos.value * slotWidthPx - hitSlopPx
-                                val pillEnd = (pos.value + 1f) * slotWidthPx + hitSlopPx
-                                // Outside the active pill: do NOT consume so horizontalScroll scrolls the bar sideways freely
-                                if (xEff !in pillStart..pillEnd) return@awaitEachGesture
-
-                                val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-                                    change.consume()
-                                } ?: return@awaitEachGesture
-
-                                dragging = true
-                                dragPos = pos.value
-                                lastDragTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
-
-                                fun moveBy(dx: Float) {
-                                    val delta = (dx / slotWidthPx) * if (isLtr) 1f else -1f
-                                    val next = (dragPos + delta).coerceIn(0f, (count - 1).toFloat())
-                                    dragPos = next
-                                    val hovered = next.roundToInt().coerceIn(0, count - 1)
-                                    if (hovered != lastDragTickIdx) {
-                                        lastDragTickIdx = hovered
-                                        performLightToggleHaptic(view, true, curHaptics)
-                                    }
-                                    scope.launch { pos.snapTo(next) }
-                                }
-
-                                moveBy(slop.positionChange().x)
-                                val finished = horizontalDrag(slop.id) { change ->
-                                    val dx = change.positionChange().x
-                                    if (dx != 0f) {
-                                        change.consume()
-                                        moveBy(dx)
-                                    }
-                                }
-                                dragging = false
-                                edgePullPx = 0f
-                                val targetIdx = if (finished) dragPos.roundToInt().coerceIn(0, count - 1) else curSafeIndex
-                                scope.launch {
-                                    pos.animateTo(
-                                        targetValue = targetIdx.toFloat(),
-                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-                                    )
-                                }
-                                if (finished && targetIdx != curSafeIndex) {
-                                    playClickSound(view, soundEnabled)
-                                    curOnSelect(targetIdx)
-                                }
-                            }
+                        .graphicsLayer {
+                            translationX = if (isLtr) -visualScrollX else visualScrollX
                         },
                 ) {
-                    // Miuix mode renders its opaque solid pill BEHIND the visible text labels
+                    // Miuix mode renders its opaque solid pill BEHIND the visible labels inside the same shifted layer
                     if (!glassEnabled) {
                         Box(
                             modifier = Modifier
@@ -752,20 +881,7 @@ fun OnlineCategoryBottomBar(
                             Box(
                                 modifier = Modifier
                                     .width(slotWidthDp)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .clickable(
-                                        enabled = enabled,
-                                        interactionSource = null,
-                                        indication = null,
-                                        role = Role.Tab,
-                                    ) {
-                                        if (index != safeIndex) {
-                                            performLightToggleHaptic(view, true, hapticsEnabled)
-                                            playClickSound(view, soundEnabled)
-                                            onSelect(index)
-                                        }
-                                    },
+                                    .fillMaxHeight(),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 BasicText(
@@ -811,17 +927,17 @@ fun OnlineCategoryBottomBar(
                             }
                             if (barLensH > 0.1f && barLensAmt > 0.1f) {
                                 lens(
-                                    barLensH.dp.toPx() * pressAnim,
-                                    barLensAmt.dp.toPx() * pressAnim,
+                                    barLensH.dp.toPx() * lensProgress,
+                                    barLensAmt.dp.toPx() * lensProgress,
                                     depthEffect = glassDepth,
                                     chromaticAberration = glassChromatic,
                                 )
                             }
                         },
-                        highlight = { Highlight.Default.copy(alpha = pressAnim) },
+                        highlight = { Highlight.Default.copy(alpha = lensProgress) },
                         onDrawSurface = { drawRect(colors.chromeSurface) },
                     )
-                    .padding(4.dp),
+                    .padding(padDp),
             ) {
                 Box(
                     modifier = Modifier
@@ -834,12 +950,12 @@ fun OnlineCategoryBottomBar(
                             .width(slotWidthDp * count)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                translationX = if (isLtr) -scrollState.value.toFloat() else scrollState.value.toFloat()
+                                translationX = if (isLtr) -visualScrollX else visualScrollX
                                 colorFilter = ColorFilter.tint(colors.activeTab)
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val labelScale = lerp(1f, 1.12f, pressAnim)
+                        val labelScale = lerp(1f, 1.12f, lensProgress)
                         categories.forEach { cat ->
                             Box(
                                 modifier = Modifier
@@ -868,85 +984,79 @@ fun OnlineCategoryBottomBar(
                 }
             }
 
-            // Unclipped vertically (plus bleed horizontally at ends for expansion) while clipping scrolled-away pills
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationX = panelOffset }
-                    .padding(4.dp)
-                    .drawWithContent {
-                        val bleedX = 12.dp.toPx()
-                        val bleedY = 24.dp.toPx()
-                        clipRect(
-                            left = -bleedX,
-                            top = -bleedY,
-                            right = size.width + bleedX,
-                            bottom = size.height + bleedY,
-                        ) {
-                            this@drawWithContent.drawContent()
-                        }
-                    },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                val pillTrackX = if (isLtr) {
-                    pos.value * slotWidthPx - scrollState.value
-                } else {
-                    viewportWidthPx - (pos.value + 1f) * slotWidthPx + scrollState.value
-                }
-                val isPillInView = viewportWidthPx <= 1f ||
-                    (pillTrackX + slotWidthPx >= -24f && pillTrackX <= viewportWidthPx + 24f)
+            // Pill stays glued to visualScrollX, clamped strictly within the bar while dragging,
+            // and smoothly fades out when scrolled off-edge — never escapes onto the screen.
+            val rawPillX = if (isLtr) {
+                pos.value * slotWidthPx - visualScrollX
+            } else {
+                viewportWidthPx - (pos.value + 1f) * slotWidthPx + visualScrollX
+            }
+            val drawPillX = if (dragging) rawPillX.coerceIn(0f, maxPillX) else rawPillX
+            val outLeft = (-rawPillX).coerceAtLeast(0f)
+            val outRight = (rawPillX + slotWidthPx - viewportWidthPx).coerceAtLeast(0f)
+            val edgeOverflow = max(outLeft, outRight)
+            val pillAlpha = if (dragging) 1f else (1f - edgeOverflow / (slotWidthPx * 0.45f)).coerceIn(0f, 1f)
 
+            if (viewportWidthPx > 1f && pillAlpha > 0.01f) {
                 Box(
                     modifier = Modifier
-                        .width(slotWidthDp)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            translationX = pillTrackX
-                            alpha = if (isPillInView) 1f else 0f
-                        }
-                        .drawBackdrop(
-                            backdrop = rememberCombinedBackdrop(backdrop, catsBackdrop),
-                            shape = { Capsule() },
-                            effects = {
-                                if (glassBrightness != 0f || glassSaturation != 1f) {
-                                    colorControls(
-                                        brightness = glassBrightness,
-                                        saturation = glassSaturation,
+                        .fillMaxSize()
+                        .graphicsLayer { translationX = panelOffset }
+                        .padding(padDp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(slotWidthDp)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                translationX = drawPillX
+                                alpha = pillAlpha
+                            }
+                            .drawBackdrop(
+                                backdrop = rememberCombinedBackdrop(backdrop, catsBackdrop),
+                                shape = { Capsule() },
+                                effects = {
+                                    if (glassBrightness != 0f || glassSaturation != 1f) {
+                                        colorControls(
+                                            brightness = glassBrightness,
+                                            saturation = glassSaturation,
+                                        )
+                                    }
+                                    if (lensProgress > 0.005f && pillLensH > 0.1f && pillLensAmt > 0.1f) {
+                                        lens(
+                                            pillLensH.dp.toPx() * lensProgress,
+                                            pillLensAmt.dp.toPx() * lensProgress,
+                                            depthEffect = glassDepth,
+                                            chromaticAberration = glassChromatic,
+                                        )
+                                    }
+                                },
+                                highlight = {
+                                    Highlight.Default.copy(alpha = (0.45f + 0.55f * lensProgress).coerceIn(0f, 1f))
+                                },
+                                shadow = { Shadow(alpha = lensProgress) },
+                                innerShadow = {
+                                    InnerShadow(
+                                        radius = 8.dp * lensProgress,
+                                        alpha = lensProgress,
                                     )
-                                }
-                                if (pressAnim > 0.005f && pillLensH > 0.1f && pillLensAmt > 0.1f) {
-                                    lens(
-                                        pillLensH.dp.toPx() * pressAnim,
-                                        pillLensAmt.dp.toPx() * pressAnim,
-                                        depthEffect = glassDepth,
-                                        chromaticAberration = glassChromatic,
-                                    )
-                                }
-                            },
-                            highlight = {
-                                Highlight.Default.copy(alpha = (0.45f + 0.55f * pressAnim).coerceIn(0f, 1f))
-                            },
-                            shadow = { Shadow(alpha = pressAnim) },
-                            innerShadow = {
-                                InnerShadow(
-                                    radius = 8.dp * pressAnim,
-                                    alpha = pressAnim,
-                                )
-                            },
-                            layerBlock = {
-                                // Uniform expansion on ALL 4 sides (7.dp/side => 4.dp above/below 50.dp bar edges)
-                                val expandTotalPx = 14.dp.toPx() * pressAnim
-                                val w = size.width.coerceAtLeast(1f)
-                                val h = size.height.coerceAtLeast(1f)
-                                scaleX = (w + expandTotalPx) / w
-                                scaleY = (h + expandTotalPx) / h
-                            },
-                            onDrawSurface = {
-                                drawRect(pillColor, alpha = 1f - pressAnim)
-                                drawRect(Color.Black.copy(alpha = 0.025f * pressAnim))
-                            },
-                        ),
-                )
+                                },
+                                layerBlock = {
+                                    // Uniform expansion on ALL 4 sides (7.dp/side => 3.dp above/below 50.dp bar edges)
+                                    val expandTotalPx = 14.dp.toPx() * lensProgress
+                                    val w = size.width.coerceAtLeast(1f)
+                                    val h = size.height.coerceAtLeast(1f)
+                                    scaleX = (w + expandTotalPx) / w
+                                    scaleY = (h + expandTotalPx) / h
+                                },
+                                onDrawSurface = {
+                                    drawRect(pillColor, alpha = 1f - lensProgress)
+                                    drawRect(Color.Black.copy(alpha = 0.025f * lensProgress))
+                                },
+                            ),
+                    )
+                }
             }
         }
     }
