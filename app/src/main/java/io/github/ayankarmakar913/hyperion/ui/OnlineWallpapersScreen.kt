@@ -346,9 +346,8 @@ fun OnlineWallpapersScreen(
 }
 
 @Composable
-private fun OnlineWallpaperPlaceholderGrid(count: Int = 6) {
+private fun rememberWallpaperShimmerBrush(): Brush {
     val colors = LocalHyperionColors.current
-    val shape = RoundedCornerShape(18.dp)
     val transition = rememberInfiniteTransition(label = "online_wp_shimmer")
     val shimmerShift by transition.animateFloat(
         initialValue = -1f,
@@ -359,18 +358,24 @@ private fun OnlineWallpaperPlaceholderGrid(count: Int = 6) {
         ),
         label = "online_wp_shimmer_shift",
     )
-
     val baseColor = colors.fieldSurface
     val sheenColor = if (colors.isLight) {
         Color.White.copy(alpha = 0.55f)
     } else {
         Color.White.copy(alpha = 0.085f)
     }
-    val brush = Brush.linearGradient(
+    return Brush.linearGradient(
         colors = listOf(baseColor, sheenColor, baseColor),
         start = Offset(shimmerShift * 520f, 0f),
         end = Offset(shimmerShift * 520f + 360f, 520f),
     )
+}
+
+@Composable
+private fun OnlineWallpaperPlaceholderGrid(count: Int = 6) {
+    val colors = LocalHyperionColors.current
+    val shape = RoundedCornerShape(18.dp)
+    val brush = rememberWallpaperShimmerBrush()
 
     val totalRows = (count + 1) / 2
     repeat(totalRows) { rowIdx ->
@@ -445,11 +450,11 @@ private fun OnlineWallpaperGridTile(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            HyperionSpinner(
-                size = 18.dp,
-                strokeWidth = 2.dp,
-                color = colors.contentSecondary,
-                modifier = Modifier.align(Alignment.Center),
+            val shimmerBrush = rememberWallpaperShimmerBrush()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(shimmerBrush),
             )
         }
         Box(

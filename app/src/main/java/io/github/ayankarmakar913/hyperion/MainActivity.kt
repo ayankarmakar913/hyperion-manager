@@ -173,6 +173,7 @@ import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalProgressiveStatusBlurEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -260,14 +261,24 @@ private fun HyperionRootGate() {
     var onlineLoadingCats by remember { mutableStateOf(false) }
     var onlineLoadingItems by remember { mutableStateOf(false) }
     var onlineError by remember { mutableStateOf<String?>(null) }
+    var onlineLoadJob by remember { mutableStateOf<Job?>(null) }
+    var onlineLoadedCatId by remember { mutableStateOf<String?>(null) }
 
     fun loadOnlineCategory(idx: Int) {
         val cat = onlineCategories.getOrNull(idx) ?: return
+        val isSwitch = !cat.id.equals(onlineLoadedCatId, ignoreCase = true)
         onlineSelectedIdx = idx
+        onlineLoadedCatId = cat.id
+        if (isSwitch) {
+            onlineItems = emptyList()
+        }
         onlineLoadingItems = true
         onlineError = null
-        scope.launch {
-            OnlineWallpaperRepository.fetchWallpapers(cat)
+        onlineLoadJob?.cancel()
+        onlineLoadJob = scope.launch {
+            val result = OnlineWallpaperRepository.fetchWallpapers(cat)
+            if (onlineLoadedCatId != cat.id) return@launch
+            result
                 .onSuccess { onlineItems = it }
                 .onFailure { onlineError = it.message ?: "Failed to load wallpapers." }
             onlineLoadingItems = false

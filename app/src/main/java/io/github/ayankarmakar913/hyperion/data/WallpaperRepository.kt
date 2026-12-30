@@ -4,10 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.util.LruCache
+import android.view.Display
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +19,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 data class WallpaperImportResult(
@@ -47,10 +50,55 @@ object WallpaperRepository {
     private const val DIR_NAME = "wallpapers"
     private const val HASH_FILE = ".hashes.json"
     private const val META_FILE = ".meta.json"
-    private const val MAX_WALLPAPER_DIM = 1440
     private const val THUMB_MAX_DIM = 320
     private const val BLUR_WORK_DIM = 320
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif")
+
+    private data class ScreenBounds(val shortPx: Int, val longPx: Int)
+
+    private fun getDeviceScreenBounds(context: Context): ScreenBounds {
+        val appCtx = context.applicationContext
+        var w = 0
+        var h = 0
+        runCatching {
+            val dm = appCtx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val mode = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.mode
+            if (mode != null && mode.physicalWidth > 0 && mode.physicalHeight > 0) {
+                w = mode.physicalWidth
+                h = mode.physicalHeight
+            }
+        }
+        if (w <= 0 || h <= 0) {
+            val metrics = appCtx.resources.displayMetrics
+            w = metrics.widthPixels
+            h = metrics.heightPixels
+        }
+        return ScreenBounds(
+            shortPx = min(w, h).coerceAtLeast(480),
+            longPx = max(w, h).coerceAtLeast(800),
+        )
+    }
+
+    /**
+     * Scales oversized wallpapers down to match the device's physical screen resolution
+     * using cover scaling (keeps ContentScale.Crop sharp; never upscales smaller images;
+     * caps extreme panoramas at 1.5x screen length).
+     */
+    private fun computeTargetSize(srcW: Int, srcH: Int, screen: ScreenBounds): Pair<Int, Int> {
+        if (srcW <= 0 || srcH <= 0) return srcW to srcH
+        val coverScale = max(
+            screen.shortPx.toFloat() / srcW.toFloat(),
+            screen.longPx.toFloat() / srcH.toFloat(),
+        )
+        var scale = coverScale.coerceAtMost(1f)
+        val maxEdge = (screen.longPx * 1.5f).roundToInt()
+        val projectedMax = max(srcW * scale, srcH * scale)
+        if (projectedMax > maxEdge) {
+            scale *= maxEdge.toFloat() / projectedMax
+        }
+        return (srcW * scale).roundToInt().coerceAtLeast(1) to
+            (srcH * scale).roundToInt().coerceAtLeast(1)
+    }
 
     private val indexLock = Any()
     private val fullCache = object : LruCache<String, ImageBitmap>(6) {}
@@ -263,6 +311,7 @@ object WallpaperRepository {
 
             val added = mutableListOf<String>()
             val existingMatches = mutableListOf<String>()
+            val screen = getDeviceScreenBounds(appCtx)
             val ts = System.currentTimeMillis()
             entries.forEachIndexed { idx, entry ->
                 runCatching {
@@ -274,7 +323,7 @@ object WallpaperRepository {
                         existingMatches.add(dup)
                         return@runCatching
                     }
-                    val bmp = decodeScaledBitmap(appCtx, entry.uri, MAX_WALLPAPER_DIM) ?: return@runCatching
+                    val bmp = decodeScaledBitmap(appCtx, entry.uri, screen) ?: return@runCatching
                     val name = "wp_${ts}_${idx}.jpg"
                     val outFile = File(dir, name)
                     FileOutputStream(outFile).use { fos ->
@@ -313,7 +362,7 @@ object WallpaperRepository {
         val outFile = fileFor(appCtx, safeTarget)
         val groupLabel = group.trim().ifBlank { inferMeta(safeTarget).group }
         if (!outFile.exists() || outFile.length() == 0L) {
-            val bmp = decodeFileScaled(sourceFile, MAX_WALLPAPER_DIM)
+            val bmp = decodeFileScaledForScreen(sourceFile, getDeviceScreenBounds(appCtx))
                 ?: throw IllegalStateException("Could not decode downloaded image.")
             FileOutputStream(outFile).use { fos ->
                 bmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
@@ -427,7 +476,7 @@ object WallpaperRepository {
 
         val resultBmp = runCatching {
             if (blurKey <= 0) {
-                decodeFileScaled(file, MAX_WALLPAPER_DIM)
+                decodeFileScaledForScreen(file, getDeviceScreenBounds(context))
             } else {
                 val small = decodeFileScaled(file, BLUR_WORK_DIM) ?: return@runCatching null
                 val radius = (blurKey * 0.65f).roundToInt().coerceIn(1, 20)
@@ -442,19 +491,13 @@ object WallpaperRepository {
         img
     }
 
-    private fun decodeScaledBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+    private fun decodeScaledBitmap(context: Context, uri: Uri, screen: ScreenBounds): Bitmap? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                val w = info.size.width
-                val h = info.size.height
-                val largest = max(w, h)
-                if (largest > maxDim) {
-                    val scale = maxDim.toFloat() / largest.toFloat()
-                    decoder.setTargetSize(
-                        (w * scale).roundToInt().coerceAtLeast(1),
-                        (h * scale).roundToInt().coerceAtLeast(1),
-                    )
+                val (targetW, targetH) = computeTargetSize(info.size.width, info.size.height, screen)
+                if (targetW < info.size.width || targetH < info.size.height) {
+                    decoder.setTargetSize(targetW, targetH)
                 }
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
@@ -463,15 +506,38 @@ object WallpaperRepository {
             context.contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, bounds)
             }
-            val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
+            val (targetW, targetH) = computeTargetSize(bounds.outWidth, bounds.outHeight, screen)
+            val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, max(targetW, targetH))
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            context.contentResolver.openInputStream(uri)?.use {
+            val decoded = context.contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, opts)
-            }
+            } ?: return null
+            val (finalW, finalH) = computeTargetSize(decoded.width, decoded.height, screen)
+            if (finalW >= decoded.width && finalH >= decoded.height) return decoded
+            val scaled = Bitmap.createScaledBitmap(decoded, finalW, finalH, true)
+            if (scaled !== decoded) decoded.recycle()
+            scaled
         }
+    }
+
+    private fun decodeFileScaledForScreen(file: File, screen: ScreenBounds): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val (estW, estH) = computeTargetSize(bounds.outWidth, bounds.outHeight, screen)
+        val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, max(estW, estH))
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+        val (targetW, targetH) = computeTargetSize(decoded.width, decoded.height, screen)
+        if (targetW >= decoded.width && targetH >= decoded.height) return decoded
+        val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+        if (scaled !== decoded) decoded.recycle()
+        return scaled
     }
 
     private fun decodeFileScaled(file: File, maxDim: Int): Bitmap? {
