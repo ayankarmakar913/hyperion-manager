@@ -2,9 +2,15 @@ package io.github.ayankarmakar913.hyperion.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +59,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -240,23 +247,16 @@ fun OnlineWallpapersScreen(
                 }
             }
 
+            val switchingCategory = loadingItems &&
+                activeCat != null &&
+                items.isNotEmpty() &&
+                !items.first().category.equals(activeCat.id, ignoreCase = true)
+
             when {
-                loadingCategories && categories.isEmpty() -> {
-                    HyperionCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            HyperionSpinner(size = 20.dp, strokeWidth = 2.dp, color = colors.accent)
-                            BasicText(
-                                text = "Loading wallpaper categories from GitHub…",
-                                style = TextStyle(colors.contentSecondary, 13.sp),
-                            )
-                        }
-                    }
+                (loadingCategories && categories.isEmpty()) ||
+                    (loadingItems && items.isEmpty()) ||
+                    switchingCategory -> {
+                    OnlineWallpaperPlaceholderGrid(count = 6)
                 }
                 error != null && items.isEmpty() -> {
                     HyperionCard {
@@ -265,23 +265,6 @@ fun OnlineWallpapersScreen(
                             style = TextStyle(colors.red, 13.sp),
                             modifier = Modifier.padding(20.dp),
                         )
-                    }
-                }
-                loadingItems && items.isEmpty() -> {
-                    HyperionCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            HyperionSpinner(size = 20.dp, strokeWidth = 2.dp, color = colors.accent)
-                            BasicText(
-                                text = "Loading ${activeCat?.label.orEmpty()} wallpapers…",
-                                style = TextStyle(colors.contentSecondary, 13.sp),
-                            )
-                        }
                     }
                 }
                 items.isEmpty() -> {
@@ -357,6 +340,73 @@ fun OnlineWallpapersScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineWallpaperPlaceholderGrid(count: Int = 6) {
+    val colors = LocalHyperionColors.current
+    val shape = RoundedCornerShape(18.dp)
+    val transition = rememberInfiniteTransition(label = "online_wp_shimmer")
+    val shimmerShift by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "online_wp_shimmer_shift",
+    )
+
+    val baseColor = colors.fieldSurface
+    val sheenColor = if (colors.isLight) {
+        Color.White.copy(alpha = 0.55f)
+    } else {
+        Color.White.copy(alpha = 0.085f)
+    }
+    val brush = Brush.linearGradient(
+        colors = listOf(baseColor, sheenColor, baseColor),
+        start = Offset(shimmerShift * 520f, 0f),
+        end = Offset(shimmerShift * 520f + 360f, 520f),
+    )
+
+    val totalRows = (count + 1) / 2
+    repeat(totalRows) { rowIdx ->
+        val tilesInRow = if (rowIdx == totalRows - 1 && count % 2 == 1) 1 else 2
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            repeat(tilesInRow) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(0.64f)
+                        .clip(shape)
+                        .background(brush, shape)
+                        .border(0.75.dp, colors.cardBorder, shape),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp)
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (colors.isLight) {
+                                    Color.Black.copy(alpha = 0.08f)
+                                } else {
+                                    Color.White.copy(alpha = 0.10f)
+                                },
+                                CircleShape,
+                            ),
+                    )
+                }
+            }
+            if (tilesInRow == 1) {
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }
