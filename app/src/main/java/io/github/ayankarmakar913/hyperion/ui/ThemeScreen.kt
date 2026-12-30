@@ -71,6 +71,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionElasticColumn
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSegmentedControl
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSlider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionTextField
@@ -326,46 +327,12 @@ fun ThemeScreen(
                                     WallpaperSwitchMode.ON_OPEN to s.wpSwitchOnOpen,
                                     WallpaperSwitchMode.TIMED to s.wpSwitchTimer,
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    switchOptions.forEach { (mode, label) ->
-                                        val selected = settings.wallpaperSwitchMode == mode
-                                        val chipBg = if (selected) colors.accent else colors.fieldSurface
-                                        val chipFg = if (selected) contrastOn(colors.accent) else colors.content
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(CircleShape)
-                                                .background(chipBg, CircleShape)
-                                                .border(
-                                                    width = 0.75.dp,
-                                                    color = if (selected) colors.accent else colors.cardBorder,
-                                                    shape = CircleShape,
-                                                )
-                                                .clickable(role = Role.RadioButton) {
-                                                    if (!selected) {
-                                                        performLightToggleHaptic(view, true, hapticsEnabled)
-                                                        playClickSound(view, touchSoundsEnabled)
-                                                        AppPreferences.setWallpaperSwitchMode(mode)
-                                                    }
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            BasicText(
-                                                text = label,
-                                                style = TextStyle(
-                                                    color = chipFg,
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                ),
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                }
+                                HyperionSegmentedControl(
+                                    options = switchOptions.map { it.second },
+                                    selectedIndex = switchOptions.indexOfFirst { it.first == settings.wallpaperSwitchMode }.coerceAtLeast(0),
+                                    onSelected = { AppPreferences.setWallpaperSwitchMode(switchOptions[it].first) },
+                                    accent = colors.accent,
+                                )
 
                                 if (settings.wallpaperSwitchMode == WallpaperSwitchMode.TIMED) {
                                     Row(
