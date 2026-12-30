@@ -26,7 +26,6 @@ data class ReleaseInfo(
 
 object UpdateRepository {
     const val REPO_URL = "https://github.com/ayankarmakar913/hyperion-manager"
-    const val KERNELS_REPO_URL = "https://github.com/ayankarmakar913/onclite-kernels"
     private const val LATEST_API = "https://api.github.com/repos/ayankarmakar913/hyperion-manager/releases/latest"
 
     suspend fun checkLatestRelease(): Result<ReleaseInfo?> = withContext(Dispatchers.IO) {

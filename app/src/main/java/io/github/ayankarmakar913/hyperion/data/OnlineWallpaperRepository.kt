@@ -478,84 +478,85 @@ object OnlineWallpaperRepository {
             img
         }
 
-    /** Downloads (or hits LRU disk cache for) a remote wallpaper and imports it under a stable name. */
+    /**
+     * Downloads a remote wallpaper into a temporary file, imports a screen-resolution copy into
+     * internal storage, and immediately deletes the temporary full-resolution download so only
+     * lightweight preview thumbnails remain in cache.
+     */
     suspend fun downloadWallpaper(context: Context, item: OnlineWallpaperItem): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val appCtx = context.applicationContext
-                val cachedFile = fullCacheFile(appCtx, item)
-                if (!cachedFile.exists() || cachedFile.length() == 0L) {
+                val tmpFile = File(fullCacheDir(appCtx), "${onlineLocalFileName(item)}.${System.nanoTime()}.tmp")
+                try {
                     val conn = (URL(item.downloadUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 12_000
                         readTimeout = 25_000
                         instanceFollowRedirects = true
                         setRequestProperty("User-Agent", "HyperionManager/${BuildConfig.VERSION_NAME}")
                     }
-                    val code = conn.responseCode
-                    if (code !in 200..299) {
-                        conn.disconnect()
-                        throw IllegalStateException("Download failed (HTTP $code)")
-                    }
-                    val tmpFile = File(fullCacheDir(appCtx), "${cachedFile.name}.tmp")
                     try {
+                        val code = conn.responseCode
+                        if (code !in 200..299) {
+                            throw IllegalStateException("Download failed (HTTP $code)")
+                        }
                         conn.inputStream.use { input ->
                             FileOutputStream(tmpFile).use { output -> input.copyTo(output) }
                         }
-                        conn.disconnect()
-                        synchronized(cacheLock) {
-                            if (!tmpFile.renameTo(cachedFile)) {
-                                tmpFile.copyTo(cachedFile, overwrite = true)
-                                tmpFile.delete()
-                            }
-                        }
                     } finally {
+                        conn.disconnect()
+                    }
+                    val savedName = WallpaperRepository.importCachedFileWithName(
+                        context = appCtx,
+                        sourceFile = tmpFile,
+                        targetName = onlineLocalFileName(item),
+                        group = prettifyCategory(item.category),
+                    )
+                    enforceCacheLimit(appCtx)
+                    savedName
+                } finally {
+                    synchronized(cacheLock) {
                         runCatching { if (tmpFile.exists()) tmpFile.delete() }
                     }
                 }
-                synchronized(cacheLock) {
-                    runCatching { cachedFile.setLastModified(System.currentTimeMillis()) }
-                }
-                val savedName = WallpaperRepository.importCachedFileWithName(
-                    context = appCtx,
-                    sourceFile = cachedFile,
-                    targetName = onlineLocalFileName(item),
-                    group = prettifyCategory(item.category),
-                )
-                enforceCacheLimit(appCtx)
-                savedName
             }
         }
 
+    private fun purgeLegacyFullCacheLocked(context: Context) {
+        runCatching {
+            val dir = fullCacheDir(context)
+            dir.listFiles()?.forEach { f ->
+                // Leave active in-flight .tmp files alone; purge leftover full-res cached images
+                if (f.isFile && !f.name.endsWith(".tmp")) {
+                    runCatching { f.delete() }
+                }
+            }
+        }
+    }
+
     fun getCacheStats(context: Context): WallpaperCacheStats = synchronized(cacheLock) {
-        val fullFiles = snapshotEntries(fullCacheDir(context), ignoreTmp = true)
+        purgeLegacyFullCacheLocked(context)
         val thumbFiles = snapshotEntries(thumbDir(context), ignoreTmp = false)
-        val totalBytes = fullFiles.sumOf { it.length } + thumbFiles.sumOf { it.length }
+        val totalBytes = thumbFiles.sumOf { it.length }
         WallpaperCacheStats(
-            fullCount = fullFiles.size,
+            fullCount = 0,
             thumbCount = thumbFiles.size,
             totalBytes = totalBytes,
         )
     }
 
-    /** Enforces the user's configured cache limit (MB/GB or wallpaper count) using thread-safe LRU eviction. */
+    /** Enforces the user's configured preview cache limit (MB/GB or count) using thread-safe LRU eviction. */
     fun enforceCacheLimit(context: Context) {
         synchronized(cacheLock) {
             runCatching {
+                purgeLegacyFullCacheLocked(context)
                 val settings = AppPreferences.settings.value
-                val fullFiles = snapshotEntries(fullCacheDir(context), ignoreTmp = true)
                 val thumbFiles = snapshotEntries(thumbDir(context), ignoreTmp = false)
 
                 when (settings.wallpaperCacheLimitMode) {
                     CacheLimitMode.SIZE -> {
                         val maxBytes = settings.wallpaperCacheLimitMb.coerceIn(25, 2048).toLong() * 1024L * 1024L
-                        var totalBytes = fullFiles.sumOf { it.length } + thumbFiles.sumOf { it.length }
-                        // Evict oldest full downloads first so lightweight preview grid stays fast
-                        while (totalBytes > maxBytes && fullFiles.isNotEmpty()) {
-                            val oldest = fullFiles.removeAt(0)
-                            if (runCatching { oldest.file.delete() }.getOrDefault(false)) {
-                                totalBytes -= oldest.length
-                            }
-                        }
+                        var totalBytes = thumbFiles.sumOf { it.length }
                         while (totalBytes > maxBytes && thumbFiles.isNotEmpty()) {
                             val oldest = thumbFiles.removeAt(0)
                             if (runCatching { oldest.file.delete() }.getOrDefault(false)) {
@@ -564,12 +565,7 @@ object OnlineWallpaperRepository {
                         }
                     }
                     CacheLimitMode.COUNT -> {
-                        val maxFull = settings.wallpaperCacheLimitCount.coerceIn(10, 500)
-                        while (fullFiles.size > maxFull) {
-                            val oldest = fullFiles.removeAt(0)
-                            runCatching { oldest.file.delete() }
-                        }
-                        val maxThumbs = max(maxFull * 4, 80)
+                        val maxThumbs = settings.wallpaperCacheLimitCount.coerceIn(10, 500)
                         while (thumbFiles.size > maxThumbs) {
                             val oldest = thumbFiles.removeAt(0)
                             runCatching { oldest.file.delete() }

@@ -647,7 +647,7 @@ fun ThemeScreen(
                             )
                         }
                         BasicText(
-                            text = "Used: $usedStr (Limit: $limitStr) • Previews: ${cacheStats.thumbCount} • Full: ${cacheStats.fullCount}",
+                            text = "Used: $usedStr (Limit: $limitStr) • Previews: ${cacheStats.thumbCount}",
                             style = TextStyle(colors.contentSecondary, 11.5.sp),
                         )
                         HyperionButton(
@@ -658,7 +658,7 @@ fun ThemeScreen(
                                         OnlineWallpaperRepository.clearCache(context)
                                         OnlineWallpaperRepository.getCacheStats(context)
                                     }
-                                    noticeDialog = "Cache Cleared" to "Freed ${formatCacheBytes(freedBytes)} of cached wallpaper previews and downloads."
+                                    noticeDialog = "Cache Cleared" to "Freed ${formatCacheBytes(freedBytes)} of cached wallpaper previews."
                                 }
                             },
                             backdrop = backdrop,

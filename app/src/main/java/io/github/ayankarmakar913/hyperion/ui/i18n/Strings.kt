@@ -198,7 +198,7 @@ data class HyperionStrings(
 
 private val EnglishStrings = HyperionStrings(
     appName = "Hyperion Manager",
-    appSubtitle = "onclite • root-only companion",
+    appSubtitle = "Root-only companion",
     tabHome = "Home",
     tabDrives = "Drives",
     tabHid = "USB HID",
@@ -377,7 +377,7 @@ private val EnglishStrings = HyperionStrings(
 )
 
 private val HindiStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • रूट-ओनली साथी ऐप",
+    appSubtitle = "रूट-ओनली साथी ऐप",
     tabHome = "होम",
     tabDrives = "ड्राइव्स",
     tabHid = "USB HID",
@@ -541,7 +541,7 @@ private val HindiStrings = EnglishStrings.copy(
 )
 
 private val BengaliStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • রুট-অনলি সঙ্গী অ্যাপ",
+    appSubtitle = "রুট-অনলি সঙ্গী অ্যাপ",
     tabHome = "হোম",
     tabDrives = "ড্রাইভস",
     tabHid = "USB HID",
@@ -705,7 +705,7 @@ private val BengaliStrings = EnglishStrings.copy(
 )
 
 private val ChineseStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • Root 专用伴侣应用",
+    appSubtitle = "Root 专用伴侣应用",
     tabHome = "主页",
     tabDrives = "磁盘",
     tabHid = "USB HID",
@@ -816,7 +816,7 @@ private val ChineseStrings = EnglishStrings.copy(
 )
 
 private val SpanishStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • app solo root",
+    appSubtitle = "App solo root",
     tabHome = "Inicio",
     tabDrives = "Unidades",
     tabHid = "USB HID",
@@ -926,7 +926,7 @@ private val SpanishStrings = EnglishStrings.copy(
 )
 
 private val ArabicStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • تطبيق روت فقط",
+    appSubtitle = "تطبيق روت فقط",
     tabHome = "الرئيسية",
     tabDrives = "الأقراص",
     tabHid = "USB HID",
@@ -1006,7 +1006,7 @@ private val ArabicStrings = EnglishStrings.copy(
 )
 
 private val FrenchStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • app root uniquement",
+    appSubtitle = "App root uniquement",
     tabHome = "Accueil",
     tabDrives = "Disques",
     tabHid = "USB HID",
@@ -1061,7 +1061,7 @@ private val FrenchStrings = EnglishStrings.copy(
 )
 
 private val PortugueseStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • app apenas root",
+    appSubtitle = "App apenas root",
     tabHome = "Início",
     tabDrives = "Unidades",
     tabHid = "USB HID",
@@ -1116,7 +1116,7 @@ private val PortugueseStrings = EnglishStrings.copy(
 )
 
 private val RussianStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • только для root",
+    appSubtitle = "Только для root",
     tabHome = "Главная",
     tabDrives = "Диски",
     tabHid = "USB HID",
@@ -1171,7 +1171,7 @@ private val RussianStrings = EnglishStrings.copy(
 )
 
 private val JapaneseStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • Root専用コンパニオン",
+    appSubtitle = "Root専用コンパニオン",
     tabHome = "ホーム",
     tabDrives = "ドライブ",
     tabHid = "USB HID",
@@ -1226,7 +1226,7 @@ private val JapaneseStrings = EnglishStrings.copy(
 )
 
 private val GermanStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • Nur-Root-App",
+    appSubtitle = "Nur-Root-App",
     tabHome = "Start",
     tabDrives = "Laufwerke",
     tabHid = "USB HID",
@@ -1281,7 +1281,7 @@ private val GermanStrings = EnglishStrings.copy(
 )
 
 private val KoreanStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • 루트 전용 앱",
+    appSubtitle = "루트 전용 앱",
     tabHome = "홈",
     tabDrives = "드라이브",
     tabHid = "USB HID",
@@ -1336,7 +1336,7 @@ private val KoreanStrings = EnglishStrings.copy(
 )
 
 private val ItalianStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • app solo root",
+    appSubtitle = "App solo root",
     tabHome = "Home",
     tabDrives = "Unità",
     tabHid = "USB HID",
@@ -1377,7 +1377,7 @@ private val ItalianStrings = EnglishStrings.copy(
 )
 
 private val TurkishStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • yalnızca root",
+    appSubtitle = "Yalnızca root",
     tabHome = "Ana Sayfa",
     tabDrives = "Sürücüler",
     tabHid = "USB HID",
@@ -1418,7 +1418,7 @@ private val TurkishStrings = EnglishStrings.copy(
 )
 
 private val IndonesianStrings = EnglishStrings.copy(
-    appSubtitle = "onclite • aplikasi khusus root",
+    appSubtitle = "Aplikasi khusus root",
     tabHome = "Beranda",
     tabDrives = "Drive",
     tabHid = "USB HID",
