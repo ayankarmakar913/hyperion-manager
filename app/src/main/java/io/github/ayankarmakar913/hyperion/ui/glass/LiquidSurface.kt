@@ -350,15 +350,18 @@ fun LiquidCollapsibleCard(
     subtitle: String? = null,
     initiallyExpanded: Boolean = false,
     modifier: Modifier = Modifier,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalHyperionColors.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val soundEnabled = LocalTouchSoundsEnabled.current
-    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    var internalExpanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val isExpanded = expanded ?: internalExpanded
     val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
+        targetValue = if (isExpanded) 180f else 0f,
         label = "glass_chevron",
     )
 
@@ -370,7 +373,8 @@ fun LiquidCollapsibleCard(
                 .clickable {
                     performClickHaptic(view, hapticsEnabled)
                     playClickSound(view, soundEnabled)
-                    expanded = !expanded
+                    val next = !isExpanded
+                    if (onExpandedChange != null) onExpandedChange(next) else internalExpanded = next
                 }
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -399,14 +403,14 @@ fun LiquidCollapsibleCard(
             Spacer(Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) "Collapse" else "Expand",
+                contentDescription = if (isExpanded) "Collapse" else "Expand",
                 tint = colors.contentSecondary,
                 modifier = Modifier
                     .size(22.dp)
                     .rotate(rotation),
             )
         }
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(visible = isExpanded) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

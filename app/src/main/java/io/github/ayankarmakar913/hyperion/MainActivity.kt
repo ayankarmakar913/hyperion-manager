@@ -419,57 +419,72 @@ private fun HyperionRootGate() {
         LocalHyperionChromeState provides chromeState,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (glassEnabled) {
-                // === LIQUID GLASS MODE (floating frosted top & bottom pills; optics/drag untouched) ===
-                Box(
+            // Keep body content outside the engine branch so switching Liquid Glass <-> Miuix
+            // never destroys screen state (expanded cards, scroll position, loaded data).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(dialogBackdrop),
+            ) {
+                LiquidGlassBackground(
+                    backdrop = bgBackdrop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(dialogBackdrop),
+                        .layerBackdrop(contentBackdrop)
+                        .nestedScroll(chromeState.nestedScrollConnection),
                 ) {
-                    LiquidGlassBackground(
-                        backdrop = bgBackdrop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .layerBackdrop(contentBackdrop)
-                            .nestedScroll(chromeState.nestedScrollConnection),
-                    ) {
-                        HyperionBodyContent(
-                            checking = checking,
-                            rooted = rooted,
-                            showSettings = showSettings,
-                            showTheme = showTheme,
-                            showOnlineWallpapers = showOnlineWallpapers,
-                            showGlassSettings = showGlassSettings,
-                            selectedTab = selectedTab,
-                            topClearance = headerClearance,
-                            backDragProgress = backDragProgress,
-                            backSwipeEdge = backSwipeEdge,
-                            skipNextSlide = skipNextSlide,
-                            onConsumedSkipSlide = { skipNextSlide = false },
-                            onlineCategories = onlineCategories,
-                            onlineSelectedIdx = onlineSelectedIdx,
-                            onlineItems = onlineItems,
-                            onlineLoadingCats = onlineLoadingCats,
-                            onlineLoadingItems = onlineLoadingItems,
-                            onlineError = onlineError,
-                            onRefreshOnline = { loadOnlineGallery() },
-                            onOpenTheme = { showTheme = true },
-                            onOpenGlassSettings = { showGlassSettings = true },
-                            onOpenOnlineWallpapers = { showOnlineWallpapers = true },
-                            onRetryRoot = { checkRoot(forceRefresh = true) },
-                        )
-                    }
-
-                    // Status bar progressive blur (when enabled) or subtle auto-hide scrim
-                    StatusBarScrim(
-                        statusBarTop = statusBarTop,
-                        color = colors.background,
-                        hideProgress = hideProgress,
-                        progressiveBlur = progressiveStatusBlur,
-                        backdrop = contentBackdrop,
-                        modifier = Modifier.align(Alignment.TopCenter),
+                    HyperionBodyContent(
+                        checking = checking,
+                        rooted = rooted,
+                        showSettings = showSettings,
+                        showTheme = showTheme,
+                        showOnlineWallpapers = showOnlineWallpapers,
+                        showGlassSettings = showGlassSettings,
+                        selectedTab = selectedTab,
+                        topClearance = headerClearance,
+                        backDragProgress = backDragProgress,
+                        backSwipeEdge = backSwipeEdge,
+                        skipNextSlide = skipNextSlide,
+                        onConsumedSkipSlide = { skipNextSlide = false },
+                        onlineCategories = onlineCategories,
+                        onlineSelectedIdx = onlineSelectedIdx,
+                        onlineItems = onlineItems,
+                        onlineLoadingCats = onlineLoadingCats,
+                        onlineLoadingItems = onlineLoadingItems,
+                        onlineError = onlineError,
+                        onRefreshOnline = { loadOnlineGallery() },
+                        onOpenTheme = { showTheme = true },
+                        onOpenGlassSettings = { showGlassSettings = true },
+                        onOpenOnlineWallpapers = { showOnlineWallpapers = true },
+                        onRetryRoot = { checkRoot(forceRefresh = true) },
                     )
+                }
 
+                // Status bar progressive blur (when enabled) or subtle auto-hide scrim
+                StatusBarScrim(
+                    statusBarTop = statusBarTop,
+                    color = colors.background,
+                    hideProgress = hideProgress,
+                    progressiveBlur = progressiveStatusBlur,
+                    backdrop = contentBackdrop,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+
+                val pillBg = when {
+                    amoled -> Color(0xFF000000)
+                    colors.isLight -> Color(0xFFFFFFFF)
+                    else -> Color(0xFF1C1C1E)
+                }
+                val pillShadowAlpha = if (colors.isLight) 0.12f else 0.45f
+                val iconBtnBg = when {
+                    frosted && colors.isLight -> Color.White.copy(alpha = 0.58f)
+                    frosted && !colors.isLight -> Color(0xFF2C2C32).copy(alpha = 0.54f)
+                    amoled -> Color(0xFF18181B)
+                    colors.isLight -> Color(0xFFEBEBF0)
+                    else -> Color(0xFF2C2C2E)
+                }
+
+                if (glassEnabled) {
                     // Floating Liquid Glass top pill
                     Box(
                         modifier = Modifier
@@ -660,71 +675,7 @@ private fun HyperionRootGate() {
                             }
                         }
                     }
-                }
-            } else {
-                // === NATIVE MIUIX MODE (floating pill top bar + draggable Miuix pill bottom bar) ===
-                val pillBg = when {
-                    amoled -> Color(0xFF000000)
-                    colors.isLight -> Color(0xFFFFFFFF)
-                    else -> Color(0xFF1C1C1E)
-                }
-                val pillShadowAlpha = if (colors.isLight) 0.12f else 0.45f
-                val iconBtnBg = when {
-                    frosted && colors.isLight -> Color.White.copy(alpha = 0.58f)
-                    frosted && !colors.isLight -> Color(0xFF2C2C32).copy(alpha = 0.54f)
-                    amoled -> Color(0xFF18181B)
-                    colors.isLight -> Color(0xFFEBEBF0)
-                    else -> Color(0xFF2C2C2E)
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(dialogBackdrop),
-                ) {
-                    LiquidGlassBackground(
-                        backdrop = bgBackdrop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .layerBackdrop(contentBackdrop)
-                            .nestedScroll(chromeState.nestedScrollConnection),
-                    ) {
-                        HyperionBodyContent(
-                            checking = checking,
-                            rooted = rooted,
-                            showSettings = showSettings,
-                            showTheme = showTheme,
-                            showOnlineWallpapers = showOnlineWallpapers,
-                            showGlassSettings = showGlassSettings,
-                            selectedTab = selectedTab,
-                            topClearance = headerClearance,
-                            backDragProgress = backDragProgress,
-                            backSwipeEdge = backSwipeEdge,
-                            skipNextSlide = skipNextSlide,
-                            onConsumedSkipSlide = { skipNextSlide = false },
-                            onlineCategories = onlineCategories,
-                            onlineSelectedIdx = onlineSelectedIdx,
-                            onlineItems = onlineItems,
-                            onlineLoadingCats = onlineLoadingCats,
-                            onlineLoadingItems = onlineLoadingItems,
-                            onlineError = onlineError,
-                            onRefreshOnline = { loadOnlineGallery() },
-                            onOpenTheme = { showTheme = true },
-                            onOpenGlassSettings = { showGlassSettings = true },
-                            onOpenOnlineWallpapers = { showOnlineWallpapers = true },
-                            onRetryRoot = { checkRoot(forceRefresh = true) },
-                        )
-                    }
-
-                    // Status bar progressive blur (when enabled) or subtle auto-hide scrim
-                    StatusBarScrim(
-                        statusBarTop = statusBarTop,
-                        color = colors.background,
-                        hideProgress = hideProgress,
-                        progressiveBlur = progressiveStatusBlur,
-                        backdrop = contentBackdrop,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-
+                } else {
                     // Floating Miuix pill top bar (solid opaque or live blurred frosted glass)
                     Box(
                         modifier = Modifier

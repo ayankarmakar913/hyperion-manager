@@ -205,12 +205,16 @@ fun HyperionCollapsibleCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Hoisted above the engine branch so switching Liquid Glass <-> Miuix preserves expanded state
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     if (LocalLiquidGlassEnabled.current) {
         LiquidCollapsibleCard(
             title = title,
             subtitle = subtitle,
             initiallyExpanded = initiallyExpanded,
             modifier = modifier,
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
             content = content,
         )
     } else {
@@ -218,7 +222,6 @@ fun HyperionCollapsibleCard(
         val view = LocalView.current
         val haptics = LocalHapticsEnabled.current
         val sound = LocalTouchSoundsEnabled.current
-        var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
         val rotation by animateFloatAsState(
             targetValue = if (expanded) 180f else 0f,
             label = "miuix_chevron",
