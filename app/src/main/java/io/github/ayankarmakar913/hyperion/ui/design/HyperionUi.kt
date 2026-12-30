@@ -8,6 +8,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,6 +105,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
+import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidApplePullToRefresh
@@ -166,35 +172,87 @@ fun HyperionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LocalLiquidGlassEnabled.current) {
-        LiquidGlassCard(modifier = modifier, content = content)
-    } else {
-        val colors = LocalHyperionColors.current
-        val frosted = LocalFrostedGlassEnabled.current
-        val amoled = LocalAmoledEnabled.current
-        val cardShape = RoundedCornerShape(16.dp)
-        MiuixCard(
-            modifier = modifier
-                .fillMaxWidth()
-                .then(
-                    if (frosted || amoled) {
-                        Modifier.border(if (amoled) 1.dp else 0.75.dp, colors.cardBorder, cardShape)
-                    } else {
-                        Modifier
-                    }
-                ),
-            cornerRadius = 16.dp,
-            colors = MiuixCardDefaults.defaultColors(color = colors.cardSurface),
-            content = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    content = content,
-                )
-            },
-        )
-    }
+    // Single Column node keeps child animations & state alive across live Liquid Glass <-> Miuix switches.
+    val colors = LocalHyperionColors.current
+    val liquidGlass = LocalLiquidGlassEnabled.current
+    val frosted = LocalFrostedGlassEnabled.current
+    val amoled = LocalAmoledEnabled.current
+    val settings = LocalAppSettings.current
+    val bgBackdrop = LocalAppBackdrop.current
+    val shape = remember { RoundedRectangle(24.dp) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                when {
+                    liquidGlass && !frosted -> Modifier
+                        .drawBackdrop(
+                            backdrop = bgBackdrop,
+                            shape = { shape },
+                            effects = {
+                                vibrancy()
+                                if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
+                                    colorControls(
+                                        brightness = settings.glassBrightness,
+                                        saturation = settings.glassSaturation,
+                                    )
+                                }
+                                if (settings.glassBlurDp > 0.1f) {
+                                    blur(settings.glassBlurDp.dp.toPx())
+                                }
+                                val lh = settings.glassLensHeightDp * 0.833f
+                                val la = settings.glassLensAmountDp * 0.75f
+                                if (lh > 0.1f && la > 0.1f) {
+                                    lens(
+                                        lh.dp.toPx(),
+                                        la.dp.toPx(),
+                                        depthEffect = settings.glassDepthEffect,
+                                        chromaticAberration = settings.glassChromaticAberration,
+                                    )
+                                }
+                            },
+                            highlight = { Highlight.Default },
+                            shadow = {
+                                Shadow(
+                                    radius = 12.dp,
+                                    color = Color.Black.copy(alpha = if (colors.isLight) 0.08f else 0.30f),
+                                )
+                            },
+                            onDrawSurface = { drawRect(colors.cardSurface) },
+                        )
+                        .border(0.75.dp, colors.cardBorder, shape)
+                    else -> Modifier
+                        .then(
+                            if (colors.isLight && (liquidGlass || frosted)) {
+                                Modifier.shadow(
+                                    elevation = if (frosted) 8.dp else 4.dp,
+                                    shape = shape,
+                                    ambientColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
+                                    spotColor = Color.Black.copy(alpha = if (frosted) 0.08f else 0.06f),
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clip(shape)
+                        .background(colors.cardSurface, shape)
+                        .then(
+                            if (liquidGlass || frosted || amoled) {
+                                Modifier.border(
+                                    width = if (frosted || amoled) 1.dp else 0.75.dp,
+                                    color = colors.cardBorder,
+                                    shape = shape,
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                }
+            )
+            .padding(vertical = 4.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -205,78 +263,71 @@ fun HyperionCollapsibleCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // Hoisted above the engine branch so switching Liquid Glass <-> Miuix preserves expanded state
+    // Single tree across both engines so expanded state AND inner AnimatedVisibility animate cleanly
+    val colors = LocalHyperionColors.current
+    val view = LocalView.current
+    val haptics = LocalHapticsEnabled.current
+    val sound = LocalTouchSoundsEnabled.current
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
-    if (LocalLiquidGlassEnabled.current) {
-        LiquidCollapsibleCard(
-            title = title,
-            subtitle = subtitle,
-            initiallyExpanded = initiallyExpanded,
-            modifier = modifier,
-            expanded = expanded,
-            onExpandedChange = { expanded = it },
-            content = content,
-        )
-    } else {
-        val colors = LocalHyperionColors.current
-        val view = LocalView.current
-        val haptics = LocalHapticsEnabled.current
-        val sound = LocalTouchSoundsEnabled.current
-        val rotation by animateFloatAsState(
-            targetValue = if (expanded) 180f else 0f,
-            label = "miuix_chevron",
-        )
-        HyperionCard(modifier = modifier.animateContentSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        performClickHaptic(view, haptics)
-                        playClickSound(view, sound)
-                        expanded = !expanded
-                    }
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "card_chevron",
+    )
+    HyperionCard(modifier = modifier.animateContentSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedRectangle(20.dp))
+                .clickable {
+                    performClickHaptic(view, haptics)
+                    playClickSound(view, sound)
+                    expanded = !expanded
+                }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                BasicText(
+                    text = title,
+                    style = TextStyle(
+                        color = colors.content,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
                     BasicText(
-                        text = title,
+                        text = subtitle,
                         style = TextStyle(
-                            color = colors.content,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            color = colors.contentSecondary,
+                            fontSize = 12.sp,
                         ),
                     )
-                    if (!subtitle.isNullOrBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        BasicText(
-                            text = subtitle,
-                            style = TextStyle(
-                                color = colors.contentSecondary,
-                                fontSize = 12.sp,
-                            ),
-                        )
-                    }
                 }
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
-                    tint = colors.contentSecondary,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .rotate(rotation),
-                )
             }
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
-                    content = content,
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = colors.contentSecondary,
+                modifier = Modifier
+                    .size(22.dp)
+                    .rotate(rotation),
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+                content = content,
+            )
         }
     }
 }
@@ -827,12 +878,12 @@ fun HyperionTextField(
             modifier = modifier
                 .fillMaxWidth()
                 .then(
-                    if (frosted || amoled) Modifier.border(0.75.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                    if (frosted || amoled) Modifier.border(0.75.dp, colors.cardBorder, RoundedRectangle(16.dp))
                     else Modifier
                 ),
             insideMargin = DpSize(14.dp, 12.dp),
             backgroundColor = colors.fieldSurface,
-            cornerRadius = 12.dp,
+            cornerRadius = 16.dp,
             label = placeholder,
             labelColor = colors.contentSecondary,
             useLabelAsPlaceholder = true,
@@ -885,7 +936,7 @@ fun HyperionRadioRow(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedRectangle(14.dp))
                 .clickable(role = Role.RadioButton) {
                     performClickHaptic(view, haptics)
                     playClickSound(view, sound)
@@ -950,7 +1001,7 @@ fun HyperionCheckboxRow(
             modifier = modifier
                 .fillMaxWidth()
                 .alpha(if (enabled) 1f else 0.45f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedRectangle(14.dp))
                 .clickable(enabled = enabled, role = Role.Checkbox) {
                     val next = !checked
                     performLightToggleHaptic(view, next, haptics)
@@ -1439,7 +1490,7 @@ fun HyperionDialog(
                 val amoled = LocalAmoledEnabled.current
                 val dlgBgBackdrop = LocalDialogBackdrop.current
                 val tColor = if (curTitleColor.isSpecified) curTitleColor else c.content
-                val dlgShape = RoundedCornerShape(28.dp)
+                val dlgShape = RoundedRectangle(34.dp)
                 BackHandler(onBack = { if (curBackdropDismiss) curDismiss() })
                 Box(
                     modifier = Modifier

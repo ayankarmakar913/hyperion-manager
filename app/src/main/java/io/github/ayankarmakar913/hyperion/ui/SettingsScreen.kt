@@ -3,6 +3,11 @@ package io.github.ayankarmakar913.hyperion.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -200,7 +205,11 @@ fun SettingsScreen(
                     accentColor = colors.toggle,
                 )
             }
-            AnimatedVisibility(visible = settings.liquidGlassEnabled || settings.frostedGlassEnabled) {
+            AnimatedVisibility(
+                visible = settings.liquidGlassEnabled || settings.frostedGlassEnabled,
+                enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+            ) {
                 Column {
                     HyperionDivider()
                     ActionRow(

@@ -54,6 +54,22 @@ object OnlineWallpaperRepository {
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
     private val thumbMemCache = object : LruCache<String, ImageBitmap>(64) {}
     private val thumbSemaphore = Semaphore(4)
+    private val cacheLock = Any()
+
+    private data class CachedEntry(val file: File, val lastModified: Long, val length: Long)
+
+    private fun snapshotEntries(dir: File, ignoreTmp: Boolean): MutableList<CachedEntry> {
+        val raw = dir.listFiles() ?: return mutableListOf()
+        val entries = ArrayList<CachedEntry>(raw.size)
+        for (f in raw) {
+            if (!f.isFile) continue
+            if (ignoreTmp && f.name.endsWith(".tmp")) continue
+            entries.add(CachedEntry(file = f, lastModified = f.lastModified(), length = f.length()))
+        }
+        // Sort against immutable snapshot timestamps so TimSort never violates transitivity under concurrency
+        entries.sortBy { it.lastModified }
+        return entries
+    }
 
     private fun thumbDir(context: Context): File =
         File(context.applicationContext.cacheDir, THUMB_DIR_NAME).apply { mkdirs() }
@@ -195,7 +211,9 @@ object OnlineWallpaperRepository {
             val bmp = thumbSemaphore.withPermit {
                 if (existing != null) {
                     runCatching {
-                        existing.setLastModified(System.currentTimeMillis())
+                        synchronized(cacheLock) {
+                            existing.setLastModified(System.currentTimeMillis())
+                        }
                         BitmapFactory.decodeFile(existing.absolutePath)
                     }.getOrNull()
                 } else {
@@ -204,7 +222,9 @@ object OnlineWallpaperRepository {
                         val bytes = downloadBytes(proxyThumbUrl(item.downloadUrl), timeoutReadMs = 10_000)
                             ?: return@runCatching null
                         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
-                        FileOutputStream(webpFile).use { fos -> fos.write(bytes) }
+                        synchronized(cacheLock) {
+                            FileOutputStream(webpFile).use { fos -> fos.write(bytes) }
+                        }
                         decoded
                     }.getOrNull()
 
@@ -225,7 +245,9 @@ object OnlineWallpaperRepository {
                             @Suppress("DEPRECATION")
                             Bitmap.CompressFormat.WEBP
                         }
-                        FileOutputStream(webpFile).use { fos -> decoded.compress(format, 72, fos) }
+                        synchronized(cacheLock) {
+                            FileOutputStream(webpFile).use { fos -> decoded.compress(format, 72, fos) }
+                        }
                         decoded
                     }.getOrNull()
                 }
@@ -261,15 +283,19 @@ object OnlineWallpaperRepository {
                             FileOutputStream(tmpFile).use { output -> input.copyTo(output) }
                         }
                         conn.disconnect()
-                        if (!tmpFile.renameTo(cachedFile)) {
-                            tmpFile.copyTo(cachedFile, overwrite = true)
-                            tmpFile.delete()
+                        synchronized(cacheLock) {
+                            if (!tmpFile.renameTo(cachedFile)) {
+                                tmpFile.copyTo(cachedFile, overwrite = true)
+                                tmpFile.delete()
+                            }
                         }
                     } finally {
                         runCatching { if (tmpFile.exists()) tmpFile.delete() }
                     }
                 }
-                cachedFile.setLastModified(System.currentTimeMillis())
+                synchronized(cacheLock) {
+                    runCatching { cachedFile.setLastModified(System.currentTimeMillis()) }
+                }
                 val savedName = WallpaperRepository.importCachedFileWithName(
                     context = appCtx,
                     sourceFile = cachedFile,
@@ -280,66 +306,66 @@ object OnlineWallpaperRepository {
             }
         }
 
-    fun getCacheStats(context: Context): WallpaperCacheStats {
-        val fullFiles = fullCacheDir(context).listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }.orEmpty()
-        val thumbFiles = thumbDir(context).listFiles()?.filter { it.isFile }.orEmpty()
-        val totalBytes = fullFiles.sumOf { it.length() } + thumbFiles.sumOf { it.length() }
-        return WallpaperCacheStats(
+    fun getCacheStats(context: Context): WallpaperCacheStats = synchronized(cacheLock) {
+        val fullFiles = snapshotEntries(fullCacheDir(context), ignoreTmp = true)
+        val thumbFiles = snapshotEntries(thumbDir(context), ignoreTmp = false)
+        val totalBytes = fullFiles.sumOf { it.length } + thumbFiles.sumOf { it.length }
+        WallpaperCacheStats(
             fullCount = fullFiles.size,
             thumbCount = thumbFiles.size,
             totalBytes = totalBytes,
         )
     }
 
-    /** Enforces the user's configured cache limit (MB/GB or wallpaper count) using LRU eviction. */
+    /** Enforces the user's configured cache limit (MB/GB or wallpaper count) using thread-safe LRU eviction. */
     fun enforceCacheLimit(context: Context) {
-        val settings = AppPreferences.settings.value
-        val fullFiles = fullCacheDir(context).listFiles()
-            ?.filter { it.isFile && !it.name.endsWith(".tmp") }
-            ?.sortedBy { it.lastModified() }
-            ?.toMutableList()
-            ?: mutableListOf()
-        val thumbFiles = thumbDir(context).listFiles()
-            ?.filter { it.isFile }
-            ?.sortedBy { it.lastModified() }
-            ?.toMutableList()
-            ?: mutableListOf()
+        synchronized(cacheLock) {
+            runCatching {
+                val settings = AppPreferences.settings.value
+                val fullFiles = snapshotEntries(fullCacheDir(context), ignoreTmp = true)
+                val thumbFiles = snapshotEntries(thumbDir(context), ignoreTmp = false)
 
-        when (settings.wallpaperCacheLimitMode) {
-            CacheLimitMode.SIZE -> {
-                val maxBytes = settings.wallpaperCacheLimitMb.coerceIn(25, 2048).toLong() * 1024L * 1024L
-                var totalBytes = fullFiles.sumOf { it.length() } + thumbFiles.sumOf { it.length() }
-                // Evict oldest full downloads first so lightweight preview grid stays fast
-                while (totalBytes > maxBytes && fullFiles.isNotEmpty()) {
-                    val oldest = fullFiles.removeAt(0)
-                    val len = oldest.length()
-                    if (oldest.delete()) totalBytes -= len
-                }
-                while (totalBytes > maxBytes && thumbFiles.isNotEmpty()) {
-                    val oldest = thumbFiles.removeAt(0)
-                    val len = oldest.length()
-                    if (oldest.delete()) totalBytes -= len
-                }
-            }
-            CacheLimitMode.COUNT -> {
-                val maxFull = settings.wallpaperCacheLimitCount.coerceIn(10, 500)
-                while (fullFiles.size > maxFull) {
-                    val oldest = fullFiles.removeAt(0)
-                    runCatching { oldest.delete() }
-                }
-                val maxThumbs = max(maxFull * 4, 80)
-                while (thumbFiles.size > maxThumbs) {
-                    val oldest = thumbFiles.removeAt(0)
-                    runCatching { oldest.delete() }
+                when (settings.wallpaperCacheLimitMode) {
+                    CacheLimitMode.SIZE -> {
+                        val maxBytes = settings.wallpaperCacheLimitMb.coerceIn(25, 2048).toLong() * 1024L * 1024L
+                        var totalBytes = fullFiles.sumOf { it.length } + thumbFiles.sumOf { it.length }
+                        // Evict oldest full downloads first so lightweight preview grid stays fast
+                        while (totalBytes > maxBytes && fullFiles.isNotEmpty()) {
+                            val oldest = fullFiles.removeAt(0)
+                            if (runCatching { oldest.file.delete() }.getOrDefault(false)) {
+                                totalBytes -= oldest.length
+                            }
+                        }
+                        while (totalBytes > maxBytes && thumbFiles.isNotEmpty()) {
+                            val oldest = thumbFiles.removeAt(0)
+                            if (runCatching { oldest.file.delete() }.getOrDefault(false)) {
+                                totalBytes -= oldest.length
+                            }
+                        }
+                    }
+                    CacheLimitMode.COUNT -> {
+                        val maxFull = settings.wallpaperCacheLimitCount.coerceIn(10, 500)
+                        while (fullFiles.size > maxFull) {
+                            val oldest = fullFiles.removeAt(0)
+                            runCatching { oldest.file.delete() }
+                        }
+                        val maxThumbs = max(maxFull * 4, 80)
+                        while (thumbFiles.size > maxThumbs) {
+                            val oldest = thumbFiles.removeAt(0)
+                            runCatching { oldest.file.delete() }
+                        }
+                    }
                 }
             }
         }
     }
 
     fun clearCache(context: Context) {
-        runCatching {
-            fullCacheDir(context).listFiles()?.forEach { runCatching { it.delete() } }
-            thumbDir(context).listFiles()?.forEach { runCatching { it.delete() } }
+        synchronized(cacheLock) {
+            runCatching {
+                fullCacheDir(context).listFiles()?.forEach { runCatching { it.delete() } }
+                thumbDir(context).listFiles()?.forEach { runCatching { it.delete() } }
+            }
         }
         thumbMemCache.evictAll()
     }
