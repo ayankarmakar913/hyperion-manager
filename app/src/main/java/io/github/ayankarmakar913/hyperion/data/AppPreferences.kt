@@ -11,21 +11,14 @@ import org.json.JSONArray
 enum class WallpaperSwitchMode(val key: String) {
     MANUAL("manual"),
     ON_OPEN("on_open"),
-    TIMED_1M("1m"),
-    TIMED_5M("5m"),
-    TIMED_15M("15m");
-
-    val intervalMs: Long?
-        get() = when (this) {
-            TIMED_1M -> 60_000L
-            TIMED_5M -> 300_000L
-            TIMED_15M -> 900_000L
-            else -> null
-        }
+    TIMED("timed");
 
     companion object {
-        fun fromKey(key: String?): WallpaperSwitchMode =
-            entries.firstOrNull { it.key == key } ?: MANUAL
+        fun fromKey(key: String?): WallpaperSwitchMode = when (key) {
+            "on_open" -> ON_OPEN
+            "timed", "1m", "5m", "15m" -> TIMED
+            else -> MANUAL
+        }
     }
 }
 
@@ -97,6 +90,8 @@ data class AppSettings(
     val wallpaperDim: Float = 0.40f,
     val wallpaperBlur: Float = 0f,
     val wallpaperSwitchMode: WallpaperSwitchMode = WallpaperSwitchMode.MANUAL,
+    val wallpaperIntervalHours: Int = 0,
+    val wallpaperIntervalMinutes: Int = 5,
     val dismissedUpdateTag: String = "",
 ) {
     val activeWallpaperFile: String?
@@ -104,6 +99,14 @@ data class AppSettings(
             wallpapers[activeWallpaperIndex.coerceIn(0, wallpapers.lastIndex)]
         } else {
             null
+        }
+
+    val timedIntervalMs: Long?
+        get() {
+            if (wallpaperSwitchMode != WallpaperSwitchMode.TIMED) return null
+            val totalSec = wallpaperIntervalHours.coerceAtLeast(0) * 3600L +
+                wallpaperIntervalMinutes.coerceAtLeast(0) * 60L
+            return if (totalSec > 0L) totalSec * 1000L else null
         }
 }
 
@@ -142,6 +145,8 @@ object AppPreferences {
     private const val KEY_WP_DIM = "wallpaper_dim"
     private const val KEY_WP_BLUR = "wallpaper_blur"
     private const val KEY_WP_SWITCH = "wallpaper_switch_mode"
+    private const val KEY_WP_INTERVAL_H = "wallpaper_interval_hours"
+    private const val KEY_WP_INTERVAL_M = "wallpaper_interval_minutes"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_tag"
 
     private var prefs: SharedPreferences? = null
@@ -196,6 +201,8 @@ object AppPreferences {
             wallpaperDim = sp.getFloat(KEY_WP_DIM, 0.40f).coerceIn(0f, 0.90f),
             wallpaperBlur = sp.getFloat(KEY_WP_BLUR, 0f).coerceIn(0f, 30f),
             wallpaperSwitchMode = WallpaperSwitchMode.fromKey(sp.getString(KEY_WP_SWITCH, WallpaperSwitchMode.MANUAL.key)),
+            wallpaperIntervalHours = sp.getInt(KEY_WP_INTERVAL_H, 0).coerceIn(0, 99),
+            wallpaperIntervalMinutes = sp.getInt(KEY_WP_INTERVAL_M, 5).coerceIn(0, 59),
             dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
         )
     }
@@ -329,6 +336,19 @@ object AppPreferences {
     fun setWallpaperSwitchMode(mode: WallpaperSwitchMode) = update { ed, cur ->
         ed.putString(KEY_WP_SWITCH, mode.key)
         cur.copy(wallpaperSwitchMode = mode)
+    }
+
+    fun setWallpaperInterval(hours: Int, minutes: Int) = update { ed, cur ->
+        val safeH = hours.coerceIn(0, 99)
+        val safeM = minutes.coerceIn(0, 59)
+        ed.putInt(KEY_WP_INTERVAL_H, safeH)
+            .putInt(KEY_WP_INTERVAL_M, safeM)
+            .putString(KEY_WP_SWITCH, WallpaperSwitchMode.TIMED.key)
+        cur.copy(
+            wallpaperIntervalHours = safeH,
+            wallpaperIntervalMinutes = safeM,
+            wallpaperSwitchMode = WallpaperSwitchMode.TIMED,
+        )
     }
 
     fun setDismissedUpdateTag(tag: String) = update { ed, cur ->

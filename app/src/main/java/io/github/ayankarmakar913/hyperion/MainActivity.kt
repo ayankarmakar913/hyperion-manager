@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -46,6 +48,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -112,13 +115,19 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperCategory
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperItem
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.ReleaseInfo
 import io.github.ayankarmakar913.hyperion.data.UpdateRepository
+import io.github.ayankarmakar913.hyperion.data.WallpaperSwitchMode
 import io.github.ayankarmakar913.hyperion.root.RootShell
 import io.github.ayankarmakar913.hyperion.ui.DiagnosticsScreen
 import io.github.ayankarmakar913.hyperion.ui.DrivesScreen
 import io.github.ayankarmakar913.hyperion.ui.HidGadgetScreen
 import io.github.ayankarmakar913.hyperion.ui.HomeScreen
+import io.github.ayankarmakar913.hyperion.ui.OnlineCategoryBottomBar
+import io.github.ayankarmakar913.hyperion.ui.OnlineWallpapersScreen
 import io.github.ayankarmakar913.hyperion.ui.SettingsScreen
 import io.github.ayankarmakar913.hyperion.ui.ThemeScreen
 import io.github.ayankarmakar913.hyperion.ui.UpdateAvailableDialog
@@ -207,7 +216,54 @@ private fun HyperionRootGate() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
+    var showOnlineWallpapers by remember { mutableStateOf(false) }
     var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+
+    // Online Wallpapers shared state so the floating bottom category bar stays synced
+    var onlineCategories by remember { mutableStateOf<List<OnlineWallpaperCategory>>(emptyList()) }
+    var onlineSelectedIdx by remember { mutableIntStateOf(0) }
+    var onlineItems by remember { mutableStateOf<List<OnlineWallpaperItem>>(emptyList()) }
+    var onlineLoadingCats by remember { mutableStateOf(false) }
+    var onlineLoadingItems by remember { mutableStateOf(false) }
+    var onlineError by remember { mutableStateOf<String?>(null) }
+
+    fun loadOnlineCategory(idx: Int) {
+        val cat = onlineCategories.getOrNull(idx) ?: return
+        onlineSelectedIdx = idx
+        onlineLoadingItems = true
+        onlineError = null
+        scope.launch {
+            OnlineWallpaperRepository.fetchWallpapers(cat)
+                .onSuccess { onlineItems = it }
+                .onFailure { onlineError = it.message ?: "Failed to load wallpapers." }
+            onlineLoadingItems = false
+        }
+    }
+
+    fun loadOnlineGallery() {
+        onlineLoadingCats = true
+        onlineError = null
+        scope.launch {
+            OnlineWallpaperRepository.fetchCategories()
+                .onSuccess { cats ->
+                    onlineCategories = cats
+                    if (cats.isNotEmpty()) {
+                        val targetIdx = onlineSelectedIdx.coerceIn(0, cats.lastIndex)
+                        loadOnlineCategory(targetIdx)
+                    } else {
+                        onlineItems = emptyList()
+                    }
+                }
+                .onFailure { onlineError = it.message ?: "Failed to reach GitHub." }
+            onlineLoadingCats = false
+        }
+    }
+
+    LaunchedEffect(showOnlineWallpapers) {
+        if (showOnlineWallpapers && onlineCategories.isEmpty()) {
+            loadOnlineGallery()
+        }
+    }
 
     // Scroll-linked auto-hide state + top/bottom overscroll haptic bounce
     val chromeState = rememberHyperionChromeState(
@@ -216,14 +272,20 @@ private fun HyperionRootGate() {
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
-    // Always reset floating bars to visible on tab switch, Settings/Theme navigation, or engine toggle
-    LaunchedEffect(selectedTab, showSettings, showTheme, glassEnabled) {
+    // Always reset floating bars to visible on navigation or engine toggle
+    LaunchedEffect(selectedTab, showSettings, showTheme, showOnlineWallpapers, glassEnabled) {
         chromeState.show()
     }
 
-    // Multi-wallpaper auto-switch: timed rotation
-    LaunchedEffect(settings.wallpaperEnabled, settings.wallpaperSwitchMode, settings.wallpapers.size) {
-        val intervalMs = settings.wallpaperSwitchMode.intervalMs
+    // Multi-wallpaper auto-switch: custom editable H/M timed rotation
+    LaunchedEffect(
+        settings.wallpaperEnabled,
+        settings.wallpaperSwitchMode,
+        settings.wallpaperIntervalHours,
+        settings.wallpaperIntervalMinutes,
+        settings.wallpapers.size,
+    ) {
+        val intervalMs = settings.timedIntervalMs
         if (settings.wallpaperEnabled && settings.wallpapers.size >= 2 && intervalMs != null) {
             while (true) {
                 delay(intervalMs)
@@ -243,7 +305,7 @@ private fun HyperionRootGate() {
                     val st = curSettings
                     if (st.wallpaperEnabled &&
                         st.wallpapers.size >= 2 &&
-                        st.wallpaperSwitchMode == io.github.ayankarmakar913.hyperion.data.WallpaperSwitchMode.ON_OPEN
+                        st.wallpaperSwitchMode == WallpaperSwitchMode.ON_OPEN
                     ) {
                         AppPreferences.nextWallpaper()
                     }
@@ -288,13 +350,18 @@ private fun HyperionRootGate() {
     }
 
     var backDragProgress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = showTheme || showSettings || selectedTab != 0) { progress ->
+    var backSwipeEdge by remember { mutableIntStateOf(0) }
+    var skipNextSlide by remember { mutableStateOf(false) }
+    PredictiveBackHandler(enabled = showOnlineWallpapers || showTheme || showSettings || selectedTab != 0) { progress ->
         try {
             progress.collect { backEvent ->
                 backDragProgress = backEvent.progress.coerceIn(0f, 1f)
+                backSwipeEdge = backEvent.swipeEdge
             }
+            skipNextSlide = true
             backDragProgress = 0f
             when {
+                showOnlineWallpapers -> showOnlineWallpapers = false
                 showTheme -> showTheme = false
                 showSettings -> showSettings = false
                 selectedTab != 0 -> selectedTab = 0
@@ -337,10 +404,22 @@ private fun HyperionRootGate() {
                             rooted = rooted,
                             showSettings = showSettings,
                             showTheme = showTheme,
+                            showOnlineWallpapers = showOnlineWallpapers,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
                             backDragProgress = backDragProgress,
+                            backSwipeEdge = backSwipeEdge,
+                            skipNextSlide = skipNextSlide,
+                            onConsumedSkipSlide = { skipNextSlide = false },
+                            onlineCategories = onlineCategories,
+                            onlineSelectedIdx = onlineSelectedIdx,
+                            onlineItems = onlineItems,
+                            onlineLoadingCats = onlineLoadingCats,
+                            onlineLoadingItems = onlineLoadingItems,
+                            onlineError = onlineError,
+                            onRefreshOnline = { loadOnlineGallery() },
                             onOpenTheme = { showTheme = true },
+                            onOpenOnlineWallpapers = { showOnlineWallpapers = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
                     }
@@ -396,9 +475,15 @@ private fun HyperionRootGate() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                if (showSettings || showTheme) {
+                                if (showSettings || showTheme || showOnlineWallpapers) {
                                     HyperionIconButton(
-                                        onClick = { if (showTheme) showTheme = false else showSettings = false },
+                                        onClick = {
+                                            when {
+                                                showOnlineWallpapers -> showOnlineWallpapers = false
+                                                showTheme -> showTheme = false
+                                                else -> showSettings = false
+                                            }
+                                        },
                                         size = 34.dp,
                                         enabled = chromeState.barsVisible,
                                     ) {
@@ -414,6 +499,7 @@ private fun HyperionRootGate() {
                                 Column {
                                     BasicText(
                                         text = when {
+                                            showOnlineWallpapers -> s.onlineWallpaper
                                             showTheme -> s.themeSection
                                             showSettings -> s.settings
                                             else -> s.appName
@@ -426,6 +512,7 @@ private fun HyperionRootGate() {
                                     )
                                     BasicText(
                                         text = when {
+                                            showOnlineWallpapers -> s.themeSection
                                             showTheme -> s.settings
                                             showSettings -> s.appName
                                             else -> s.appSubtitle
@@ -437,7 +524,7 @@ private fun HyperionRootGate() {
                                     )
                                 }
                             }
-                            if (!showSettings && !showTheme) {
+                            if (!showSettings && !showTheme && !showOnlineWallpapers) {
                                 HyperionIconButton(
                                     onClick = { showSettings = true },
                                     size = 36.dp,
@@ -454,8 +541,25 @@ private fun HyperionRootGate() {
                         }
                     }
 
-                    // Floating Liquid Glass bottom pill (preserved 52.dp / 44.dp optics & drag physics)
-                    if (rooted && !showSettings && !showTheme) {
+                    // Floating Liquid Glass bottom pill (Home tabs OR Online Wallpaper categories)
+                    if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
+                        OnlineCategoryBottomBar(
+                            categories = onlineCategories,
+                            selectedIndex = onlineSelectedIdx,
+                            onSelect = { loadOnlineCategory(it) },
+                            enabled = chromeState.barsVisible,
+                            backdrop = contentBackdrop,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .onSizeChanged { bottomBarHeightPx = it.height }
+                                .graphicsLayer {
+                                    translationY = bottomBarHeightPx * hideProgress
+                                    alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                                }
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers) {
                         LiquidBottomTabs(
                             selectedTabIndex = { selectedTab },
                             onTabSelected = { selectedTab = it },
@@ -530,10 +634,22 @@ private fun HyperionRootGate() {
                             rooted = rooted,
                             showSettings = showSettings,
                             showTheme = showTheme,
+                            showOnlineWallpapers = showOnlineWallpapers,
                             selectedTab = selectedTab,
                             topClearance = headerClearance,
                             backDragProgress = backDragProgress,
+                            backSwipeEdge = backSwipeEdge,
+                            skipNextSlide = skipNextSlide,
+                            onConsumedSkipSlide = { skipNextSlide = false },
+                            onlineCategories = onlineCategories,
+                            onlineSelectedIdx = onlineSelectedIdx,
+                            onlineItems = onlineItems,
+                            onlineLoadingCats = onlineLoadingCats,
+                            onlineLoadingItems = onlineLoadingItems,
+                            onlineError = onlineError,
+                            onRefreshOnline = { loadOnlineGallery() },
                             onOpenTheme = { showTheme = true },
+                            onOpenOnlineWallpapers = { showOnlineWallpapers = true },
                             onRetryRoot = { checkRoot(forceRefresh = true) },
                         )
                     }
@@ -604,12 +720,16 @@ private fun HyperionRootGate() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                if (showSettings || showTheme) {
+                                if (showSettings || showTheme || showOnlineWallpapers) {
                                     MiuixIconButton(
                                         onClick = {
                                             performClickHaptic(view, settings.hapticsEnabled)
                                             playClickSound(view, settings.touchSoundsEnabled)
-                                            if (showTheme) showTheme = false else showSettings = false
+                                            when {
+                                                showOnlineWallpapers -> showOnlineWallpapers = false
+                                                showTheme -> showTheme = false
+                                                else -> showSettings = false
+                                            }
                                         },
                                         enabled = chromeState.barsVisible,
                                         backgroundColor = iconBtnBg,
@@ -629,6 +749,7 @@ private fun HyperionRootGate() {
                                 Column {
                                     BasicText(
                                         text = when {
+                                            showOnlineWallpapers -> s.onlineWallpaper
                                             showTheme -> s.themeSection
                                             showSettings -> s.settings
                                             else -> s.appName
@@ -641,6 +762,7 @@ private fun HyperionRootGate() {
                                     )
                                     BasicText(
                                         text = when {
+                                            showOnlineWallpapers -> s.themeSection
                                             showTheme -> s.settings
                                             showSettings -> s.appName
                                             else -> s.appSubtitle
@@ -652,7 +774,7 @@ private fun HyperionRootGate() {
                                     )
                                 }
                             }
-                            if (!showSettings && !showTheme) {
+                            if (!showSettings && !showTheme && !showOnlineWallpapers) {
                                 MiuixIconButton(
                                     onClick = {
                                         performClickHaptic(view, settings.hapticsEnabled)
@@ -676,8 +798,25 @@ private fun HyperionRootGate() {
                         }
                     }
 
-                    // Floating Miuix pill bottom bar matching Settings Theme Mode TabRow pill style
-                    if (rooted && !showSettings && !showTheme) {
+                    // Floating Miuix bottom bar (Home tabs OR Online Wallpaper categories)
+                    if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
+                        OnlineCategoryBottomBar(
+                            categories = onlineCategories,
+                            selectedIndex = onlineSelectedIdx,
+                            onSelect = { loadOnlineCategory(it) },
+                            enabled = chromeState.barsVisible,
+                            backdrop = contentBackdrop,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .onSizeChanged { bottomBarHeightPx = it.height }
+                                .graphicsLayer {
+                                    translationY = bottomBarHeightPx * hideProgress
+                                    alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
+                                }
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers) {
                         MiuixPillBottomBar(
                             tabs = tabs,
                             selectedIndex = selectedTab,
@@ -1016,10 +1155,22 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     rooted: Boolean,
     showSettings: Boolean,
     showTheme: Boolean,
+    showOnlineWallpapers: Boolean,
     selectedTab: Int,
     topClearance: Dp,
     backDragProgress: Float,
+    backSwipeEdge: Int,
+    skipNextSlide: Boolean,
+    onConsumedSkipSlide: () -> Unit,
+    onlineCategories: List<OnlineWallpaperCategory>,
+    onlineSelectedIdx: Int,
+    onlineItems: List<OnlineWallpaperItem>,
+    onlineLoadingCats: Boolean,
+    onlineLoadingItems: Boolean,
+    onlineError: String?,
+    onRefreshOnline: () -> Unit,
     onOpenTheme: () -> Unit,
+    onOpenOnlineWallpapers: () -> Unit,
     onRetryRoot: () -> Unit,
 ) {
     val colors = LocalHyperionColors.current
@@ -1029,34 +1180,25 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     val navKey = when {
         checking -> -2
         !rooted -> -1
+        showOnlineWallpapers -> 102
         showTheme -> 101
         showSettings -> 100
         else -> selectedTab
     }
+    val prevNavKey = when (navKey) {
+        102 -> 101
+        101 -> 100
+        100 -> selectedTab
+        1, 2, 3 -> 0
+        else -> null
+    }
 
-    AnimatedContent(
-        targetState = navKey,
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                translationX = size.width * 0.22f * backDragProgress
-                val sc = 1f - 0.04f * backDragProgress
-                scaleX = sc
-                scaleY = sc
-                alpha = 1f - 0.14f * backDragProgress
-            },
-        transitionSpec = {
-            val forward = targetState > initialState
-            val enter = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
-                if (forward) w else -w / 3
-            } + fadeIn(tween(220))
-            val exit = slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
-                if (forward) -w / 3 else w
-            } + fadeOut(tween(180))
-            enter togetherWith exit
-        },
-        label = "hyperion_nav_slide",
-    ) { state ->
+    LaunchedEffect(navKey, skipNextSlide) {
+        if (skipNextSlide) onConsumedSkipSlide()
+    }
+
+    @Composable
+    fun RenderRoute(state: Int) {
         Box(modifier = Modifier.fillMaxSize()) {
             when (state) {
                 -2 -> {
@@ -1134,12 +1276,96 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                         }
                     }
                 }
-                101 -> ThemeScreen(topClearance = topClearance)
+                102 -> OnlineWallpapersScreen(
+                    categories = onlineCategories,
+                    selectedCategoryIndex = onlineSelectedIdx,
+                    items = onlineItems,
+                    loadingCategories = onlineLoadingCats,
+                    loadingItems = onlineLoadingItems,
+                    error = onlineError,
+                    topClearance = topClearance,
+                    onRefresh = onRefreshOnline,
+                )
+                101 -> ThemeScreen(
+                    topClearance = topClearance,
+                    onOpenOnlineWallpapers = onOpenOnlineWallpapers,
+                )
                 100 -> SettingsScreen(topClearance = topClearance, onOpenTheme = onOpenTheme)
                 0 -> HomeScreen(topClearance = topClearance)
                 1 -> DrivesScreen(topClearance = topClearance)
                 2 -> HidGadgetScreen(topClearance = topClearance)
                 3 -> DiagnosticsScreen(topClearance = topClearance)
+            }
+        }
+    }
+
+    val isPeekingBack = backDragProgress > 0.001f && prevNavKey != null
+    val swipeDir = if (backSwipeEdge == 1) -1f else 1f
+    val cornerDp = (28f * backDragProgress).dp
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Real peeking previous destination underneath during Predictive Back gesture
+        if (isPeekingBack && prevNavKey != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val sc = 0.93f + 0.07f * backDragProgress
+                        scaleX = sc
+                        scaleY = sc
+                        alpha = 0.72f + 0.28f * backDragProgress
+                    },
+            ) {
+                RenderRoute(prevNavKey)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f * (1f - backDragProgress))),
+            )
+        }
+
+        // Foreground active destination (shrinks + rounds corners + follows finger during Predictive Back)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (isPeekingBack) {
+                        Modifier
+                            .graphicsLayer {
+                                val sc = 1f - 0.14f * backDragProgress
+                                scaleX = sc
+                                scaleY = sc
+                                translationX = size.width * 0.26f * backDragProgress * swipeDir
+                                shadowElevation = 24f * backDragProgress
+                                shape = RoundedCornerShape(cornerDp)
+                                clip = true
+                            }
+                            .background(colors.background.copy(alpha = 0.85f))
+                    } else {
+                        Modifier
+                    }
+                ),
+        ) {
+            AnimatedContent(
+                targetState = navKey,
+                transitionSpec = {
+                    if (skipNextSlide) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        val forward = targetState > initialState
+                        val enter = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
+                            if (forward) w else -w / 3
+                        } + fadeIn(tween(220))
+                        val exit = slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
+                            if (forward) -w / 3 else w
+                        } + fadeOut(tween(180))
+                        enter togetherWith exit
+                    }
+                },
+                label = "hyperion_nav_slide",
+            ) { state ->
+                RenderRoute(state)
             }
         }
     }

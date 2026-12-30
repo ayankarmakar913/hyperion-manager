@@ -1,0 +1,591 @@
+package io.github.ayankarmakar913.hyperion.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
+import com.kyant.shapes.Capsule
+import io.github.ayankarmakar913.hyperion.data.AppPreferences
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperCategory
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperItem
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperRepository
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalTouchSoundsEnabled
+import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
+import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAmoledEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+@Composable
+fun OnlineWallpapersScreen(
+    categories: List<OnlineWallpaperCategory>,
+    selectedCategoryIndex: Int,
+    items: List<OnlineWallpaperItem>,
+    loadingCategories: Boolean,
+    loadingItems: Boolean,
+    error: String?,
+    topClearance: Dp = 84.dp,
+    onRefresh: () -> Unit,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
+    val scope = rememberCoroutineScope()
+    val colors = LocalHyperionColors.current
+
+    var downloadingKey by remember { mutableStateOf<String?>(null) }
+    var downloadedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
+
+    val activeCat = categories.getOrNull(selectedCategoryIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
+
+    HyperionPullToRefresh(
+        isRefreshing = loadingCategories || loadingItems,
+        onRefresh = onRefresh,
+        topInset = topClearance,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HyperionSectionTitle(
+                    title = activeCat?.label ?: "Online Wallpapers",
+                    modifier = Modifier.weight(1f),
+                )
+                HyperionIconButton(onClick = onRefresh, size = 34.dp) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh",
+                        tint = colors.content,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            if (!downloadError.isNullOrBlank()) {
+                HyperionCard {
+                    BasicText(
+                        text = downloadError.orEmpty(),
+                        style = TextStyle(colors.red, 12.5.sp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
+            when {
+                loadingCategories && categories.isEmpty() -> {
+                    HyperionCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HyperionSpinner(size = 20.dp, strokeWidth = 2.dp, color = colors.accent)
+                            BasicText(
+                                text = "Loading wallpaper categories from GitHub…",
+                                style = TextStyle(colors.contentSecondary, 13.sp),
+                            )
+                        }
+                    }
+                }
+                error != null && items.isEmpty() -> {
+                    HyperionCard {
+                        BasicText(
+                            text = error,
+                            style = TextStyle(colors.red, 13.sp),
+                            modifier = Modifier.padding(20.dp),
+                        )
+                    }
+                }
+                loadingItems && items.isEmpty() -> {
+                    HyperionCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HyperionSpinner(size = 20.dp, strokeWidth = 2.dp, color = colors.accent)
+                            BasicText(
+                                text = "Loading ${activeCat?.label.orEmpty()} wallpapers…",
+                                style = TextStyle(colors.contentSecondary, 13.sp),
+                            )
+                        }
+                    }
+                }
+                items.isEmpty() -> {
+                    HyperionCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            BasicText(
+                                text = "No wallpapers yet",
+                                style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
+                            )
+                            BasicText(
+                                text = "Upload .jpg, .jpeg, .png, or .webp images to wallpapers/${activeCat?.id.orEmpty()}/ on GitHub and pull to refresh.",
+                                style = TextStyle(colors.contentSecondary, 12.5.sp, lineHeight = 18.sp),
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    items.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            rowItems.forEach { item ->
+                                val key = "${item.category}/${item.name}"
+                                val downloading = downloadingKey == key
+                                val saved = key in downloadedKeys
+                                OnlineWallpaperGridTile(
+                                    item = item,
+                                    downloading = downloading,
+                                    saved = saved,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (downloadingKey != null) return@OnlineWallpaperGridTile
+                                        performClickHaptic(view, hapticsEnabled)
+                                        playClickSound(view, touchSoundsEnabled)
+                                        downloadingKey = key
+                                        downloadError = null
+                                        scope.launch {
+                                            OnlineWallpaperRepository.downloadWallpaper(context, item)
+                                                .onSuccess { savedName ->
+                                                    AppPreferences.addWallpapers(listOf(savedName))
+                                                    val idx = AppPreferences.settings.value.wallpapers.indexOf(savedName)
+                                                    if (idx >= 0) AppPreferences.selectWallpaper(idx)
+                                                    downloadedKeys = downloadedKeys + key
+                                                }
+                                                .onFailure {
+                                                    downloadError = it.message ?: "Download failed."
+                                                }
+                                            downloadingKey = null
+                                        }
+                                    },
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineWallpaperGridTile(
+    item: OnlineWallpaperItem,
+    downloading: Boolean,
+    saved: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = LocalHyperionColors.current
+    val shape = RoundedCornerShape(18.dp)
+
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = "${item.category}/${item.name}:${item.sha}") {
+        value = OnlineWallpaperRepository.loadRemoteThumbnail(context, item)
+    }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(0.64f)
+            .clip(shape)
+            .background(colors.fieldSurface, shape)
+            .border(0.75.dp, colors.cardBorder, shape)
+            .clickable(enabled = !downloading, onClick = onClick),
+    ) {
+        val img = thumb
+        if (img != null) {
+            Image(
+                bitmap = img,
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            HyperionSpinner(
+                size = 18.dp,
+                strokeWidth = 2.dp,
+                color = colors.contentSecondary,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(10.dp)
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(
+                    if (saved) colors.green else Color.Black.copy(alpha = 0.62f),
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                downloading -> HyperionSpinner(size = 15.dp, strokeWidth = 2.dp, color = Color.White)
+                saved -> Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Applied",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                else -> Icon(
+                    imageVector = Icons.Rounded.CloudDownload,
+                    contentDescription = "Download & apply",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Floating draggable category bottom bar for Online Wallpapers.
+ * Matches Liquid Glass bar + resting frosted pill (no static bending) and Miuix pill bar,
+ * and supports horizontal scrolling + drag scrubbing across any number of GitHub folders.
+ */
+@Composable
+fun OnlineCategoryBottomBar(
+    categories: List<OnlineWallpaperCategory>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    enabled: Boolean,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+) {
+    if (categories.isEmpty()) return
+    val colors = LocalHyperionColors.current
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val frosted = LocalFrostedGlassEnabled.current
+    val amoled = LocalAmoledEnabled.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val soundEnabled = LocalTouchSoundsEnabled.current
+    val scope = rememberCoroutineScope()
+
+    val count = categories.size
+    val safeIndex = selectedIndex.coerceIn(0, count - 1)
+    val slotWidthDp = 88.dp
+    val slotWidthPx = with(density) { slotWidthDp.toPx() }.coerceAtLeast(1f)
+
+    val pos = remember(count) { Animatable(safeIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+
+    val curEnabled by rememberUpdatedState(enabled)
+    val curSafeIndex by rememberUpdatedState(safeIndex)
+    val curOnSelect by rememberUpdatedState(onSelect)
+
+    LaunchedEffect(safeIndex, dragging) {
+        if (!dragging) {
+            pos.animateTo(
+                targetValue = safeIndex.toFloat(),
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+            )
+            // Smoothly keep active category centered inside horizontal scroll bar
+            val targetScroll = ((safeIndex - 1) * slotWidthPx).roundToInt().coerceIn(0, scrollState.maxValue)
+            scrollState.animateScrollTo(targetScroll)
+        }
+    }
+
+    val pillScale by animateFloatAsState(
+        targetValue = if (dragging) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "online_cat_pill_scale",
+    )
+    val activeVisualIndex = if (dragging) pos.value.roundToInt().coerceIn(0, count - 1) else safeIndex
+
+    val barPillBg = when {
+        amoled -> Color(0xFF000000)
+        colors.isLight -> Color(0xFFFFFFFF)
+        else -> Color(0xFF1C1C1E)
+    }
+    val barBlur = if (frosted) 16.dp else 2.dp
+    val pillColor = if (glassEnabled) {
+        if (colors.isLight) Color.Black.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.30f)
+    } else {
+        colors.activeTab
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                when {
+                    glassEnabled -> Modifier.drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { Capsule() },
+                        effects = {
+                            vibrancy()
+                            blur(barBlur.toPx())
+                            lens(12.dp.toPx(), 24.dp.toPx())
+                        },
+                        highlight = { Highlight.Default },
+                        shadow = {
+                            Shadow(
+                                radius = 16.dp,
+                                color = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.40f),
+                            )
+                        },
+                        onDrawSurface = { drawRect(colors.chromeSurface) },
+                    )
+                    frosted -> Modifier
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { CircleShape },
+                            effects = {
+                                vibrancy()
+                                blur(16.dp.toPx())
+                            },
+                            shadow = {
+                                Shadow(
+                                    radius = 12.dp,
+                                    color = Color.Black.copy(alpha = if (colors.isLight) 0.10f else 0.36f),
+                                )
+                            },
+                            onDrawSurface = { drawRect(colors.chromeSurface) },
+                        )
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                    else -> Modifier
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
+                            spotColor = Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.45f),
+                        )
+                        .clip(CircleShape)
+                        .background(barPillBg, CircleShape)
+                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                }
+            )
+            .height(50.dp)
+            .padding(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .horizontalScroll(scrollState),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(slotWidthDp * count)
+                    .fillMaxHeight()
+                    .pointerInput(count, slotWidthPx, isLtr) {
+                        var lastTickIdx = curSafeIndex
+                        detectHorizontalDragGestures(
+                            onDragStart = { startOffset ->
+                                if (!curEnabled) return@detectHorizontalDragGestures
+                                dragging = true
+                                val xEff = if (isLtr) startOffset.x else (slotWidthPx * count - startOffset.x)
+                                val jump = (xEff / slotWidthPx - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                                lastTickIdx = jump.roundToInt().coerceIn(0, count - 1)
+                                scope.launch { pos.snapTo(jump) }
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                if (!curEnabled || !dragging) return@detectHorizontalDragGestures
+                                change.consume()
+                                val delta = (dragAmount / slotWidthPx) * if (isLtr) 1f else -1f
+                                val next = (pos.value + delta).coerceIn(0f, (count - 1).toFloat())
+                                val hovered = next.roundToInt().coerceIn(0, count - 1)
+                                if (hovered != lastTickIdx) {
+                                    lastTickIdx = hovered
+                                    performLightToggleHaptic(view, true, hapticsEnabled)
+                                }
+                                scope.launch { pos.snapTo(next) }
+                            },
+                            onDragEnd = {
+                                if (!dragging) return@detectHorizontalDragGestures
+                                dragging = false
+                                val targetIdx = pos.value.roundToInt().coerceIn(0, count - 1)
+                                scope.launch {
+                                    pos.animateTo(
+                                        targetValue = targetIdx.toFloat(),
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                                if (targetIdx != curSafeIndex) {
+                                    playClickSound(view, soundEnabled)
+                                    curOnSelect(targetIdx)
+                                }
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                scope.launch {
+                                    pos.animateTo(
+                                        targetValue = curSafeIndex.toFloat(),
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                            },
+                        )
+                    },
+            ) {
+                // Resting frosted pill (NO static lens bending!) or Miuix accent pill
+                Box(
+                    modifier = Modifier
+                        .width(slotWidthDp)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = pos.value * slotWidthPx * if (isLtr) 1f else -1f
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
+                        .clip(CircleShape)
+                        .background(pillColor, CircleShape),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    categories.forEachIndexed { index, cat ->
+                        val selected = index == activeVisualIndex
+                        val targetTint = when {
+                            selected && glassEnabled -> colors.activeTab
+                            selected -> contrastOn(colors.activeTab)
+                            else -> colors.contentSecondary
+                        }
+                        val tint by animateColorAsState(targetValue = targetTint, label = "cat_item_tint")
+                        Box(
+                            modifier = Modifier
+                                .width(slotWidthDp)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable(
+                                    enabled = enabled,
+                                    interactionSource = null,
+                                    indication = null,
+                                    role = Role.Tab,
+                                ) {
+                                    if (index != safeIndex) {
+                                        performLightToggleHaptic(view, true, hapticsEnabled)
+                                        playClickSound(view, soundEnabled)
+                                        onSelect(index)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                text = cat.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(
+                                    color = tint,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
