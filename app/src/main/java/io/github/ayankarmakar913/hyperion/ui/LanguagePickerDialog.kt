@@ -206,7 +206,7 @@ internal fun LanguagePickerDialog(
                 }
 
                 // Floating letter preview bubble while scrubbing the A-Z rail
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = scrubbingLetter != null,
                     enter = fadeIn(),
                     exit = fadeOut(),
