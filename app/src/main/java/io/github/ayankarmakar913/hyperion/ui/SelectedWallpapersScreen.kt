@@ -560,12 +560,9 @@ private fun SelectableWallpaperTile(
         value = WallpaperRepository.loadThumbnail(context, fileName)
     }
 
-    val borderColor = when {
-        selectionMode && isChecked -> colors.toggle
-        isActive -> colors.accent
-        else -> colors.cardBorder
-    }
-    val borderWidth = if ((selectionMode && isChecked) || isActive) 2.5.dp else 0.75.dp
+    // Multi-selected tiles show only the top-right tick badge; active wallpaper keeps the accent border
+    val borderColor = if (isActive) colors.accent else colors.cardBorder
+    val borderWidth = if (isActive) 2.5.dp else 0.75.dp
 
     Box(
         modifier = modifier

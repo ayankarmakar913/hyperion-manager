@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -742,12 +743,66 @@ fun OnlineCategoryBottomBar(
                         dragging = true
                         dragPos = pos.value
                         lastDragTickIdx = pos.value.roundToInt().coerceIn(0, count - 1)
+                        var curScrollTarget = scrollX.value
+                        var fingerTrackX = xTrack
+                        val autoEdgeZonePx = with(density) { 46.dp.toPx() }
+                        val maxAutoSpeedPxPerSec = with(density) { 420.dp.toPx() }
                         scope.launch {
                             tapJumpAnim.snapTo(0f)
                             overscrollX.snapTo(0f)
                         }
 
-                        fun movePillBy(dx: Float) {
+                        // Continuously auto-scroll catalog tabs while holding dragged pill near either edge
+                        val autoScrollJob = scope.launch {
+                            var lastFrameNanos = 0L
+                            while (true) {
+                                withFrameNanos { frameNanos ->
+                                    if (lastFrameNanos == 0L) {
+                                        lastFrameNanos = frameNanos
+                                        return@withFrameNanos
+                                    }
+                                    val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                                    lastFrameNanos = frameNanos
+                                    if (maxSc <= 0f) return@withFrameNanos
+
+                                    var nextScroll = curScrollTarget
+                                    when {
+                                        fingerTrackX > vp - autoEdgeZonePx && curScrollTarget < maxSc -> {
+                                            val depth = ((fingerTrackX - (vp - autoEdgeZonePx)) / autoEdgeZonePx)
+                                                .coerceIn(0.15f, 1.4f)
+                                            nextScroll = (curScrollTarget + maxAutoSpeedPxPerSec * depth * dt)
+                                                .coerceIn(0f, maxSc)
+                                        }
+                                        fingerTrackX < autoEdgeZonePx && curScrollTarget > 0f -> {
+                                            val depth = ((autoEdgeZonePx - fingerTrackX) / autoEdgeZonePx)
+                                                .coerceIn(0.15f, 1.4f)
+                                            nextScroll = (curScrollTarget - maxAutoSpeedPxPerSec * depth * dt)
+                                                .coerceIn(0f, maxSc)
+                                        }
+                                    }
+
+                                    if (nextScroll != curScrollTarget) {
+                                        curScrollTarget = nextScroll
+                                        val snapScroll = curScrollTarget
+                                        val nextPos = ((fingerTrackX + snapScroll - slotWidthPx * 0.5f) / slotWidthPx)
+                                            .coerceIn(0f, (count - 1).toFloat())
+                                        dragPos = nextPos
+                                        val hovered = nextPos.roundToInt().coerceIn(0, count - 1)
+                                        if (hovered != lastDragTickIdx) {
+                                            lastDragTickIdx = hovered
+                                            performLightToggleHaptic(view, true, curHaptics)
+                                        }
+                                        scope.launch {
+                                            scrollX.snapTo(snapScroll)
+                                            pos.snapTo(nextPos)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        fun movePillBy(dx: Float, pointerX: Float) {
+                            fingerTrackX = (if (isLtr) pointerX else curBarW - pointerX) - padPx
                             val delta = (dx / slotWidthPx) * if (isLtr) 1f else -1f
                             val next = (dragPos + delta).coerceIn(0f, (count - 1).toFloat())
                             dragPos = next
@@ -756,8 +811,8 @@ fun OnlineCategoryBottomBar(
                                 lastDragTickIdx = hovered
                                 performLightToggleHaptic(view, true, curHaptics)
                             }
-                            // Synchronously scroll bar track so the dragged pill stays strictly inside the bar
-                            var nextScroll = scrollX.value
+                            // Synchronously update scroll target so dragged pill stays strictly inside the bar
+                            var nextScroll = curScrollTarget
                             val desiredLeft = next * slotWidthPx
                             val desiredRight = desiredLeft + slotWidthPx
                             if (desiredLeft < nextScroll + edgePadPx) {
@@ -765,11 +820,12 @@ fun OnlineCategoryBottomBar(
                             } else if (desiredRight > nextScroll + vp - edgePadPx) {
                                 nextScroll = (desiredRight - vp + edgePadPx).coerceIn(0f, maxSc)
                             }
+                            curScrollTarget = nextScroll
                             edgePullPx = when {
-                                next <= 0.02f && dx * (if (isLtr) 1f else -1f) < 0f -> -maxPanelPullPx
-                                next >= count - 1.02f && dx * (if (isLtr) 1f else -1f) > 0f -> maxPanelPullPx
-                                next <= 0.02f -> -maxPanelPullPx * 0.45f
-                                next >= count - 1.02f -> maxPanelPullPx * 0.45f
+                                next <= 0.02f && curScrollTarget <= 0.5f && dx * (if (isLtr) 1f else -1f) < 0f -> -maxPanelPullPx
+                                next >= count - 1.02f && curScrollTarget >= maxSc - 0.5f && dx * (if (isLtr) 1f else -1f) > 0f -> maxPanelPullPx
+                                next <= 0.02f && curScrollTarget <= 0.5f -> -maxPanelPullPx * 0.45f
+                                next >= count - 1.02f && curScrollTarget >= maxSc - 0.5f -> maxPanelPullPx * 0.45f
                                 else -> 0f
                             }
                             scope.launch {
@@ -778,13 +834,18 @@ fun OnlineCategoryBottomBar(
                             }
                         }
 
-                        movePillBy(slop.positionChange().x)
-                        val finished = horizontalDrag(slop.id) { change ->
-                            val dx = change.positionChange().x
-                            if (dx != 0f) {
-                                change.consume()
-                                movePillBy(dx)
+                        val finished = try {
+                            movePillBy(slop.positionChange().x, slop.position.x)
+                            horizontalDrag(slop.id) { change ->
+                                val dx = change.positionChange().x
+                                fingerTrackX = (if (isLtr) change.position.x else curBarW - change.position.x) - padPx
+                                if (dx != 0f) {
+                                    change.consume()
+                                    movePillBy(dx, change.position.x)
+                                }
                             }
+                        } finally {
+                            autoScrollJob.cancel()
                         }
                         dragging = false
                         edgePullPx = 0f

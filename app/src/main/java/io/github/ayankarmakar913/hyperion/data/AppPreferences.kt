@@ -132,6 +132,21 @@ val HYPERION_COLOR_SWATCHES: List<ColorSwatch> = listOf(
     ColorSwatch("Pink", "#FF2D55", Color(0xFFFF2D55)),
     ColorSwatch("Orange", "#FF9500", Color(0xFFFF9500)),
     ColorSwatch("Red", "#FF3B30", Color(0xFFFF3B30)),
+    ColorSwatch("Mint", "#00C7BE", Color(0xFF00C7BE)),
+    ColorSwatch("Teal", "#30B0C7", Color(0xFF30B0C7)),
+    ColorSwatch("Sky", "#32ADE6", Color(0xFF32ADE6)),
+    ColorSwatch("Navy", "#1D4ED8", Color(0xFF1D4ED8)),
+    ColorSwatch("Emerald", "#10B981", Color(0xFF10B981)),
+    ColorSwatch("Lime", "#84CC16", Color(0xFF84CC16)),
+    ColorSwatch("Chartreuse", "#A3E635", Color(0xFFA3E635)),
+    ColorSwatch("Gold", "#EAB308", Color(0xFFEAB308)),
+    ColorSwatch("Amber", "#F59E0B", Color(0xFFF59E0B)),
+    ColorSwatch("Coral", "#FF6B6B", Color(0xFFFF6B6B)),
+    ColorSwatch("Rose", "#F43F5E", Color(0xFFF43F5E)),
+    ColorSwatch("Magenta", "#D946EF", Color(0xFFD946EF)),
+    ColorSwatch("Violet", "#7C3AED", Color(0xFF7C3AED)),
+    ColorSwatch("Brown", "#A2845E", Color(0xFFA2845E)),
+    ColorSwatch("Slate", "#64748B", Color(0xFF64748B)),
 )
 
 data class AppSettings(

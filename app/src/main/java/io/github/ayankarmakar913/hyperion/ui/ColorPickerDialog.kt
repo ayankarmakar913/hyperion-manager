@@ -290,12 +290,12 @@ internal fun HyperionColorPickerDialog(
                 .animateContentSize(),
         ) {
             if (pickerTab == 0) {
-                // Preset color swatch grid (3x3)
+                // Preset color swatch grid (4 columns)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    HYPERION_COLOR_SWATCHES.chunked(3).forEach { rowSwatches ->
+                    HYPERION_COLOR_SWATCHES.chunked(4).forEach { rowSwatches ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -305,20 +305,20 @@ internal fun HyperionColorPickerDialog(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedRectangle(14.dp))
+                                        .clip(RoundedRectangle(12.dp))
                                         .clickable {
                                             performClickHaptic(view, hapticsEnabled)
                                             playClickSound(view, touchSoundsEnabled)
                                             hexDraft = swatch.hex.uppercase(Locale.US)
                                             applyHexToHsv(swatch.hex)
                                         }
-                                        .padding(vertical = 6.dp),
+                                        .padding(vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(42.dp)
+                                            .size(38.dp)
                                             .clip(CircleShape)
                                             .background(swatch.color, CircleShape)
                                             .border(
@@ -337,19 +337,23 @@ internal fun HyperionColorPickerDialog(
                                                 imageVector = Icons.Rounded.Check,
                                                 contentDescription = swatch.name,
                                                 tint = contrastOn(swatch.color),
-                                                modifier = Modifier.size(20.dp),
+                                                modifier = Modifier.size(18.dp),
                                             )
                                         }
                                     }
                                     BasicText(
                                         text = swatch.name,
+                                        maxLines = 1,
                                         style = TextStyle(
                                             color = if (isSelected) colors.content else colors.contentSecondary,
-                                            fontSize = 12.sp,
+                                            fontSize = 10.5.sp,
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                         ),
                                     )
                                 }
+                            }
+                            repeat(4 - rowSwatches.size) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }

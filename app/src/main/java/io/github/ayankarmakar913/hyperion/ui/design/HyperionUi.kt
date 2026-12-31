@@ -729,25 +729,100 @@ fun HyperionToggle(
         )
     } else {
         val view = LocalView.current
+        val density = LocalDensity.current
+        val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val haptics = LocalHapticsEnabled.current
         val sound = LocalTouchSoundsEnabled.current
-        // Suppress MiuixSwitch's internal haptic so ON fires one crisp toggle tick and OFF is 100% silent
-        CompositionLocalProvider(LocalHapticFeedback provides NoOpHapticFeedback) {
-            MiuixSwitch(
-                checked = checked,
-                onCheckedChange = { next ->
-                    performLightToggleHaptic(view, next, haptics)
-                    playClickSound(view, sound)
-                    onCheckedChange(next)
-                },
-                modifier = modifier,
-                colors = MiuixSwitchDefaults.switchColors(
-                    checkedTrackColor = resolvedAccent,
-                    checkedThumbColor = Color.White,
-                    uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = if (colors.isLight) Color(0xFFD1D1D6) else Color(0xFF39393D),
-                ),
-                enabled = enabled,
+        val curChecked by rememberUpdatedState(checked)
+        val curOnChange by rememberUpdatedState(onCheckedChange)
+        val curEnabled by rememberUpdatedState(enabled)
+        val curHaptics by rememberUpdatedState(haptics)
+        val curSound by rememberUpdatedState(sound)
+
+        val uncheckedTrackColor = if (colors.isLight) Color(0xFFD1D1D6) else Color(0xFF39393D)
+        val trackW = 50.dp
+        val trackH = 28.dp
+        val thumbPad = 3.dp
+        val thumbBase = 22.dp
+        val travelPx = with(density) { (trackW - thumbBase - thumbPad * 2).toPx() }.coerceAtLeast(1f)
+
+        var dragging by remember { mutableStateOf(false) }
+        var dragFraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+        val animFraction by animateFloatAsState(
+            targetValue = if (checked) 1f else 0f,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+            label = "miuix_toggle_frac",
+        )
+        val thumbStretch by animateFloatAsState(
+            targetValue = if (dragging) 1f else 0f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            label = "miuix_toggle_stretch",
+        )
+        val visualFraction = (if (dragging) dragFraction else animFraction).coerceIn(0f, 1f)
+        // Live continuous color blend between grey and active toggle color while dragging or animating
+        val trackColor = androidx.compose.ui.graphics.lerp(uncheckedTrackColor, resolvedAccent, visualFraction)
+        val thumbWidth = thumbBase + (4.dp * thumbStretch)
+        val maxOffsetPx = with(density) { (trackW - thumbWidth - thumbPad * 2).toPx() }.coerceAtLeast(0f)
+
+        Box(
+            modifier = modifier
+                .size(width = trackW, height = trackH)
+                .alpha(if (enabled) 1f else 0.45f)
+                .clip(CircleShape)
+                .background(trackColor, CircleShape)
+                .pointerInput(isLtr, travelPx) {
+                    detectTapGestures {
+                        if (!curEnabled) return@detectTapGestures
+                        val next = !curChecked
+                        performLightToggleHaptic(view, next, curHaptics)
+                        playClickSound(view, curSound)
+                        curOnChange(next)
+                    }
+                }
+                .pointerInput(isLtr, travelPx) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            if (!curEnabled) return@detectHorizontalDragGestures
+                            dragging = true
+                            dragFraction = if (curChecked) 1f else 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            if (!dragging || !curEnabled) return@detectHorizontalDragGestures
+                            change.consume()
+                            val delta = (dragAmount / travelPx) * if (isLtr) 1f else -1f
+                            dragFraction = (dragFraction + delta).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            if (!dragging) return@detectHorizontalDragGestures
+                            val desired = dragFraction >= 0.5f
+                            dragging = false
+                            if (desired != curChecked) {
+                                performLightToggleHaptic(view, desired, curHaptics)
+                                playClickSound(view, curSound)
+                                curOnChange(desired)
+                            }
+                        },
+                        onDragCancel = {
+                            dragging = false
+                        },
+                    )
+                }
+                .padding(thumbPad),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = maxOffsetPx * visualFraction * if (isLtr) 1f else -1f
+                    }
+                    .size(width = thumbWidth, height = thumbBase)
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = 0.18f),
+                        spotColor = Color.Black.copy(alpha = 0.18f),
+                    )
+                    .background(Color.White, CircleShape),
             )
         }
     }

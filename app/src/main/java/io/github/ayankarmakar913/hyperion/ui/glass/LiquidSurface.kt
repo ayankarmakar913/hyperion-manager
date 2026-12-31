@@ -247,20 +247,23 @@ fun LiquidGlassBackground(
                 label = "wallpaper_crossfade",
             ) { bmp ->
                 if (bmp != null) {
-                    Image(
-                        bitmap = bmp,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    // Keep dim overlay inside Crossfade so turning custom wallpaper off never flashes undimmed
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (settings.wallpaperDim > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = settings.wallpaperDim.coerceIn(0f, 0.90f))),
+                            )
+                        }
+                    }
                 }
-            }
-            if (activeFile != null && settings.wallpaperDim > 0.005f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = settings.wallpaperDim.coerceIn(0f, 0.90f))),
-                )
             }
         }
         content()
