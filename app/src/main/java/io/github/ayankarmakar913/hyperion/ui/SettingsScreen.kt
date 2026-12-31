@@ -150,6 +150,7 @@ fun SettingsScreen(
             title = s.sectionAppearance,
             subtitle = appearanceSummary,
             initiallyExpanded = false,
+            stateKey = "settings_appearance",
         ) {
             // Enable Liquid Glass toggle
             Row(
@@ -333,6 +334,7 @@ fun SettingsScreen(
             title = s.sectionLanguageBehavior,
             subtitle = langDisplay,
             initiallyExpanded = false,
+            stateKey = "settings_language_behavior",
         ) {
             Row(
                 modifier = Modifier
@@ -393,7 +395,7 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
+                    .padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -415,6 +417,32 @@ fun SettingsScreen(
                     accentColor = colors.toggle,
                 )
             }
+            HyperionDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    BasicText(
+                        text = s.predictiveBack,
+                        style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        text = s.predictiveBackSub,
+                        style = TextStyle(colors.contentSecondary, 12.sp),
+                    )
+                }
+                HyperionToggle(
+                    checked = settings.predictiveBackEnabled,
+                    onCheckedChange = { AppPreferences.setPredictiveBackEnabled(it) },
+                    backdrop = backdrop,
+                    accentColor = colors.toggle,
+                )
+            }
         }
 
         // 3. Tools & Updates (collapsed by default)
@@ -422,6 +450,7 @@ fun SettingsScreen(
             title = s.sectionToolsUpdates,
             subtitle = "v${BuildConfig.VERSION_NAME} • Updates, diagnostics & reset",
             initiallyExpanded = false,
+            stateKey = "settings_tools_updates",
         ) {
             ActionRow(
                 icon = Icons.Rounded.CloudDownload,

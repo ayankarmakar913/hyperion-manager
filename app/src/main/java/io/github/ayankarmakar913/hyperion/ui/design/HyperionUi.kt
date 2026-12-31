@@ -57,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -263,20 +264,25 @@ fun HyperionCard(
     )
 }
 
+private val sessionExpandedCards = mutableStateMapOf<String, Boolean>()
+
 @Composable
 fun HyperionCollapsibleCard(
     title: String,
     subtitle: String? = null,
     initiallyExpanded: Boolean = false,
     modifier: Modifier = Modifier,
+    stateKey: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // Single tree across both engines so expanded state AND inner AnimatedVisibility animate cleanly
+    // Single tree across both engines so expanded state AND inner AnimatedVisibility animate cleanly.
+    // Persists in memory across screen navigation until the app is freshly launched.
     val colors = LocalHyperionColors.current
     val view = LocalView.current
     val haptics = LocalHapticsEnabled.current
     val sound = LocalTouchSoundsEnabled.current
-    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val cardKey = stateKey ?: title
+    val expanded = sessionExpandedCards[cardKey] ?: initiallyExpanded
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "card_chevron",
@@ -289,7 +295,7 @@ fun HyperionCollapsibleCard(
                 .clickable {
                     performClickHaptic(view, haptics)
                     playClickSound(view, sound)
-                    expanded = !expanded
+                    sessionExpandedCards[cardKey] = !expanded
                 }
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,

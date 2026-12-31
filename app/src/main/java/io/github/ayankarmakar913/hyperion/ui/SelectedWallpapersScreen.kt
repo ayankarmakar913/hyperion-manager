@@ -624,24 +624,5 @@ private fun SelectableWallpaperTile(
                 }
             }
         }
-
-        if (isActive) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Active wallpaper",
-                    tint = contrastOn(colors.accent),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
     }
 }

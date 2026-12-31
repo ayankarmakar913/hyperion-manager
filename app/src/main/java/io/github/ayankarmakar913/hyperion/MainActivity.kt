@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -413,7 +414,11 @@ private fun HyperionRootGate() {
     var backDragProgress by remember { mutableFloatStateOf(0f) }
     var backSwipeEdge by remember { mutableIntStateOf(0) }
     var skipNextSlide by remember { mutableStateOf(false) }
-    PredictiveBackHandler(enabled = showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme || showSettings || selectedTab != 0) { progress ->
+    val canGoBack = showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme || showSettings || selectedTab != 0
+    LaunchedEffect(settings.predictiveBackEnabled) {
+        if (!settings.predictiveBackEnabled) backDragProgress = 0f
+    }
+    PredictiveBackHandler(enabled = canGoBack && settings.predictiveBackEnabled) { progress ->
         try {
             progress.collect { backEvent ->
                 backDragProgress = backEvent.progress.coerceIn(0f, 1f)
@@ -431,6 +436,18 @@ private fun HyperionRootGate() {
             }
         } catch (_: CancellationException) {
             backDragProgress = 0f
+        }
+    }
+    BackHandler(enabled = canGoBack && !settings.predictiveBackEnabled) {
+        backSwipeEdge = 0
+        skipNextSlide = false
+        when {
+            showOnlineWallpapers -> showOnlineWallpapers = false
+            showSelectedWallpapers -> showSelectedWallpapers = false
+            showGlassSettings -> showGlassSettings = false
+            showTheme -> showTheme = false
+            showSettings -> showSettings = false
+            selectedTab != 0 -> selectedTab = 0
         }
     }
 
@@ -586,6 +603,7 @@ private fun HyperionRootGate() {
                                 if (showSettings || showTheme || showOnlineWallpapers || showSelectedWallpapers || showGlassSettings) {
                                     HyperionIconButton(
                                         onClick = {
+                                            backSwipeEdge = 0
                                             when {
                                                 showOnlineWallpapers -> showOnlineWallpapers = false
                                                 showSelectedWallpapers -> showSelectedWallpapers = false
@@ -816,6 +834,7 @@ private fun HyperionRootGate() {
                                         onClick = {
                                             performClickHaptic(view, settings.hapticsEnabled)
                                             playClickSound(view, settings.touchSoundsEnabled)
+                                            backSwipeEdge = 0
                                             when {
                                                 showOnlineWallpapers -> showOnlineWallpapers = false
                                                 showSelectedWallpapers -> showSelectedWallpapers = false
@@ -1368,13 +1387,15 @@ private fun SelectedWallpapersActionPill(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Match homepage resting bar pill fill & frosted glass optics
         val pillBtnFill = if (glassEnabled) {
-            if (colors.isLight) Color.Black.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.22f)
+            if (colors.isLight) Color.Black.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.30f)
         } else if (frosted) {
-            if (colors.isLight) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.16f)
+            if (colors.isLight) Color.Black.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.30f)
         } else {
             colors.fieldSurface
         }
+        val frostedPillBlurDp = settings.frostedBlurDp.coerceAtLeast(2f)
         val pillBtnBorder = if (colors.isLight) {
             Color.Black.copy(alpha = 0.10f)
         } else {
@@ -1382,13 +1403,13 @@ private fun SelectedWallpapersActionPill(
         }
         val deleteAlpha = if (enabled && selectedCount > 0) 1f else 0.45f
         val deleteFill = if (glassEnabled || frosted) {
-            colors.red.copy(alpha = if (colors.isLight) 0.16f else 0.24f)
+            colors.red.copy(alpha = (if (colors.isLight) 0.16f else 0.24f) * deleteAlpha + 0.04f)
         } else {
             colors.red.copy(alpha = 0.14f)
         }
 
-        val selectAllMod = if (pillsAreLiquid) {
-            Modifier
+        val selectAllMod = when {
+            pillsAreLiquid -> Modifier
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
@@ -1414,15 +1435,32 @@ private fun SelectedWallpapersActionPill(
                     onDrawSurface = {},
                 )
                 .border(0.75.dp, pillBtnBorder, Capsule())
-        } else {
-            Modifier
+            glassEnabled || frosted -> Modifier
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { Capsule() },
+                    effects = {
+                        vibrancy()
+                        if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                            colorControls(
+                                brightness = settings.frostedBrightness,
+                                saturation = settings.frostedSaturation,
+                            )
+                        }
+                        if (frostedPillBlurDp > 0.1f) blur(frostedPillBlurDp.dp.toPx())
+                    },
+                    highlight = { Highlight.Default.copy(alpha = 0.45f) },
+                    onDrawSurface = { drawRect(pillBtnFill) },
+                )
+                .border(0.75.dp, pillBtnBorder, Capsule())
+            else -> Modifier
                 .clip(Capsule())
                 .background(pillBtnFill, Capsule())
                 .border(0.75.dp, pillBtnBorder, Capsule())
         }
 
-        val deleteMod = if (pillsAreLiquid) {
-            Modifier
+        val deleteMod = when {
+            pillsAreLiquid -> Modifier
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
@@ -1448,8 +1486,25 @@ private fun SelectedWallpapersActionPill(
                     onDrawSurface = { drawRect(colors.red.copy(alpha = 0.12f * deleteAlpha)) },
                 )
                 .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
-        } else {
-            Modifier
+            glassEnabled || frosted -> Modifier
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { Capsule() },
+                    effects = {
+                        vibrancy()
+                        if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                            colorControls(
+                                brightness = settings.frostedBrightness,
+                                saturation = settings.frostedSaturation,
+                            )
+                        }
+                        if (frostedPillBlurDp > 0.1f) blur(frostedPillBlurDp.dp.toPx())
+                    },
+                    highlight = { Highlight.Default.copy(alpha = 0.45f) },
+                    onDrawSurface = { drawRect(deleteFill) },
+                )
+                .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
+            else -> Modifier
                 .clip(Capsule())
                 .background(deleteFill, Capsule())
                 .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
@@ -1697,6 +1752,8 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                         val sc = 0.93f + 0.07f * backDragProgress
                         scaleX = sc
                         scaleY = sc
+                        // Slide in directionally: left-edge back moves previous page right; right-edge moves it left
+                        translationX = -size.width * 0.18f * (1f - backDragProgress) * swipeDir
                         alpha = 0.72f + 0.28f * backDragProgress
                     },
             ) {
@@ -1735,11 +1792,12 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         val forward = targetState > initialState
+                        val backDir = if (backSwipeEdge == 1) -1 else 1
                         val enter = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
-                            if (forward) w else -w / 3
+                            if (forward) w else -backDir * w / 3
                         } + fadeIn(tween(220))
                         val exit = slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
-                            if (forward) -w / 3 else w
+                            if (forward) -w / 3 else backDir * w
                         } + fadeOut(tween(180))
                         enter togetherWith exit
                     }

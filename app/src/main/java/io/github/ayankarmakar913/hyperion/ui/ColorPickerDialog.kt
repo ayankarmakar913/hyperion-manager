@@ -1,6 +1,7 @@
 package io.github.ayankarmakar913.hyperion.ui
 
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,11 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,10 +48,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.shapes.RoundedRectangle
+import io.github.ayankarmakar913.hyperion.data.HYPERION_COLOR_SWATCHES
 import io.github.ayankarmakar913.hyperion.data.normalizeHexOrEmpty
 import io.github.ayankarmakar913.hyperion.data.parseHexColor
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionSegmentedControl
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionTextField
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
@@ -155,6 +160,11 @@ internal fun HyperionColorPickerDialog(
     var sat by remember(initialHex) { mutableFloatStateOf(startHsv[1]) }
     var value by remember(initialHex) { mutableFloatStateOf(startHsv[2]) }
     var hexDraft by remember(initialHex) { mutableStateOf(colorToHex(startColor)) }
+    var pickerTab by remember(initialHex) {
+        mutableIntStateOf(
+            if (HYPERION_COLOR_SWATCHES.any { it.hex.equals(colorToHex(startColor), ignoreCase = true) }) 0 else 1,
+        )
+    }
 
     val previewColor = remember(hue, sat, value) { hsvToColor(hue, sat, value) }
     val previewHex = remember(previewColor) { colorToHex(previewColor) }
@@ -213,6 +223,17 @@ internal fun HyperionColorPickerDialog(
             }
         },
     ) {
+        // Top draggable mode selector: Presets | Custom (Liquid Glass or Miuix bar)
+        HyperionSegmentedControl(
+            options = listOf("Presets", "Custom"),
+            selectedIndex = pickerTab,
+            onSelected = { pickerTab = it },
+            accent = previewColor,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(8.dp))
+
         // Preview chip + Reset to Default
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -263,134 +284,207 @@ internal fun HyperionColorPickerDialog(
 
         Spacer(Modifier.height(6.dp))
 
-        // 2D Saturation / Value gradient pad
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(176.dp)
-                .clip(padShape)
-                .border(
-                    width = 0.75.dp,
-                    color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.22f),
-                    shape = padShape,
-                )
-                .pointerInput(Unit) {
-                    detectTapGestures { pos ->
-                        sat = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        value = (1f - pos.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                .animateContentSize(),
+        ) {
+            if (pickerTab == 0) {
+                // Preset color swatch grid (3x3)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HYPERION_COLOR_SWATCHES.chunked(3).forEach { rowSwatches ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            rowSwatches.forEach { swatch ->
+                                val isSelected = previewHex.equals(swatch.hex, ignoreCase = true)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedRectangle(14.dp))
+                                        .clickable {
+                                            performClickHaptic(view, hapticsEnabled)
+                                            playClickSound(view, touchSoundsEnabled)
+                                            hexDraft = swatch.hex.uppercase(Locale.US)
+                                            applyHexToHsv(swatch.hex)
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(CircleShape)
+                                            .background(swatch.color, CircleShape)
+                                            .border(
+                                                width = if (isSelected) 2.5.dp else 1.dp,
+                                                color = if (isSelected) {
+                                                    if (colors.isLight) Color.Black.copy(alpha = 0.72f) else Color.White
+                                                } else {
+                                                    if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.24f)
+                                                },
+                                                shape = CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = swatch.name,
+                                                tint = contrastOn(swatch.color),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    BasicText(
+                                        text = swatch.name,
+                                        style = TextStyle(
+                                            color = if (isSelected) colors.content else colors.contentSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                .pointerInput(Unit) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        sat = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        value = (1f - change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        hexDraft = colorToHex(hsvToColor(hue, sat, value))
+            } else {
+                // 2D Saturation / Value gradient pad
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .clip(padShape)
+                        .border(
+                            width = 0.75.dp,
+                            color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.22f),
+                            shape = padShape,
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures { pos ->
+                                sat = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                value = (1f - pos.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                sat = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                value = (1f - change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                            }
+                        },
+                ) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val r = 16.dp.toPx()
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(listOf(Color.White, pureHueColor)),
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                        val cx = (sat * size.width).coerceIn(0f, size.width)
+                        val cy = ((1f - value) * size.height).coerceIn(0f, size.height)
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.45f),
+                            radius = 11.dp.toPx(),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 10.dp.toPx(),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 2.2.dp.toPx()),
+                        )
+                        drawCircle(
+                            color = previewColor,
+                            radius = 7.5.dp.toPx(),
+                            center = Offset(cx, cy),
+                        )
                     }
-                },
-        ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val r = 16.dp.toPx()
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(listOf(Color.White, pureHueColor)),
-                    cornerRadius = CornerRadius(r, r),
-                )
-                drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
-                    cornerRadius = CornerRadius(r, r),
-                )
-                val cx = (sat * size.width).coerceIn(0f, size.width)
-                val cy = ((1f - value) * size.height).coerceIn(0f, size.height)
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.45f),
-                    radius = 11.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 3.dp.toPx()),
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = 10.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 2.2.dp.toPx()),
-                )
-                drawCircle(
-                    color = previewColor,
-                    radius = 7.5.dp.toPx(),
-                    center = Offset(cx, cy),
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Full-spectrum Hue gradient slider bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = 0.75.dp,
+                            color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.22f),
+                            shape = CircleShape,
+                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures { pos ->
+                                hue = ((pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                hue = ((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                            }
+                        },
+                ) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(hueStops),
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                        )
+                        val hx = ((hue / 360f) * size.width).coerceIn(size.height / 2f, (size.width - size.height / 2f).coerceAtLeast(size.height / 2f))
+                        val hy = size.height / 2f
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.35f),
+                            radius = size.height * 0.44f,
+                            center = Offset(hx, hy),
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = size.height * 0.40f,
+                            center = Offset(hx, hy),
+                            style = Stroke(width = 2.4.dp.toPx()),
+                        )
+                        drawCircle(
+                            color = pureHueColor,
+                            radius = size.height * 0.28f,
+                            center = Offset(hx, hy),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Paste / edit HEX code directly
+                HyperionTextField(
+                    value = hexDraft,
+                    onValueChange = { raw ->
+                        val cleaned = raw.trim().uppercase(Locale.US).take(7)
+                        hexDraft = cleaned
+                        if (normalizeHexOrEmpty(cleaned).isNotEmpty()) {
+                            applyHexToHsv(cleaned)
+                        }
+                    },
+                    placeholder = hexPlaceholder,
+                    monospace = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
-
-        Spacer(Modifier.height(6.dp))
-
-        // Full-spectrum Hue gradient slider bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp)
-                .clip(CircleShape)
-                .border(
-                    width = 0.75.dp,
-                    color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.22f),
-                    shape = CircleShape,
-                )
-                .pointerInput(Unit) {
-                    detectTapGestures { pos ->
-                        hue = ((pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
-                        hexDraft = colorToHex(hsvToColor(hue, sat, value))
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        hue = ((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
-                        hexDraft = colorToHex(hsvToColor(hue, sat, value))
-                    }
-                },
-        ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(hueStops),
-                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-                )
-                val hx = ((hue / 360f) * size.width).coerceIn(size.height / 2f, (size.width - size.height / 2f).coerceAtLeast(size.height / 2f))
-                val hy = size.height / 2f
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.35f),
-                    radius = size.height * 0.44f,
-                    center = Offset(hx, hy),
-                    style = Stroke(width = 3.dp.toPx()),
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = size.height * 0.40f,
-                    center = Offset(hx, hy),
-                    style = Stroke(width = 2.4.dp.toPx()),
-                )
-                drawCircle(
-                    color = pureHueColor,
-                    radius = size.height * 0.28f,
-                    center = Offset(hx, hy),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        // Paste / edit HEX code directly
-        HyperionTextField(
-            value = hexDraft,
-            onValueChange = { raw ->
-                val cleaned = raw.trim().uppercase(Locale.US).take(7)
-                hexDraft = cleaned
-                if (normalizeHexOrEmpty(cleaned).isNotEmpty()) {
-                    applyHexToHsv(cleaned)
-                }
-            },
-            placeholder = hexPlaceholder,
-            monospace = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }

@@ -194,6 +194,8 @@ data class HyperionStrings(
     val kernelReleases: String,
     val license: String,
     val uiCredits: String,
+    val predictiveBack: String = "Predictive Back Gesture",
+    val predictiveBackSub: String = "Preview previous page while swiping back",
 )
 
 private val EnglishStrings = HyperionStrings(

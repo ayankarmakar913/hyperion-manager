@@ -42,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
@@ -417,7 +416,11 @@ private fun OnlineWallpaperGridTile(
             .aspectRatio(0.64f)
             .clip(shape)
             .background(colors.fieldSurface, shape)
-            .border(0.75.dp, colors.cardBorder, shape)
+            .border(
+                width = if (saved) 2.5.dp else 0.75.dp,
+                color = if (saved) colors.accent else colors.cardBorder,
+                shape = shape,
+            )
             .clickable(enabled = !downloading, onClick = onClick),
     ) {
         val img = thumb
@@ -521,26 +524,6 @@ private fun OnlineWallpaperGridTile(
                 else -> Icon(
                     imageVector = Icons.Rounded.CloudDownload,
                     contentDescription = "Download wallpaper",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-
-        // Bottom-right selected checkmark badge (only on currently applied wallpaper)
-        if (saved) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(10.dp)
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(colors.green, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Applied",
                     tint = Color.White,
                     modifier = Modifier.size(16.dp),
                 )
