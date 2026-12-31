@@ -166,18 +166,19 @@ fun Modifier.hyperionVerticalScrollbar(
         val baseThumbHeight = (trackHeight * fractionVisible).coerceIn(minThumbPx, trackHeight)
         val ratio = (scrollState.value.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
         val overscroll = resolvedOverscroll()
-        val compressRefPx = 95.dp.toPx()
-        val minCompressedPx = 14.dp.toPx().coerceAtMost(baseThumbHeight)
+        val stretchPx = abs(overscroll)
+        // Light physical compression as if rubber-band stretch added extra viewport/content space
+        val compressRatio = (trackHeight / (trackHeight + stretchPx * 1.4f)).coerceIn(0.68f, 1f)
 
         val thumbHeight: Float
         val thumbY: Float
         when {
             overscroll > 0.5f && scrollState.value <= 2 -> {
-                thumbHeight = (baseThumbHeight / (1f + overscroll / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbHeight = (baseThumbHeight * compressRatio).coerceAtLeast(minThumbPx * 0.65f)
                 thumbY = topPx
             }
             overscroll < -0.5f && scrollState.value >= maxVal - 2 -> {
-                thumbHeight = (baseThumbHeight / (1f + (-overscroll) / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbHeight = (baseThumbHeight * compressRatio).coerceAtLeast(minThumbPx * 0.65f)
                 thumbY = topPx + trackHeight - thumbHeight
             }
             else -> {
@@ -271,18 +272,19 @@ fun Modifier.hyperionLazyScrollbar(
         val baseThumbHeight = (trackHeight * fractionVisible).coerceIn(minThumbPx, trackHeight)
         val ratio = (estScrollPx / maxScrollPx).coerceIn(0f, 1f)
         val overscroll = resolvedOverscroll()
-        val compressRefPx = 95.dp.toPx()
-        val minCompressedPx = 14.dp.toPx().coerceAtMost(baseThumbHeight)
+        val stretchPx = abs(overscroll)
+        // Light physical compression as if rubber-band stretch added extra viewport/content space
+        val compressRatio = (trackHeight / (trackHeight + stretchPx * 1.4f)).coerceIn(0.68f, 1f)
 
         val thumbHeight: Float
         val thumbY: Float
         when {
             overscroll > 0.5f && !listState.canScrollBackward -> {
-                thumbHeight = (baseThumbHeight / (1f + overscroll / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbHeight = (baseThumbHeight * compressRatio).coerceAtLeast(minThumbPx * 0.65f)
                 thumbY = topPx
             }
             overscroll < -0.5f && !listState.canScrollForward -> {
-                thumbHeight = (baseThumbHeight / (1f + (-overscroll) / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbHeight = (baseThumbHeight * compressRatio).coerceAtLeast(minThumbPx * 0.65f)
                 thumbY = topPx + trackHeight - thumbHeight
             }
             else -> {

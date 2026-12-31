@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -951,7 +952,7 @@ fun LiquidDialogCard(
         if (scrollable) {
             val dlgScrollState = rememberScrollState()
             val (dlgOverscrollProvider, dlgOverscrollConn) = rememberScrollbarOverscroll()
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 380.dp)
@@ -962,11 +963,23 @@ fun LiquidDialogCard(
                         bottomPadding = 2.dp,
                         endMargin = (-13).dp,
                         overscrollProvider = dlgOverscrollProvider,
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { clip = true },
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(dlgScrollState)
+                            .graphicsLayer { translationY = dlgOverscrollProvider() },
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = content,
                     )
-                    .verticalScroll(dlgScrollState),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                content = content,
-            )
+                }
+            }
         } else {
             Column(
                 modifier = Modifier

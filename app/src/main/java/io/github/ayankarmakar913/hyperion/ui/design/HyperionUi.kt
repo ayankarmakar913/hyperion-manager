@@ -2004,7 +2004,7 @@ fun HyperionDialog(
                                     }
                                 }
                             }
-                            Column(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 380.dp)
@@ -2015,12 +2015,24 @@ fun HyperionDialog(
                                         bottomPadding = 18.dp,
                                         endMargin = (-14).dp,
                                         overscrollProvider = { dlgOverscroll.floatValue },
+                                    ),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer { clip = true },
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .verticalScroll(dlgScrollState)
+                                            .graphicsLayer { translationY = dlgOverscroll.floatValue }
+                                            .padding(bottom = 18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        content = curContent,
                                     )
-                                    .verticalScroll(dlgScrollState)
-                                    .padding(bottom = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                content = curContent,
-                            )
+                                }
+                            }
                         } else {
                             Column(
                                 modifier = Modifier
