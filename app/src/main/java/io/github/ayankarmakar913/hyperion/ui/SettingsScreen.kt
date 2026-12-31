@@ -554,35 +554,16 @@ fun SettingsScreen(
     }
 
     if (showLanguageDialog) {
-        HyperionDialog(
+        LanguagePickerDialog(
             title = s.language,
-            onDismissRequest = { showLanguageDialog = false },
-            actions = { dlgBackdrop ->
-                HyperionButton(
-                    onClick = { showLanguageDialog = false },
-                    backdrop = dlgBackdrop,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    BasicText(s.close, style = TextStyle(colors.content, 14.sp, FontWeight.Medium))
-                }
+            closeLabel = s.close,
+            selectedLanguage = settings.language,
+            onSelect = { lang ->
+                AppPreferences.setLanguage(lang)
+                showLanguageDialog = false
             },
-        ) {
-            AppLanguage.entries.forEach { lang ->
-                val label = if (lang.nativeName == lang.englishName) {
-                    lang.nativeName
-                } else {
-                    "${lang.nativeName}  (${lang.englishName})"
-                }
-                HyperionRadioRow(
-                    selected = settings.language == lang,
-                    label = label,
-                    onClick = {
-                        AppPreferences.setLanguage(lang)
-                        showLanguageDialog = false
-                    },
-                )
-            }
-        }
+            onDismiss = { showLanguageDialog = false },
+        )
     }
 
     if (showResetConfirm) {

@@ -117,6 +117,7 @@ import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
+import io.github.ayankarmakar913.hyperion.ui.design.hyperionVerticalScrollbar
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
@@ -169,10 +170,12 @@ fun OnlineWallpapersScreen(
         topInset = topClearance,
         modifier = Modifier.fillMaxSize(),
     ) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .hyperionVerticalScrollbar(scrollState, topPadding = topClearance + 2.dp, bottomPadding = 108.dp)
+                .verticalScroll(scrollState)
                 .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

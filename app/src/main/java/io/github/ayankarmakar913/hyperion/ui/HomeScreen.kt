@@ -45,6 +45,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
+import io.github.ayankarmakar913.hyperion.ui.design.hyperionVerticalScrollbar
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.i18n.LocalHyperionStrings
 import kotlinx.coroutines.launch
@@ -83,10 +84,12 @@ fun HomeScreen(topClearance: Dp = 84.dp) {
         topInset = topClearance,
         modifier = Modifier.fillMaxSize(),
     ) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .hyperionVerticalScrollbar(scrollState, topPadding = topClearance + 2.dp, bottomPadding = 104.dp)
+                .verticalScroll(scrollState)
                 .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

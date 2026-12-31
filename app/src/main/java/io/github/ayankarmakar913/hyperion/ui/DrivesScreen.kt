@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
@@ -75,6 +76,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
+import io.github.ayankarmakar913.hyperion.ui.design.hyperionLazyScrollbar
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionRadioRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
@@ -159,8 +161,12 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
         topInset = topClearance,
         modifier = Modifier.fillMaxSize(),
     ) {
+        val listState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .hyperionLazyScrollbar(listState, topPadding = topClearance + 2.dp, bottomPadding = 104.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

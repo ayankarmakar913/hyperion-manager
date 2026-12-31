@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
 import io.github.ayankarmakar913.hyperion.data.AppSettings
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACCENT_COLOR_HEX
@@ -163,6 +165,8 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         if (settings.hapticsEnabled) systemHaptics else NoOpHapticFeedback
     }
 
+    val layoutDirection = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+
     CompositionLocalProvider(
         LocalHyperionColors provides resolvedColors,
         LocalLiquidGlassEnabled provides settings.liquidGlassEnabled,
@@ -172,6 +176,7 @@ fun HyperionTheme(content: @Composable () -> Unit) {
         LocalHapticsEnabled provides settings.hapticsEnabled,
         LocalTouchSoundsEnabled provides settings.touchSoundsEnabled,
         LocalHapticFeedback provides effectiveHaptics,
+        LocalLayoutDirection provides layoutDirection,
         LocalHyperionStrings provides stringsFor(settings.language),
         LocalAppSettings provides settings,
     ) {

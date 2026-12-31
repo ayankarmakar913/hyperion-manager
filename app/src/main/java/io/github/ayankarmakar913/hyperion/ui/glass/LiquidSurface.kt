@@ -97,6 +97,7 @@ import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
+import io.github.ayankarmakar913.hyperion.ui.design.hyperionVerticalScrollbar
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
@@ -797,6 +798,7 @@ fun LiquidDialog(
     titleColor: Color = Color.Unspecified,
     icon: (@Composable () -> Unit)? = null,
     dismissOnBackdropClick: Boolean = true,
+    scrollable: Boolean = true,
     actions: @Composable RowScope.(dialogBackdrop: Backdrop) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -808,6 +810,7 @@ fun LiquidDialog(
     val currentIcon by rememberUpdatedState(icon)
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentDismissOnBackdrop by rememberUpdatedState(dismissOnBackdropClick)
+    val currentScrollable by rememberUpdatedState(scrollable)
     val currentActions by rememberUpdatedState(actions)
     val currentContent by rememberUpdatedState(content)
 
@@ -836,6 +839,7 @@ fun LiquidDialog(
                     titleColor = currentTitleColor,
                     icon = currentIcon,
                     backdrop = modalBackdrop,
+                    scrollable = currentScrollable,
                     modifier = Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -865,6 +869,7 @@ fun LiquidDialogCard(
     modifier: Modifier = Modifier,
     titleColor: Color = Color.Unspecified,
     icon: (@Composable () -> Unit)? = null,
+    scrollable: Boolean = true,
     actions: @Composable RowScope.(dialogBackdrop: Backdrop) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -936,14 +941,26 @@ fun LiquidDialogCard(
             )
         }
         Spacer(Modifier.height(14.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 380.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
+        if (scrollable) {
+            val dlgScrollState = rememberScrollState()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 2.dp)
+                    .verticalScroll(dlgScrollState),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
+        }
         Spacer(Modifier.height(18.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

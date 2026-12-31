@@ -435,6 +435,15 @@ fun HyperionElasticColumn(
             verticalArrangement = verticalArrangement,
             content = content,
         )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .hyperionVerticalScrollbar(
+                    scrollState = scrollState,
+                    topPadding = contentPadding.calculateTopPadding(),
+                    bottomPadding = contentPadding.calculateBottomPadding(),
+                ),
+        )
     }
 }
 
@@ -1681,6 +1690,7 @@ fun HyperionDialog(
     titleColor: Color = Color.Unspecified,
     icon: (@Composable () -> Unit)? = null,
     dismissOnBackdropClick: Boolean = true,
+    scrollable: Boolean = true,
     actions: @Composable RowScope.(dialogBackdrop: Backdrop) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -1691,6 +1701,7 @@ fun HyperionDialog(
             titleColor = titleColor,
             icon = icon,
             dismissOnBackdropClick = dismissOnBackdropClick,
+            scrollable = scrollable,
             actions = actions,
             content = content,
         )
@@ -1705,6 +1716,7 @@ fun HyperionDialog(
         val curIcon by rememberUpdatedState(icon)
         val curDismiss by rememberUpdatedState(onDismissRequest)
         val curBackdropDismiss by rememberUpdatedState(dismissOnBackdropClick)
+        val curScrollable by rememberUpdatedState(scrollable)
         val curActions by rememberUpdatedState(actions)
         val curContent by rememberUpdatedState(content)
 
@@ -1793,15 +1805,28 @@ fun HyperionDialog(
                             ),
                         )
                         Spacer(Modifier.height(14.dp))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 380.dp)
-                                .verticalScroll(rememberScrollState())
-                                .padding(bottom = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            content = curContent,
-                        )
+                        if (curScrollable) {
+                            val dlgScrollState = rememberScrollState()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 380.dp)
+                                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 18.dp)
+                                    .verticalScroll(dlgScrollState)
+                                    .padding(bottom = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                content = curContent,
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 380.dp)
+                                    .padding(bottom = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                content = curContent,
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),

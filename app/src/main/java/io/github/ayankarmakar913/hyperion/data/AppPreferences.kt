@@ -41,13 +41,19 @@ enum class ThemeMode(val key: String) {
     }
 }
 
-enum class AppLanguage(val code: String, val nativeName: String, val englishName: String) {
+enum class AppLanguage(
+    val code: String,
+    val nativeName: String,
+    val englishName: String,
+    val isRtl: Boolean = false,
+) {
     EN("en", "English", "English"),
     HI("hi", "हिन्दी", "Hindi"),
     BN("bn", "বাংলা", "Bengali"),
     ZH("zh", "简体中文", "Chinese (Simplified)"),
+    ZH_TW("zh-TW", "繁體中文", "Chinese (Traditional)"),
     ES("es", "Español", "Spanish"),
-    AR("ar", "العربية", "Arabic"),
+    AR("ar", "العربية", "Arabic", isRtl = true),
     FR("fr", "Français", "French"),
     PT("pt", "Português", "Portuguese"),
     RU("ru", "Русский", "Russian"),
@@ -56,10 +62,43 @@ enum class AppLanguage(val code: String, val nativeName: String, val englishName
     KO("ko", "한국어", "Korean"),
     IT("it", "Italiano", "Italian"),
     TR("tr", "Türkçe", "Turkish"),
-    ID("id", "Bahasa Indonesia", "Indonesian");
+    ID("id", "Bahasa Indonesia", "Indonesian"),
+    VI("vi", "Tiếng Việt", "Vietnamese"),
+    TH("th", "ไทย", "Thai"),
+    NL("nl", "Nederlands", "Dutch"),
+    PL("pl", "Polski", "Polish"),
+    UK("uk", "Українська", "Ukrainian"),
+    SV("sv", "Svenska", "Swedish"),
+    EL("el", "Ελληνικά", "Greek"),
+    CS("cs", "Čeština", "Czech"),
+    RO("ro", "Română", "Romanian"),
+    HU("hu", "Magyar", "Hungarian"),
+    DA("da", "Dansk", "Danish"),
+    FI("fi", "Suomi", "Finnish"),
+    NO("no", "Norsk", "Norwegian"),
+    TA("ta", "தமிழ்", "Tamil"),
+    TE("te", "తెలుగు", "Telugu"),
+    MR("mr", "मराठी", "Marathi"),
+    UR("ur", "اردو", "Urdu", isRtl = true),
+    MS("ms", "Bahasa Melayu", "Malay"),
+    FIL("fil", "Filipino", "Filipino"),
+    HE("he", "עברית", "Hebrew", isRtl = true),
+    FA("fa", "فارسی", "Persian", isRtl = true),
+    SW("sw", "Kiswahili", "Swahili");
 
     companion object {
-        fun fromCode(code: String?): AppLanguage = entries.firstOrNull { it.code == code } ?: EN
+        val sortedAlphabetically: List<AppLanguage> by lazy {
+            entries.sortedBy { it.englishName.lowercase() }
+        }
+
+        fun fromCode(code: String?): AppLanguage = when (code?.trim()) {
+            "zh-CN", "zh" -> ZH
+            "zh-TW", "zh-HK", "zh-Hant" -> ZH_TW
+            "tl", "fil" -> FIL
+            "iw", "he" -> HE
+            "nb", "nn", "no" -> NO
+            else -> entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: EN
+        }
     }
 }
 

@@ -198,7 +198,7 @@ data class HyperionStrings(
     val predictiveBackSub: String = "Preview previous page while swiping back",
 )
 
-private val EnglishStrings = HyperionStrings(
+internal val EnglishStrings = HyperionStrings(
     appName = "Hyperion Manager",
     appSubtitle = "Root-only companion",
     tabHome = "Home",
@@ -1465,6 +1465,7 @@ fun stringsFor(language: AppLanguage): HyperionStrings = when (language) {
     AppLanguage.HI -> HindiStrings
     AppLanguage.BN -> BengaliStrings
     AppLanguage.ZH -> ChineseStrings
+    AppLanguage.ZH_TW -> TraditionalChineseStrings
     AppLanguage.ES -> SpanishStrings
     AppLanguage.AR -> ArabicStrings
     AppLanguage.FR -> FrenchStrings
@@ -1476,6 +1477,28 @@ fun stringsFor(language: AppLanguage): HyperionStrings = when (language) {
     AppLanguage.IT -> ItalianStrings
     AppLanguage.TR -> TurkishStrings
     AppLanguage.ID -> IndonesianStrings
+    AppLanguage.VI -> VietnameseStrings
+    AppLanguage.TH -> ThaiStrings
+    AppLanguage.NL -> DutchStrings
+    AppLanguage.PL -> PolishStrings
+    AppLanguage.UK -> UkrainianStrings
+    AppLanguage.SV -> SwedishStrings
+    AppLanguage.EL -> GreekStrings
+    AppLanguage.CS -> CzechStrings
+    AppLanguage.RO -> RomanianStrings
+    AppLanguage.HU -> HungarianStrings
+    AppLanguage.DA -> DanishStrings
+    AppLanguage.FI -> FinnishStrings
+    AppLanguage.NO -> NorwegianStrings
+    AppLanguage.TA -> TamilStrings
+    AppLanguage.TE -> TeluguStrings
+    AppLanguage.MR -> MarathiStrings
+    AppLanguage.UR -> UrduStrings
+    AppLanguage.MS -> MalayStrings
+    AppLanguage.FIL -> FilipinoStrings
+    AppLanguage.HE -> HebrewStrings
+    AppLanguage.FA -> PersianStrings
+    AppLanguage.SW -> SwahiliStrings
 }
 
 val LocalHyperionStrings = compositionLocalOf { EnglishStrings }
