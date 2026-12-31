@@ -54,14 +54,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Usb
+import io.github.ayankarmakar913.hyperion.ui.design.HyperionIcons
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -183,7 +180,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 
-private data class NavTab(val label: String, val icon: ImageVector)
+private data class NavTab(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+)
 
 private fun GraphicsLayerScope.applyLiquidStretch(highlight: InteractiveHighlight) {
     val width = size.width
@@ -456,10 +457,10 @@ private fun HyperionRootGate() {
     }
 
     val tabs = listOf(
-        NavTab(s.tabHome, Icons.Rounded.Home),
-        NavTab(s.tabDrives, Icons.Rounded.Storage),
-        NavTab(s.tabHid, Icons.Rounded.Usb),
-        NavTab(s.tabDiagnostics, Icons.Rounded.Analytics),
+        NavTab(s.tabHome, HyperionIcons.HomeFilled, HyperionIcons.HomeOutlined),
+        NavTab(s.tabDrives, HyperionIcons.DrivesFilled, HyperionIcons.DrivesOutlined),
+        NavTab(s.tabHid, HyperionIcons.UsbFilled, HyperionIcons.UsbOutlined),
+        NavTab(s.tabDiagnostics, HyperionIcons.DiagnosticsFilled, HyperionIcons.DiagnosticsOutlined),
     )
 
     CompositionLocalProvider(
@@ -763,7 +764,7 @@ private fun HyperionRootGate() {
                                 )
                                 LiquidBottomTab(onClick = { selectedTab = index }) {
                                     Icon(
-                                        imageVector = tab.icon,
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                         contentDescription = tab.label,
                                         tint = tint,
                                         modifier = Modifier.size(18.dp),
@@ -1219,7 +1220,7 @@ private fun MiuixPillBottomBar(
                             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                         ) {
                             Icon(
-                                imageVector = tab.icon,
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
                                 tint = tint,
                                 modifier = Modifier.size(18.dp),

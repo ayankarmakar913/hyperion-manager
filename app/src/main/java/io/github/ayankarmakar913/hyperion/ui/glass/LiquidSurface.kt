@@ -96,7 +96,9 @@ import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import io.github.ayankarmakar913.hyperion.ui.design.hyperionVerticalScrollbar
+import io.github.ayankarmakar913.hyperion.ui.design.rememberScrollbarOverscroll
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
@@ -948,11 +950,19 @@ fun LiquidDialogCard(
         Spacer(Modifier.height(14.dp))
         if (scrollable) {
             val dlgScrollState = rememberScrollState()
+            val (dlgOverscrollProvider, dlgOverscrollConn) = rememberScrollbarOverscroll()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 380.dp)
-                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 2.dp, endMargin = (-13).dp)
+                    .nestedScroll(dlgOverscrollConn)
+                    .hyperionVerticalScrollbar(
+                        dlgScrollState,
+                        topPadding = 2.dp,
+                        bottomPadding = 2.dp,
+                        endMargin = (-13).dp,
+                        overscrollProvider = dlgOverscrollProvider,
+                    )
                     .verticalScroll(dlgScrollState),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = content,

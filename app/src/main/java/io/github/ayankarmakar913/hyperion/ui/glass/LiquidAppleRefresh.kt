@@ -204,7 +204,9 @@ fun LiquidApplePullToRefresh(
         },
         content = {
             CompositionLocalProvider(
-                LocalHyperionOverscrollPx provides { contentShiftY + upOverscroll.floatValue },
+                LocalHyperionOverscrollPx provides {
+                    if (upOverscroll.floatValue < -0.5f) upOverscroll.floatValue else contentShiftY
+                },
             ) {
                 Box(
                     modifier = Modifier

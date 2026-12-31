@@ -67,6 +67,9 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
 import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalFrostedGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalLiquidGlassEnabled
+import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -247,36 +250,47 @@ internal fun LanguagePickerDialog(
                             IntOffset(0, yOff)
                         },
                 ) {
+                    val glassEnabled = LocalLiquidGlassEnabled.current
+                    val frosted = LocalFrostedGlassEnabled.current
                     val settings = LocalAppSettings.current
                     val dlgBackdrop = LocalDialogBackdrop.current
+                    val useFrostedBubble = glassEnabled || frosted
                     val bubbleFill = if (colors.isLight) Color.White.copy(alpha = 0.56f) else Color(0xFF202026).copy(alpha = 0.56f)
                     val bubbleBlurDp = settings.frostedBlurDp.coerceAtLeast(10f)
                     Box(
                         modifier = Modifier
                             .size(bubbleSizeDp)
-                            .drawBackdrop(
-                                backdrop = dlgBackdrop,
-                                shape = { CircleShape },
-                                effects = {
-                                    vibrancy()
-                                    if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
-                                        colorControls(
-                                            brightness = settings.frostedBrightness,
-                                            saturation = settings.frostedSaturation,
-                                        )
-                                    }
-                                    if (bubbleBlurDp > 0.1f) {
-                                        blur(bubbleBlurDp.dp.toPx())
-                                    }
-                                },
-                                onDrawSurface = { drawRect(bubbleFill) },
+                            .then(
+                                if (useFrostedBubble) {
+                                    Modifier.drawBackdrop(
+                                        backdrop = dlgBackdrop,
+                                        shape = { CircleShape },
+                                        effects = {
+                                            vibrancy()
+                                            if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                                colorControls(
+                                                    brightness = settings.frostedBrightness,
+                                                    saturation = settings.frostedSaturation,
+                                                )
+                                            }
+                                            if (bubbleBlurDp > 0.1f) {
+                                                blur(bubbleBlurDp.dp.toPx())
+                                            }
+                                        },
+                                        onDrawSurface = { drawRect(bubbleFill) },
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.accent, CircleShape)
+                                }
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             text = scrubbingLetter?.toString().orEmpty(),
                             style = TextStyle(
-                                color = colors.content,
+                                color = if (useFrostedBubble) colors.content else contrastOn(colors.accent, colors.background),
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                             ),

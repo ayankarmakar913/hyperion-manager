@@ -1482,7 +1482,9 @@ fun HyperionPullToRefresh(
 
         Box(modifier = modifier.fillMaxSize().nestedScroll(nestedScroll)) {
             CompositionLocalProvider(
-                LocalHyperionOverscrollPx provides { pullOffset.floatValue + upOverscroll.floatValue },
+                LocalHyperionOverscrollPx provides {
+                    if (upOverscroll.floatValue < -0.5f) upOverscroll.floatValue else pullOffset.floatValue
+                },
             ) {
                 Box(
                     modifier = Modifier
@@ -1956,11 +1958,64 @@ fun HyperionDialog(
                         Spacer(Modifier.height(14.dp))
                         if (curScrollable) {
                             val dlgScrollState = rememberScrollState()
+                            val dlgOverscroll = remember { mutableFloatStateOf(0f) }
+                            val dlgScope = rememberCoroutineScope()
+                            val dlgDensity = LocalDensity.current
+                            val dlgLimitPx = with(dlgDensity) { 96.dp.toPx() }
+                            var dlgSpring by remember { mutableStateOf<Job?>(null) }
+                            val dlgConn = remember(dlgScope, dlgLimitPx) {
+                                var raw = 0f
+                                object : NestedScrollConnection {
+                                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                        if (source != NestedScrollSource.UserInput) return Offset.Zero
+                                        val cur = dlgOverscroll.floatValue
+                                        if (cur == 0f || available.y == 0f) return Offset.Zero
+                                        if (!((cur > 0f && available.y < 0f) || (cur < 0f && available.y > 0f))) return Offset.Zero
+                                        dlgSpring?.cancel()
+                                        if (raw == 0f) raw = inverseRubberBand(cur, dlgLimitPx)
+                                        val nextRaw = if (cur > 0f) (raw + available.y).coerceAtLeast(0f) else (raw + available.y).coerceAtMost(0f)
+                                        raw = nextRaw
+                                        dlgOverscroll.floatValue = rubberBandOffset(raw, dlgLimitPx)
+                                        if (dlgOverscroll.floatValue == 0f) raw = 0f
+                                        return Offset(0f, available.y)
+                                    }
+
+                                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                        if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+                                        dlgSpring?.cancel()
+                                        if (raw == 0f && dlgOverscroll.floatValue != 0f) raw = inverseRubberBand(dlgOverscroll.floatValue, dlgLimitPx)
+                                        raw += available.y
+                                        dlgOverscroll.floatValue = rubberBandOffset(raw, dlgLimitPx)
+                                        return Offset(0f, available.y)
+                                    }
+
+                                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                        raw = 0f
+                                        val s = dlgOverscroll.floatValue
+                                        if (s != 0f) {
+                                            dlgSpring?.cancel()
+                                            dlgSpring = dlgScope.launch {
+                                                Animatable(s).animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) {
+                                                    dlgOverscroll.floatValue = value
+                                                }
+                                            }
+                                        }
+                                        return Velocity.Zero
+                                    }
+                                }
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 380.dp)
-                                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 18.dp, endMargin = (-14).dp)
+                                    .nestedScroll(dlgConn)
+                                    .hyperionVerticalScrollbar(
+                                        dlgScrollState,
+                                        topPadding = 2.dp,
+                                        bottomPadding = 18.dp,
+                                        endMargin = (-14).dp,
+                                        overscrollProvider = { dlgOverscroll.floatValue },
+                                    )
                                     .verticalScroll(dlgScrollState)
                                     .padding(bottom = 18.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
