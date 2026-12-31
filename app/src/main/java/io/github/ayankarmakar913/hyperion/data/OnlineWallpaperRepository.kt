@@ -8,9 +8,16 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.ayankarmakar913.hyperion.BuildConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -607,5 +614,59 @@ object OnlineWallpaperRepository {
         memSourceCache.clear()
         memPrimaryCats = null
         thumbMemCache.evictAll()
+    }
+}
+
+/**
+ * App-scoped download manager so tapping an online wallpaper and immediately navigating back
+ * still finishes the download in the background and applies the wallpaper automatically.
+ */
+object OnlineWallpaperDownloadController {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val progress: StateFlow<Map<String, Float>> = _progress.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    @Volatile
+    private var lastRequestedFile: String? = null
+
+    fun clearError() {
+        _lastError.value = null
+    }
+
+    fun startDownloadAndApply(context: Context, item: OnlineWallpaperItem) {
+        val appCtx = context.applicationContext
+        val localName = OnlineWallpaperRepository.onlineLocalFileName(item)
+        if (_progress.value.containsKey(localName)) return
+        _lastError.value = null
+        lastRequestedFile = localName
+        _progress.update { it + (localName to 0f) }
+
+        appScope.launch {
+            OnlineWallpaperRepository.downloadWallpaper(
+                context = appCtx,
+                item = item,
+                onProgress = { p ->
+                    _progress.update { cur ->
+                        if (localName in cur) cur + (localName to p) else cur
+                    }
+                },
+            )
+                .onSuccess { savedName ->
+                    AppPreferences.addWallpapers(listOf(savedName))
+                    val activeCount = _progress.value.size
+                    val isLatest = lastRequestedFile == localName
+                    if (isLatest || activeCount <= 1 || AppPreferences.settings.value.activeWallpaperFile == null) {
+                        val idx = AppPreferences.settings.value.wallpapers.indexOf(savedName)
+                        if (idx >= 0) AppPreferences.selectWallpaper(idx)
+                    }
+                }
+                .onFailure {
+                    _lastError.value = it.message ?: "Download failed."
+                }
+            _progress.update { it - localName }
+        }
     }
 }

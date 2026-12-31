@@ -1,6 +1,9 @@
 package io.github.ayankarmakar913.hyperion.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +31,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,13 +43,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import io.github.ayankarmakar913.hyperion.data.AppLanguage
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
@@ -79,8 +89,18 @@ internal fun LanguagePickerDialog(
         map
     }
     val letters = remember(letterIndexMap) { letterIndexMap.keys.toList() }
+    val density = LocalDensity.current
     val listState = rememberLazyListState()
     var scrubbingLetter by remember { mutableStateOf<Char?>(null) }
+    var scrubY by remember { mutableFloatStateOf(0f) }
+    var railHeightPx by remember { mutableIntStateOf(1) }
+    val smoothScrubY by animateFloatAsState(
+        targetValue = scrubY,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessHigh),
+        label = "lang_bubble_y",
+    )
+    val bubbleSizeDp = 46.dp
+    val bubbleSizePx = with(density) { bubbleSizeDp.toPx() }.toInt()
 
     val activeLetter by remember(sortedLanguages) {
         derivedStateOf {
@@ -98,6 +118,8 @@ internal fun LanguagePickerDialog(
 
     fun jumpToY(y: Float, height: Int) {
         if (letters.isEmpty() || height <= 0) return
+        railHeightPx = height.coerceAtLeast(1)
+        scrubY = y.coerceIn(0f, railHeightPx.toFloat())
         val idx = ((y / height.toFloat()) * letters.size).toInt().coerceIn(0, letters.lastIndex)
         val letter = letters[idx]
         if (scrubbingLetter != letter) {
@@ -160,6 +182,7 @@ internal fun LanguagePickerDialog(
                         .align(AbsoluteAlignment.CenterRight)
                         .width(24.dp)
                         .fillMaxHeight()
+                        .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
                         .clip(CircleShape)
                         .background(
                             if (colors.isLight) Color.Black.copy(alpha = 0.04f)
@@ -205,18 +228,23 @@ internal fun LanguagePickerDialog(
                     }
                 }
 
-                // Floating letter preview bubble while scrubbing the A-Z rail
+                // Floating letter preview bubble tracks finger Y smoothly beside the A-Z rail
                 androidx.compose.animation.AnimatedVisibility(
                     visible = scrubbingLetter != null,
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
-                        .align(AbsoluteAlignment.CenterRight)
-                        .padding(end = 36.dp),
+                        .align(AbsoluteAlignment.TopRight)
+                        .padding(end = 36.dp)
+                        .offset {
+                            val maxOffset = (railHeightPx - bubbleSizePx).coerceAtLeast(0)
+                            val yOff = (smoothScrubY - bubbleSizePx / 2f).roundToInt().coerceIn(0, maxOffset)
+                            IntOffset(0, yOff)
+                        },
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(bubbleSizeDp)
                             .clip(CircleShape)
                             .background(colors.accent, CircleShape)
                             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),

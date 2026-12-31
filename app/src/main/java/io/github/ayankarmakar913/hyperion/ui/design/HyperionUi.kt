@@ -753,16 +753,11 @@ fun HyperionToggle(
             animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
             label = "miuix_toggle_frac",
         )
-        val thumbStretch by animateFloatAsState(
-            targetValue = if (dragging) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-            label = "miuix_toggle_stretch",
-        )
         val visualFraction = (if (dragging) dragFraction else animFraction).coerceIn(0f, 1f)
         // Live continuous color blend between grey and active toggle color while dragging or animating
         val trackColor = androidx.compose.ui.graphics.lerp(uncheckedTrackColor, resolvedAccent, visualFraction)
-        val thumbWidth = thumbBase + (4.dp * thumbStretch)
-        val maxOffsetPx = with(density) { (trackW - thumbWidth - thumbPad * 2).toPx() }.coerceAtLeast(0f)
+        val thumbWidth = thumbBase
+        val maxOffsetPx = with(density) { (trackW - thumbBase - thumbPad * 2).toPx() }.coerceAtLeast(0f)
 
         Box(
             modifier = modifier
@@ -1515,24 +1510,26 @@ private fun MiuixSpinningRefreshRing(
         label = "miuix_refresh_angle",
     )
     Canvas(modifier = Modifier.size(size)) {
-        val strokeW = size.toPx() / 9.5f
-        val r = (size.toPx() - strokeW) / 2f
+        val px = size.toPx()
+        val strokeW = px / 10f
+        val outerR = (px - strokeW) / 2f
+        val ballR = px / 8.5f
         val cx = this.size.width / 2f
         val cy = this.size.height / 2f
         drawCircle(
-            color = color.copy(alpha = 0.22f),
-            radius = r,
-            center = Offset(cx, cy),
-            style = Stroke(width = strokeW, cap = StrokeCap.Round),
-        )
-        drawArc(
             color = color,
-            startAngle = angle - 90f,
-            sweepAngle = 100f,
-            useCenter = false,
-            topLeft = Offset(cx - r, cy - r),
-            size = Size(r * 2f, r * 2f),
-            style = Stroke(width = strokeW, cap = StrokeCap.Round),
+            radius = outerR,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW),
+        )
+        val orbitR = (outerR - strokeW / 2f - ballR - px * 0.045f).coerceAtLeast(0f)
+        val rad = Math.toRadians((angle - 90f).toDouble())
+        val bx = cx + (kotlin.math.cos(rad) * orbitR).toFloat()
+        val by = cy + (kotlin.math.sin(rad) * orbitR).toFloat()
+        drawCircle(
+            color = color,
+            radius = ballR,
+            center = Offset(bx, by),
         )
     }
 }

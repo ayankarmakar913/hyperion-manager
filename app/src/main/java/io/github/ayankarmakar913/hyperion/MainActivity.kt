@@ -1549,7 +1549,7 @@ private fun SelectedWallpapersActionPill(
                 modifier = Modifier.size(16.dp),
             )
             BasicText(
-                text = "Delete ($selectedCount)",
+                text = "Remove ($selectedCount)",
                 maxLines = 1,
                 style = TextStyle(colors.red.copy(alpha = deleteAlpha), 12.5.sp, FontWeight.SemiBold),
             )

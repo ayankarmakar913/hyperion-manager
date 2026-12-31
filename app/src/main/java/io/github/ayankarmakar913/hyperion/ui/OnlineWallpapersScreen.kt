@@ -48,10 +48,10 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -112,6 +112,7 @@ import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import io.github.ayankarmakar913.hyperion.data.AppPreferences
 import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperCategory
+import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperDownloadController
 import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperItem
 import io.github.ayankarmakar913.hyperion.data.OnlineWallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
@@ -159,9 +160,9 @@ fun OnlineWallpapersScreen(
     val colors = LocalHyperionColors.current
     val settings = LocalAppSettings.current
 
-    // Multi-download map lets users queue any number of wallpapers concurrently with live progress
-    val downloadProgress = remember { mutableStateMapOf<String, Float>() }
-    var downloadError by remember { mutableStateOf<String?>(null) }
+    // App-scoped downloads continue & auto-apply even after navigating back
+    val downloadProgress by OnlineWallpaperDownloadController.progress.collectAsState()
+    val downloadError by OnlineWallpaperDownloadController.lastError.collectAsState()
 
     val activeCat = categories.getOrNull(selectedCategoryIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
 
@@ -270,39 +271,14 @@ fun OnlineWallpapersScreen(
                                         if (downloading) return@OnlineWallpaperGridTile
                                         performClickHaptic(view, hapticsEnabled)
                                         playClickSound(view, touchSoundsEnabled)
-                                        downloadError = null
+                                        OnlineWallpaperDownloadController.clearError()
                                         val existingIdx = AppPreferences.settings.value.wallpapers.indexOf(localName)
                                         if (existingIdx >= 0) {
                                             // Tap downloaded wallpaper to apply (must tap top-right trash to delete)
                                             AppPreferences.selectWallpaper(existingIdx)
                                             return@OnlineWallpaperGridTile
                                         }
-                                        downloadProgress[localName] = 0f
-                                        scope.launch {
-                                            OnlineWallpaperRepository.downloadWallpaper(
-                                                context = context,
-                                                item = item,
-                                                onProgress = { p ->
-                                                    scope.launch {
-                                                        if (downloadProgress.containsKey(localName)) {
-                                                            downloadProgress[localName] = p
-                                                        }
-                                                    }
-                                                },
-                                            )
-                                                .onSuccess { savedName ->
-                                                    AppPreferences.addWallpapers(listOf(savedName))
-                                                    // Apply immediately when single download or nothing active yet
-                                                    if (downloadProgress.size <= 1 || AppPreferences.settings.value.activeWallpaperFile == null) {
-                                                        val idx = AppPreferences.settings.value.wallpapers.indexOf(savedName)
-                                                        if (idx >= 0) AppPreferences.selectWallpaper(idx)
-                                                    }
-                                                }
-                                                .onFailure {
-                                                    downloadError = it.message ?: "Download failed."
-                                                }
-                                            downloadProgress.remove(localName)
-                                        }
+                                        OnlineWallpaperDownloadController.startDownloadAndApply(context, item)
                                     },
                                     onDelete = {
                                         if (downloading) return@OnlineWallpaperGridTile
@@ -746,7 +722,7 @@ fun OnlineCategoryBottomBar(
                         var curScrollTarget = scrollX.value
                         var fingerTrackX = xTrack
                         val autoEdgeZonePx = with(density) { 46.dp.toPx() }
-                        val maxAutoSpeedPxPerSec = with(density) { 420.dp.toPx() }
+                        val maxAutoSpeedPxPerSec = with(density) { 190.dp.toPx() }
                         scope.launch {
                             tapJumpAnim.snapTo(0f)
                             overscrollX.snapTo(0f)
@@ -769,13 +745,13 @@ fun OnlineCategoryBottomBar(
                                     when {
                                         fingerTrackX > vp - autoEdgeZonePx && curScrollTarget < maxSc -> {
                                             val depth = ((fingerTrackX - (vp - autoEdgeZonePx)) / autoEdgeZonePx)
-                                                .coerceIn(0.15f, 1.4f)
+                                                .coerceIn(0.12f, 1.0f)
                                             nextScroll = (curScrollTarget + maxAutoSpeedPxPerSec * depth * dt)
                                                 .coerceIn(0f, maxSc)
                                         }
                                         fingerTrackX < autoEdgeZonePx && curScrollTarget > 0f -> {
                                             val depth = ((autoEdgeZonePx - fingerTrackX) / autoEdgeZonePx)
-                                                .coerceIn(0.15f, 1.4f)
+                                                .coerceIn(0.12f, 1.0f)
                                             nextScroll = (curScrollTarget - maxAutoSpeedPxPerSec * depth * dt)
                                                 .coerceIn(0f, maxSc)
                                         }
