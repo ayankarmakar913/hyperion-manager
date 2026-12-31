@@ -205,15 +205,23 @@ data class AppSettings(
 
 fun parseHexColor(hex: String, fallback: Color): Color {
     val clean = hex.trim().removePrefix("#")
-    if (clean.length != 6) return fallback
-    val rgb = clean.toLongOrNull(16) ?: return fallback
-    return Color((0xFF000000L or rgb).toInt())
+    return when (clean.length) {
+        6 -> {
+            val rgb = clean.toLongOrNull(16) ?: return fallback
+            Color((0xFF000000L or rgb).toInt())
+        }
+        8 -> {
+            val argb = clean.toLongOrNull(16) ?: return fallback
+            Color(argb.toInt())
+        }
+        else -> fallback
+    }
 }
 
 fun normalizeHexOrEmpty(input: String): String {
     val clean = input.trim().removePrefix("#").uppercase()
     if (clean.isEmpty()) return ""
-    if (clean.length == 6 && clean.all { it in '0'..'9' || it in 'A'..'F' }) {
+    if ((clean.length == 6 || clean.length == 8) && clean.all { it in '0'..'9' || it in 'A'..'F' }) {
         return "#$clean"
     }
     return ""

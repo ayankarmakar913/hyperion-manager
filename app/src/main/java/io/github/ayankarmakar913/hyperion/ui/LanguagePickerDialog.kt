@@ -54,14 +54,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.effects.vibrancy
 import io.github.ayankarmakar913.hyperion.data.AppLanguage
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionRadioRow
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.performLightToggleHaptic
-import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
+import io.github.ayankarmakar913.hyperion.ui.theme.LocalAppSettings
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -242,18 +247,36 @@ internal fun LanguagePickerDialog(
                             IntOffset(0, yOff)
                         },
                 ) {
+                    val settings = LocalAppSettings.current
+                    val dlgBackdrop = LocalDialogBackdrop.current
+                    val bubbleFill = if (colors.isLight) Color.White.copy(alpha = 0.56f) else Color(0xFF202026).copy(alpha = 0.56f)
+                    val bubbleBlurDp = settings.frostedBlurDp.coerceAtLeast(10f)
                     Box(
                         modifier = Modifier
                             .size(bubbleSizeDp)
-                            .clip(CircleShape)
-                            .background(colors.accent, CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                            .drawBackdrop(
+                                backdrop = dlgBackdrop,
+                                shape = { CircleShape },
+                                effects = {
+                                    vibrancy()
+                                    if (settings.frostedBrightness != 0f || settings.frostedSaturation != 1f) {
+                                        colorControls(
+                                            brightness = settings.frostedBrightness,
+                                            saturation = settings.frostedSaturation,
+                                        )
+                                    }
+                                    if (bubbleBlurDp > 0.1f) {
+                                        blur(bubbleBlurDp.dp.toPx())
+                                    }
+                                },
+                                onDrawSurface = { drawRect(bubbleFill) },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             text = scrubbingLetter?.toString().orEmpty(),
                             style = TextStyle(
-                                color = contrastOn(colors.accent),
+                                color = colors.content,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                             ),

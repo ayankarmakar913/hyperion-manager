@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,13 +24,16 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlin.math.abs
 
 private const val SCROLLBAR_IDLE_MS = 1100L
 
+/** Live vertical overscroll offset in px (> 0 pulled down past top, < 0 pulled up past bottom). */
+val LocalHyperionOverscrollPx = compositionLocalOf<() -> Float> { { 0f } }
+
 /**
  * Draws an auto-hiding rounded vertical scrollbar pinned to the physical right edge
- * whenever a [ScrollState] overflows its viewport. Place before `.verticalScroll(...)`
- * (or on a sibling overlay Box) so the thumb stays in viewport coordinates.
+ * whenever a [ScrollState] overflows its viewport, compressing smoothly at top/bottom overscroll.
  */
 fun Modifier.hyperionVerticalScrollbar(
     scrollState: ScrollState,
@@ -38,17 +42,21 @@ fun Modifier.hyperionVerticalScrollbar(
     width: Dp = 3.5.dp,
     endMargin: Dp = 3.dp,
     minThumbHeight: Dp = 36.dp,
+    overscrollProvider: (() -> Float)? = null,
 ): Modifier = composed {
     val colors = LocalHyperionColors.current
+    val resolvedOverscroll = overscrollProvider ?: LocalHyperionOverscrollPx.current
     var visible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
+    LaunchedEffect(scrollState, resolvedOverscroll) {
+        snapshotFlow {
+            Triple(scrollState.value, scrollState.isScrollInProgress, resolvedOverscroll())
+        }
             .drop(1)
-            .collectLatest { (_, scrolling) ->
+            .collectLatest { (_, scrolling, over) ->
                 if (scrollState.maxValue > 0) {
                     visible = true
-                    if (!scrolling) {
+                    if (!scrolling && abs(over) < 1f) {
                         delay(SCROLLBAR_IDLE_MS)
                         visible = false
                     }
@@ -81,10 +89,29 @@ fun Modifier.hyperionVerticalScrollbar(
         val totalPx = viewportPx + maxVal.toFloat()
         val fractionVisible = (viewportPx / totalPx).coerceIn(0f, 1f)
         val minThumbPx = minThumbHeight.toPx().coerceAtMost(trackHeight)
-        val thumbHeight = (trackHeight * fractionVisible).coerceIn(minThumbPx, trackHeight)
+        val baseThumbHeight = (trackHeight * fractionVisible).coerceIn(minThumbPx, trackHeight)
         val ratio = (scrollState.value.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
-        val thumbY = topPx + (trackHeight - thumbHeight) * ratio
-        val thumbX = (size.width - barWidthPx - endMarginPx).coerceAtLeast(0f)
+        val overscroll = resolvedOverscroll()
+        val compressRefPx = 95.dp.toPx()
+        val minCompressedPx = 14.dp.toPx().coerceAtMost(baseThumbHeight)
+
+        val thumbHeight: Float
+        val thumbY: Float
+        when {
+            overscroll > 0.5f && scrollState.value <= 2 -> {
+                thumbHeight = (baseThumbHeight / (1f + overscroll / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbY = topPx
+            }
+            overscroll < -0.5f && scrollState.value >= maxVal - 2 -> {
+                thumbHeight = (baseThumbHeight / (1f + (-overscroll) / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbY = topPx + trackHeight - thumbHeight
+            }
+            else -> {
+                thumbHeight = baseThumbHeight
+                thumbY = topPx + (trackHeight - baseThumbHeight) * ratio
+            }
+        }
+        val thumbX = size.width - barWidthPx - endMarginPx
         val r = barWidthPx / 2f
 
         drawRoundRect(
@@ -98,7 +125,7 @@ fun Modifier.hyperionVerticalScrollbar(
 
 /**
  * Draws an auto-hiding rounded vertical scrollbar pinned to the physical right edge
- * whenever a [LazyListState] overflows its viewport.
+ * whenever a [LazyListState] overflows its viewport, compressing smoothly at top/bottom overscroll.
  */
 fun Modifier.hyperionLazyScrollbar(
     listState: LazyListState,
@@ -107,24 +134,25 @@ fun Modifier.hyperionLazyScrollbar(
     width: Dp = 3.5.dp,
     endMargin: Dp = 3.dp,
     minThumbHeight: Dp = 36.dp,
+    overscrollProvider: (() -> Float)? = null,
 ): Modifier = composed {
     val colors = LocalHyperionColors.current
+    val resolvedOverscroll = overscrollProvider ?: LocalHyperionOverscrollPx.current
     var visible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, resolvedOverscroll) {
         snapshotFlow {
-            Triple(
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset,
-                listState.isScrollInProgress,
-            )
+            val over = resolvedOverscroll()
+            listState.firstVisibleItemIndex to (listState.firstVisibleItemScrollOffset to (listState.isScrollInProgress to over))
         }
             .drop(1)
-            .collectLatest { (_, _, scrolling) ->
+            .collectLatest { (_, rest) ->
+                val (_, statePair) = rest
+                val (scrolling, over) = statePair
                 val scrollable = listState.canScrollForward || listState.canScrollBackward
                 if (scrollable) {
                     visible = true
-                    if (!scrolling) {
+                    if (!scrolling && abs(over) < 1f) {
                         delay(SCROLLBAR_IDLE_MS)
                         visible = false
                     }
@@ -166,10 +194,29 @@ fun Modifier.hyperionLazyScrollbar(
             .coerceIn(0f, maxScrollPx)
         val fractionVisible = (viewportPx / estTotalPx).coerceIn(0f, 1f)
         val minThumbPx = minThumbHeight.toPx().coerceAtMost(trackHeight)
-        val thumbHeight = (trackHeight * fractionVisible).coerceIn(minThumbPx, trackHeight)
+        val baseThumbHeight = (trackHeight * fractionVisible).coerceIn(minThumbPx, trackHeight)
         val ratio = (estScrollPx / maxScrollPx).coerceIn(0f, 1f)
-        val thumbY = topPx + (trackHeight - thumbHeight) * ratio
-        val thumbX = (size.width - barWidthPx - endMarginPx).coerceAtLeast(0f)
+        val overscroll = resolvedOverscroll()
+        val compressRefPx = 95.dp.toPx()
+        val minCompressedPx = 14.dp.toPx().coerceAtMost(baseThumbHeight)
+
+        val thumbHeight: Float
+        val thumbY: Float
+        when {
+            overscroll > 0.5f && !listState.canScrollBackward -> {
+                thumbHeight = (baseThumbHeight / (1f + overscroll / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbY = topPx
+            }
+            overscroll < -0.5f && !listState.canScrollForward -> {
+                thumbHeight = (baseThumbHeight / (1f + (-overscroll) / compressRefPx)).coerceAtLeast(minCompressedPx)
+                thumbY = topPx + trackHeight - thumbHeight
+            }
+            else -> {
+                thumbHeight = baseThumbHeight
+                thumbY = topPx + (trackHeight - baseThumbHeight) * ratio
+            }
+        }
+        val thumbX = size.width - barWidthPx - endMarginPx
         val r = barWidthPx / 2f
 
         drawRoundRect(

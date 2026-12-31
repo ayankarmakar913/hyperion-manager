@@ -53,15 +53,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -300,7 +300,7 @@ private fun HyperionRootGate() {
             if (onlineLoadedCatId != cat.id) return@launch
             result
                 .onSuccess { onlineItems = it }
-                .onFailure { onlineError = it.message ?: "Failed to load wallpapers." }
+                .onFailure { onlineError = io.github.ayankarmakar913.hyperion.data.friendlyNetworkError(it) }
             onlineLoadingItems = false
         }
     }
@@ -319,7 +319,7 @@ private fun HyperionRootGate() {
                         onlineItems = emptyList()
                     }
                 }
-                .onFailure { onlineError = it.message ?: "Failed to reach GitHub." }
+                .onFailure { onlineError = io.github.ayankarmakar913.hyperion.data.friendlyNetworkError(it) }
             onlineLoadingCats = false
         }
     }
@@ -456,10 +456,10 @@ private fun HyperionRootGate() {
     }
 
     val tabs = listOf(
-        NavTab(s.tabHome, Icons.Filled.Home),
-        NavTab(s.tabDrives, Icons.Filled.Storage),
-        NavTab(s.tabHid, Icons.Filled.Usb),
-        NavTab(s.tabDiagnostics, Icons.Filled.Analytics),
+        NavTab(s.tabHome, Icons.Rounded.Home),
+        NavTab(s.tabDrives, Icons.Rounded.Storage),
+        NavTab(s.tabHid, Icons.Rounded.Usb),
+        NavTab(s.tabDiagnostics, Icons.Rounded.Analytics),
     )
 
     CompositionLocalProvider(
@@ -632,7 +632,7 @@ private fun HyperionRootGate() {
                                         enabled = chromeState.barsVisible,
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                             contentDescription = s.back,
                                             tint = colors.content,
                                             modifier = Modifier.size(18.dp),
@@ -683,7 +683,7 @@ private fun HyperionRootGate() {
                                     enabled = chromeState.barsVisible,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Settings,
+                                        imageVector = Icons.Rounded.Settings,
                                         contentDescription = s.settings,
                                         tint = colors.content,
                                         modifier = Modifier.size(19.dp),
@@ -870,7 +870,7 @@ private fun HyperionRootGate() {
                                         minHeight = 34.dp,
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                             contentDescription = s.back,
                                             tint = colors.content,
                                             modifier = Modifier.size(18.dp),
@@ -926,7 +926,7 @@ private fun HyperionRootGate() {
                                     minHeight = 36.dp,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Settings,
+                                        imageVector = Icons.Rounded.Settings,
                                         contentDescription = s.settings,
                                         tint = colors.content,
                                         modifier = Modifier.size(19.dp),
@@ -1289,22 +1289,7 @@ private fun StatusBarScrim(
         }
         return
     }
-    if (hideProgress <= 0.01f) return
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(statusBarTop + 8.dp)
-            .graphicsLayer { alpha = hideProgress }
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        color.copy(alpha = 0.90f),
-                        color.copy(alpha = 0.65f),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
-    )
+    // No white/black tint scrim when progressive status blur is off — keep status bar completely clean
 }
 
 @Composable
@@ -1683,7 +1668,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Security,
+                                imageVector = Icons.Rounded.Security,
                                 contentDescription = null,
                                 tint = colors.red,
                                 modifier = Modifier.size(38.dp),

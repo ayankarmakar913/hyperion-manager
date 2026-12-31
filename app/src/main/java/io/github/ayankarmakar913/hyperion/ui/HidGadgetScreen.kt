@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,7 +37,6 @@ import io.github.ayankarmakar913.hyperion.data.HidStatus
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
-import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionResultDialog
@@ -110,21 +107,7 @@ fun HidGadgetScreen(topClearance: Dp = 84.dp) {
                 .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HyperionSectionTitle(s.sectionVirtualHid)
-                HyperionIconButton(onClick = { refresh() }) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = s.refresh,
-                        tint = colors.content,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+            HyperionSectionTitle(s.sectionVirtualHid)
 
             HyperionCard {
                 Row(

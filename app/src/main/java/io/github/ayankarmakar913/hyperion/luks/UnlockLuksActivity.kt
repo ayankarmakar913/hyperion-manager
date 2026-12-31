@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,7 +136,7 @@ class UnlockLuksActivity : ComponentActivity() {
                         backdrop = dialogBackdrop,
                         icon = {
                             Icon(
-                                imageVector = Icons.Filled.Lock,
+                                imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = Modifier.size(21.dp),

@@ -664,9 +664,28 @@ object OnlineWallpaperDownloadController {
                     }
                 }
                 .onFailure {
-                    _lastError.value = it.message ?: "Download failed."
+                    _lastError.value = friendlyNetworkError(it)
                 }
             _progress.update { it - localName }
         }
+    }
+}
+
+/** Converts raw DNS/socket failures into clear user-facing offline messages. */
+fun friendlyNetworkError(err: Throwable?): String {
+    val msg = err?.message.orEmpty().lowercase()
+    return when {
+        err is java.net.UnknownHostException ||
+            err is java.net.ConnectException ||
+            err is java.net.NoRouteToHostException ||
+            msg.contains("unable to resolve host") ||
+            msg.contains("no address associated") ||
+            msg.contains("failed to connect") ||
+            msg.contains("network is unreachable") ||
+            msg.contains("eai_nodata") ->
+            "No internet connection. Please check your Wi-Fi or mobile data and try again."
+        err is java.net.SocketTimeoutException || msg.contains("timed out") ->
+            "Connection timed out. Please check your internet connection and try again."
+        else -> err?.message?.takeIf { it.isNotBlank() } ?: "Unable to load wallpapers. Please try again."
     }
 }

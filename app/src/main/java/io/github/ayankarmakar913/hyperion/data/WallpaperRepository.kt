@@ -694,10 +694,39 @@ object WallpaperRepository {
         img
     }
 
+    private val lumCache = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
     /** Synchronous cache lookup so background composables never flash blank on resume/re-entry. */
     fun peekCachedWallpaperBitmap(fileName: String, blurDp: Float): ImageBitmap? {
         val blurKey = blurDp.coerceIn(0f, 30f).roundToInt()
         return fullCache.get("$fileName:$blurKey")
+    }
+
+    fun peekWallpaperLuminance(fileName: String): Float? = lumCache[fileName]
+
+    suspend fun getWallpaperLuminance(context: Context, fileName: String): Float = withContext(Dispatchers.IO) {
+        lumCache[fileName]?.let { return@withContext it }
+        val file = fileFor(context, fileName)
+        if (!file.exists()) return@withContext 0.25f
+        val lum = runCatching {
+            val tiny = decodeFileScaled(file, 16) ?: return@runCatching 0.25f
+            var sum = 0.0
+            val w = tiny.width
+            val h = tiny.height
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val p = tiny.getPixel(x, y)
+                    val r = ((p ushr 16) and 0xFF) / 255.0
+                    val g = ((p ushr 8) and 0xFF) / 255.0
+                    val b = (p and 0xFF) / 255.0
+                    sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                }
+            }
+            tiny.recycle()
+            (sum / (w * h).coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+        }.getOrDefault(0.25f)
+        lumCache[fileName] = lum
+        lum
     }
 
     suspend fun loadWallpaperBitmap(

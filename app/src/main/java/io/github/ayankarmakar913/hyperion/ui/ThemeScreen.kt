@@ -404,8 +404,7 @@ fun ThemeScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
-                                        .animateContentSize(),
+                                        .padding(top = 4.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Row(

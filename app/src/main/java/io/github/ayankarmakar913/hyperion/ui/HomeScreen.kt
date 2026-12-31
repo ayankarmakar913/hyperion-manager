@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,7 +39,6 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionBadge
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCollapsibleCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionDivider
-import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionInfoRow
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
@@ -93,24 +90,10 @@ fun HomeScreen(topClearance: Dp = 84.dp) {
                 .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HyperionSectionTitle(
-                    title = info?.let { "${it.model} (${it.codename})" } ?: s.homeDeviceOs,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                )
-                HyperionIconButton(onClick = { refresh() }) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = s.refresh,
-                        tint = colors.content,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+            HyperionSectionTitle(
+                title = info?.let { "${it.model} (${it.codename})" } ?: s.homeDeviceOs,
+                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            )
 
             // Hero Kernel Card
             HyperionCard {

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,7 +58,7 @@ fun UpdateAvailableDialog(
         title = "${s.updateAvailableTitle}: ${release.tagName}",
         icon = {
             Icon(
-                imageVector = Icons.Filled.SystemUpdate,
+                imageVector = Icons.Rounded.SystemUpdate,
                 contentDescription = null,
                 tint = colors.accent,
             )

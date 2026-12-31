@@ -41,11 +41,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -412,7 +411,7 @@ fun LiquidCollapsibleCard(
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = Icons.Filled.ExpandMore,
+                imageVector = Icons.Rounded.ExpandMore,
                 contentDescription = if (isExpanded) "Collapse" else "Expand",
                 tint = colors.contentSecondary,
                 modifier = Modifier
@@ -662,7 +661,7 @@ fun LiquidTextField(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    imageVector = if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                     contentDescription = if (revealed) "Hide password" else "Show password",
                     tint = colors.contentSecondary,
                     modifier = Modifier.size(18.dp),
@@ -778,7 +777,7 @@ fun LiquidCheckboxRow(
         ) {
             if (checked) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(14.dp),
@@ -953,7 +952,7 @@ fun LiquidDialogCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 380.dp)
-                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 2.dp)
+                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 2.dp, endMargin = (-13).dp)
                     .verticalScroll(dlgScrollState),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = content,

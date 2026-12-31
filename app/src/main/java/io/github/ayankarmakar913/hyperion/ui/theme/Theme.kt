@@ -9,11 +9,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -23,6 +26,7 @@ import io.github.ayankarmakar913.hyperion.data.DEFAULT_ACCENT_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_BUTTON_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.DEFAULT_TOGGLE_COLOR_HEX
 import io.github.ayankarmakar913.hyperion.data.ThemeMode
+import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.data.parseHexColor
 import io.github.ayankarmakar913.hyperion.ui.glass.DarkGlassColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LightGlassColors
@@ -53,11 +57,14 @@ object NoOpHapticFeedback : HapticFeedback {
 }
 
 /** Returns dark ink on bright fills (e.g. yellow accent), white ink on dark/saturated fills. */
-fun contrastOn(background: Color): Color =
-    if (background.luminance() > 0.52f) Color(0xFF141416) else Color.White
+fun contrastOn(background: Color, behind: Color = Color(0xFF141416)): Color {
+    val effective = if (background.alpha < 0.99f) background.compositeOver(behind) else background
+    return if (effective.luminance() > 0.50f) Color(0xFF141416) else Color.White
+}
 
 @Composable
 fun HyperionTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
     val settings by AppPreferences.settings.collectAsState()
     val frosted = settings.frostedGlassEnabled
     val pureLiquidGlass = settings.liquidGlassEnabled && !frosted
@@ -70,8 +77,29 @@ fun HyperionTheme(content: @Composable () -> Unit) {
 
     // Background follows Theme Mode & AMOLED Black across ALL modes (visible when no wallpaper is selected)
     val amoledBg = isDark && settings.amoledEnabled
-    // Pure Liquid Glass keeps options/tabs untinted; text follows wallpaper (light on dimmed wall) or background
-    val uiIsDark = if (pureLiquidGlass && settings.activeWallpaperFile != null) true else isDark
+    // Adapt text ink to actual dimmed wallpaper luminance when background shows directly through glass
+    val activeWall = settings.activeWallpaperFile
+    val wallLum by produceState(
+        initialValue = activeWall?.let { WallpaperRepository.peekWallpaperLuminance(it) },
+        key1 = activeWall,
+    ) {
+        value = if (activeWall != null) {
+            WallpaperRepository.getWallpaperLuminance(context, activeWall)
+        } else {
+            null
+        }
+    }
+    val effectiveWallIsDark = if (activeWall != null && wallLum != null) {
+        val effLum = wallLum!! * (1f - settings.wallpaperDim.coerceIn(0f, 0.90f))
+        effLum <= 0.46f
+    } else {
+        isDark
+    }
+    val uiIsDark = when {
+        pureLiquidGlass && activeWall != null -> effectiveWallIsDark
+        frosted && activeWall != null && settings.frostedTintAlpha < 0.35f -> effectiveWallIsDark
+        else -> isDark
+    }
     val base = if (uiIsDark) DarkGlassColors else LightGlassColors
     // AMOLED only affects options/tabs in plain Miuix (never in Liquid Glass or Frosted Glass)
     val amoledControls = !settings.liquidGlassEnabled && !frosted && amoledBg

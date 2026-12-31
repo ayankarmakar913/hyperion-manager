@@ -21,6 +21,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
+import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionOverscrollPx
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -201,12 +203,16 @@ fun LiquidApplePullToRefresh(
             )
         },
         content = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationY = contentShiftY + upOverscroll.floatValue },
-                content = content,
-            )
+            CompositionLocalProvider(
+                LocalHyperionOverscrollPx provides { contentShiftY + upOverscroll.floatValue },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationY = contentShiftY + upOverscroll.floatValue },
+                    content = content,
+                )
+            }
         },
     )
 }

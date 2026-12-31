@@ -62,14 +62,26 @@ import io.github.ayankarmakar913.hyperion.ui.glass.performClickHaptic
 import io.github.ayankarmakar913.hyperion.ui.glass.playClickSound
 import io.github.ayankarmakar913.hyperion.ui.theme.contrastOn
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun colorToHex(color: Color): String {
-    val rgb = color.toArgb() and 0xFFFFFF
-    return String.format(Locale.US, "#%06X", rgb)
+    val argb = color.toArgb()
+    val a = (argb ushr 24) and 0xFF
+    val rgb = argb and 0xFFFFFF
+    return if (a >= 255) {
+        String.format(Locale.US, "#%06X", rgb)
+    } else {
+        String.format(Locale.US, "#%08X", argb)
+    }
 }
 
-private fun hsvToColor(h: Float, s: Float, v: Float): Color =
-    Color(AndroidColor.HSVToColor(floatArrayOf(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
+private fun hsvToColor(h: Float, s: Float, v: Float, a: Float = 1f): Color =
+    Color(
+        AndroidColor.HSVToColor(
+            (a.coerceIn(0f, 1f) * 255f).roundToInt(),
+            floatArrayOf(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), v.coerceIn(0f, 1f)),
+        ),
+    )
 
 private fun colorToHsvArray(color: Color): FloatArray {
     val out = FloatArray(3)
@@ -159,6 +171,7 @@ internal fun HyperionColorPickerDialog(
     var hue by remember { mutableFloatStateOf(startHsv[0]) }
     var sat by remember { mutableFloatStateOf(startHsv[1]) }
     var value by remember { mutableFloatStateOf(startHsv[2]) }
+    var alpha by remember { mutableFloatStateOf(startColor.alpha) }
     var hexDraft by remember { mutableStateOf(colorToHex(startColor)) }
     var closing by remember { mutableStateOf(false) }
     var pickerTab by remember {
@@ -167,7 +180,8 @@ internal fun HyperionColorPickerDialog(
         )
     }
 
-    val previewColor = remember(hue, sat, value) { hsvToColor(hue, sat, value) }
+    val previewColor = remember(hue, sat, value, alpha) { hsvToColor(hue, sat, value, alpha) }
+    val opaquePreviewColor = remember(hue, sat, value) { hsvToColor(hue, sat, value, 1f) }
     val previewHex = remember(previewColor) { colorToHex(previewColor) }
     val pureHueColor = remember(hue) { hsvToColor(hue, 1f, 1f) }
     val padShape = remember { RoundedRectangle(16.dp) }
@@ -191,6 +205,7 @@ internal fun HyperionColorPickerDialog(
             hue = hsv[0]
             sat = hsv[1]
             value = hsv[2]
+            alpha = c.alpha
         }
     }
 
@@ -232,7 +247,7 @@ internal fun HyperionColorPickerDialog(
             ) {
                 BasicText(
                     text = applyLabel,
-                    style = TextStyle(contrastOn(previewColor), 14.sp, FontWeight.SemiBold),
+                    style = TextStyle(contrastOn(previewColor, colors.background), 14.sp, FontWeight.SemiBold),
                 )
             }
         },
@@ -391,7 +406,7 @@ internal fun HyperionColorPickerDialog(
                             detectTapGestures { pos ->
                                 sat = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                                 value = (1f - pos.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value, alpha))
                             }
                         }
                         .pointerInput(Unit) {
@@ -399,7 +414,7 @@ internal fun HyperionColorPickerDialog(
                                 change.consume()
                                 sat = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                                 value = (1f - change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value, alpha))
                             }
                         },
                 ) {
@@ -451,14 +466,14 @@ internal fun HyperionColorPickerDialog(
                         .pointerInput(Unit) {
                             detectTapGestures { pos ->
                                 hue = ((pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
-                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value, alpha))
                             }
                         }
                         .pointerInput(Unit) {
                             detectDragGestures { change, _ ->
                                 change.consume()
                                 hue = ((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
-                                hexDraft = colorToHex(hsvToColor(hue, sat, value))
+                                hexDraft = colorToHex(hsvToColor(hue, sat, value, alpha))
                             }
                         },
                 ) {
@@ -491,11 +506,11 @@ internal fun HyperionColorPickerDialog(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Paste / edit HEX code directly
+                // Paste / edit HEX code directly (#RRGGBB or #AARRGGBB)
                 HyperionTextField(
                     value = hexDraft,
                     onValueChange = { raw ->
-                        val cleaned = raw.trim().uppercase(Locale.US).take(7)
+                        val cleaned = raw.trim().uppercase(Locale.US).take(9)
                         hexDraft = cleaned
                         if (normalizeHexOrEmpty(cleaned).isNotEmpty()) {
                             applyHexToHsv(cleaned)
@@ -504,6 +519,92 @@ internal fun HyperionColorPickerDialog(
                     placeholder = hexPlaceholder,
                     monospace = true,
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Transparency / Opacity slider bar (available on both Presets & Custom tabs)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = "Opacity",
+                style = TextStyle(colors.contentSecondary, 12.sp, FontWeight.Medium),
+            )
+            BasicText(
+                text = "${(alpha * 100f).roundToInt()}%",
+                style = TextStyle(colors.content, 12.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+                .clip(CircleShape)
+                .border(
+                    width = 0.75.dp,
+                    color = if (colors.isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.22f),
+                    shape = CircleShape,
+                )
+                .pointerInput(Unit) {
+                    detectTapGestures { pos ->
+                        alpha = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        hexDraft = colorToHex(hsvToColor(hue, sat, value, alpha))
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        alpha = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        hexDraft = colorToHex(hsvToColor(hue, sat, value, alpha))
+                    }
+                },
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val cell = size.height / 3f
+                val lightCell = if (colors.isLight) Color(0xFFFFFFFF) else Color(0xFF3A3A40)
+                val darkCell = if (colors.isLight) Color(0xFFD5D5DC) else Color(0xFF232328)
+                val cols = (size.width / cell).toInt() + 1
+                val rows = 3
+                for (r in 0 until rows) {
+                    for (c in 0 until cols) {
+                        drawRect(
+                            color = if ((r + c) % 2 == 0) lightCell else darkCell,
+                            topLeft = Offset(c * cell, r * cell),
+                            size = androidx.compose.ui.geometry.Size(cell, cell),
+                        )
+                    }
+                }
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(opaquePreviewColor.copy(alpha = 0f), opaquePreviewColor)),
+                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                )
+                val ax = (alpha * size.width).coerceIn(
+                    size.height / 2f,
+                    (size.width - size.height / 2f).coerceAtLeast(size.height / 2f),
+                )
+                val ay = size.height / 2f
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.35f),
+                    radius = size.height * 0.44f,
+                    center = Offset(ax, ay),
+                    style = Stroke(width = 3.dp.toPx()),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = size.height * 0.40f,
+                    center = Offset(ax, ay),
+                    style = Stroke(width = 2.4.dp.toPx()),
+                )
+                drawCircle(
+                    color = previewColor,
+                    radius = size.height * 0.28f,
+                    center = Offset(ax, ay),
                 )
             }
         }

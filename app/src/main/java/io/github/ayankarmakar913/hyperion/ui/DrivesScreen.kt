@@ -21,12 +21,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -171,21 +170,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HyperionSectionTitle(strings.sectionSettings)
-                    HyperionIconButton(onClick = { refresh() }) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = strings.refresh,
-                            tint = colors.content,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                HyperionSectionTitle(strings.sectionSettings)
             }
 
             // 1. Settings Card: Hyperion Auto-Mount
@@ -374,7 +359,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Cloud,
+                            imageVector = Icons.Rounded.Cloud,
                             contentDescription = null,
                             tint = colors.accent,
                             modifier = Modifier.size(19.dp),
@@ -402,7 +387,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Cloud,
+                            imageVector = Icons.Rounded.Cloud,
                             contentDescription = null,
                             tint = colors.accent,
                             modifier = Modifier.size(19.dp),
@@ -575,7 +560,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
                                 tint = contrastOn(colors.button),
                                 modifier = Modifier.size(18.dp),
@@ -614,7 +599,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Build,
+                            imageVector = Icons.Rounded.Build,
                             contentDescription = null,
                             tint = colors.content,
                             modifier = Modifier.size(16.dp),
@@ -702,7 +687,7 @@ fun DrivesScreen(topClearance: Dp = 84.dp) {
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteForever,
+                        imageVector = Icons.Rounded.DeleteForever,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),

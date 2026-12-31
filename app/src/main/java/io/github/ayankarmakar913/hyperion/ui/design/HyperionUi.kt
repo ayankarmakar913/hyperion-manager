@@ -48,7 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -287,7 +287,9 @@ fun HyperionCollapsibleCard(
         targetValue = if (expanded) 180f else 0f,
         label = "card_chevron",
     )
-    HyperionCard(modifier = modifier.animateContentSize()) {
+    // Keep animateContentSize on inner container (NOT on the drawBackdrop card) to avoid 1-frame backdrop flicker
+    HyperionCard(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -323,7 +325,7 @@ fun HyperionCollapsibleCard(
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = Icons.Filled.ExpandMore,
+                imageVector = Icons.Rounded.ExpandMore,
                 contentDescription = if (expanded) "Collapse" else "Expand",
                 tint = colors.contentSecondary,
                 modifier = Modifier
@@ -342,6 +344,7 @@ fun HyperionCollapsibleCard(
                     .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
                 content = content,
             )
+        }
         }
     }
 }
@@ -465,6 +468,7 @@ fun HyperionElasticColumn(
                     scrollState = scrollState,
                     topPadding = contentPadding.calculateTopPadding(),
                     bottomPadding = contentPadding.calculateBottomPadding(),
+                    overscrollProvider = { offsetPx.floatValue },
                 ),
         )
     }
@@ -1477,12 +1481,16 @@ fun HyperionPullToRefresh(
         val ringColor = if (colors.isLight) colors.content.copy(alpha = 0.82f) else colors.content.copy(alpha = 0.90f)
 
         Box(modifier = modifier.fillMaxSize().nestedScroll(nestedScroll)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationY = curPull + upOverscroll.floatValue },
-                content = content,
-            )
+            CompositionLocalProvider(
+                LocalHyperionOverscrollPx provides { pullOffset.floatValue + upOverscroll.floatValue },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationY = curPull + upOverscroll.floatValue },
+                    content = content,
+                )
+            }
             if (showIndicator) {
                 Box(
                     modifier = Modifier
@@ -1952,7 +1960,7 @@ fun HyperionDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 380.dp)
-                                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 18.dp)
+                                    .hyperionVerticalScrollbar(dlgScrollState, topPadding = 2.dp, bottomPadding = 18.dp, endMargin = (-14).dp)
                                     .verticalScroll(dlgScrollState)
                                     .padding(bottom = 18.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
