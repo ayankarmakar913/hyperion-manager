@@ -60,11 +60,16 @@ jobs:
           EXTRA_ARGS=""
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER="${GITHUB_REF_NAME#v}"
-            EXTRA_ARGS="-PappVersionName=${VER} -PappVersionCode=${GITHUB_RUN_NUMBER}"
+            if [[ "${GITHUB_REF_NAME}" == v0.* || "${GITHUB_REF_NAME}" == *-* ]]; then
+              IS_PRE="true"
+            else
+              IS_PRE="false"
+            fi
+            EXTRA_ARGS="-PappVersionName=${VER} -PappVersionCode=${GITHUB_RUN_NUMBER} -PisPrerelease=${IS_PRE}"
             sed -i "s/^version=.*/version=v${VER}/" magisk-module/module.prop
             sed -i "s/^versionCode=.*/versionCode=${GITHUB_RUN_NUMBER}/" magisk-module/module.prop
           else
-            EXTRA_ARGS="-PappVersionCode=${GITHUB_RUN_NUMBER}"
+            EXTRA_ARGS="-PappVersionCode=${GITHUB_RUN_NUMBER} -PisPrerelease=false"
           fi
 
           # 1. Build Standalone APK

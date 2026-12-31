@@ -14,6 +14,8 @@ android {
         targetSdk = 35
         versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
         versionName = (project.findProperty("appVersionName") as String?) ?: "1.0.0"
+        val isPrerelease = (project.findProperty("isPrerelease") as String?)?.toBoolean() ?: false
+        buildConfigField("boolean", "IS_PRERELEASE", isPrerelease.toString())
     }
 
     val keystorePath = System.getenv("KEYSTORE_PATH")

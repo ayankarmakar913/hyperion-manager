@@ -1313,11 +1313,10 @@ private fun SelectedWallpapersActionPill(
     val hapticsEnabled = settings.hapticsEnabled
     val soundEnabled = settings.touchSoundsEnabled
 
-    // Opposite polarity when Liquid + Frosted are both enabled:
-    //  - Pure Liquid Glass: outer bar = liquid glass, inner pills = frosted
-    //  - Liquid + Frosted:  outer bar = frosted,      inner pills = liquid glass
+    // Frosted Glass mode renders BOTH the outer bar and inner buttons frosted.
+    // Pure Liquid Glass renders the outer bar liquid glass and inner buttons frosted.
+    // Plain Miuix renders solid surfaces with no button borders.
     val barIsLiquid = glassEnabled && !frosted
-    val pillsAreLiquid = glassEnabled && frosted
 
     Row(
         modifier = modifier
@@ -1416,34 +1415,8 @@ private fun SelectedWallpapersActionPill(
             colors.red.copy(alpha = 0.14f)
         }
 
-        val selectAllMod = when {
-            pillsAreLiquid -> Modifier
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        vibrancy()
-                        if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
-                            colorControls(
-                                brightness = settings.glassBrightness,
-                                saturation = settings.glassSaturation,
-                            )
-                        }
-                        if (settings.glassBlurDp > 0.1f) blur(settings.glassBlurDp.dp.toPx())
-                        if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
-                            lens(
-                                settings.glassLensHeightDp.dp.toPx(),
-                                (settings.glassLensAmountDp * 0.75f).dp.toPx(),
-                                depthEffect = settings.glassDepthEffect,
-                                chromaticAberration = settings.glassChromaticAberration,
-                            )
-                        }
-                    },
-                    highlight = { Highlight.Default },
-                    onDrawSurface = {},
-                )
-                .border(0.75.dp, pillBtnBorder, Capsule())
-            glassEnabled || frosted -> Modifier
+        val selectAllMod = if (glassEnabled || frosted) {
+            Modifier
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
@@ -1461,40 +1434,14 @@ private fun SelectedWallpapersActionPill(
                     onDrawSurface = { drawRect(pillBtnFill) },
                 )
                 .border(0.75.dp, pillBtnBorder, Capsule())
-            else -> Modifier
+        } else {
+            Modifier
                 .clip(Capsule())
                 .background(pillBtnFill, Capsule())
-                .border(0.75.dp, pillBtnBorder, Capsule())
         }
 
-        val deleteMod = when {
-            pillsAreLiquid -> Modifier
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        vibrancy()
-                        if (settings.glassBrightness != 0f || settings.glassSaturation != 1f) {
-                            colorControls(
-                                brightness = settings.glassBrightness,
-                                saturation = settings.glassSaturation,
-                            )
-                        }
-                        if (settings.glassBlurDp > 0.1f) blur(settings.glassBlurDp.dp.toPx())
-                        if (settings.glassLensHeightDp > 0.1f && settings.glassLensAmountDp > 0.1f) {
-                            lens(
-                                settings.glassLensHeightDp.dp.toPx(),
-                                (settings.glassLensAmountDp * 0.75f).dp.toPx(),
-                                depthEffect = settings.glassDepthEffect,
-                                chromaticAberration = settings.glassChromaticAberration,
-                            )
-                        }
-                    },
-                    highlight = { Highlight.Default },
-                    onDrawSurface = { drawRect(colors.red.copy(alpha = 0.12f * deleteAlpha)) },
-                )
-                .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
-            glassEnabled || frosted -> Modifier
+        val deleteMod = if (glassEnabled || frosted) {
+            Modifier
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
@@ -1512,10 +1459,10 @@ private fun SelectedWallpapersActionPill(
                     onDrawSurface = { drawRect(deleteFill) },
                 )
                 .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
-            else -> Modifier
+        } else {
+            Modifier
                 .clip(Capsule())
                 .background(deleteFill, Capsule())
-                .border(0.75.dp, colors.red.copy(alpha = 0.42f * deleteAlpha), Capsule())
         }
 
         // Static pill buttons (no drag, no X button)

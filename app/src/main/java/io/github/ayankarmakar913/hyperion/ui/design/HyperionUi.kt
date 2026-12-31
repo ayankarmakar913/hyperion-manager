@@ -1485,6 +1485,7 @@ fun HyperionPullToRefresh(
                 LocalHyperionOverscrollPx provides {
                     if (upOverscroll.floatValue < -0.5f) upOverscroll.floatValue else pullOffset.floatValue
                 },
+                LocalHyperionContentShiftPx provides { pullOffset.floatValue + upOverscroll.floatValue },
             ) {
                 Box(
                     modifier = Modifier

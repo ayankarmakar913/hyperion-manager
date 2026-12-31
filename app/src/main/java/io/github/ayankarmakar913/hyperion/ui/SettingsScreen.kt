@@ -446,9 +446,11 @@ fun SettingsScreen(
         }
 
         // 3. Tools & Updates (collapsed by default)
+        val channelLabel = if (BuildConfig.IS_PRERELEASE) "Beta" else "Stable"
+        val channelColor = if (BuildConfig.IS_PRERELEASE) colors.amber else colors.green
         HyperionCollapsibleCard(
             title = s.sectionToolsUpdates,
-            subtitle = "v${BuildConfig.VERSION_NAME} • Updates, diagnostics & reset",
+            subtitle = "v${BuildConfig.VERSION_NAME} • $channelLabel • Updates, diagnostics & reset",
             initiallyExpanded = false,
             stateKey = "settings_tools_updates",
         ) {
@@ -459,6 +461,21 @@ fun SettingsScreen(
                 tint = colors.activeTab,
                 busy = checkingUpdate,
                 horizontalPadding = 0.dp,
+                trailing = {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(channelColor.copy(alpha = 0.16f), CircleShape)
+                            .border(0.75.dp, channelColor.copy(alpha = 0.40f), CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        BasicText(
+                            text = channelLabel,
+                            style = TextStyle(channelColor, 10.5.sp, FontWeight.SemiBold),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                },
                 onClick = {
                     if (checkingUpdate) return@ActionRow
                     checkingUpdate = true
@@ -523,7 +540,7 @@ fun SettingsScreen(
         HyperionSectionTitle(s.sectionAbout)
         HyperionCard {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                HyperionInfoRow(s.version, "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                HyperionInfoRow(s.version, "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • $channelLabel")
                 HyperionInfoRow(s.developer, "Zed On")
                 HyperionInfoRow(s.license, "MIT License")
             }
@@ -729,6 +746,7 @@ private fun ActionRow(
     tint: Color,
     busy: Boolean,
     horizontalPadding: Dp = 18.dp,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = LocalHyperionColors.current
@@ -773,6 +791,7 @@ private fun ActionRow(
                 style = TextStyle(colors.contentSecondary, 11.5.sp),
             )
         }
+        if (trailing != null) trailing()
         if (busy) {
             HyperionSpinner(size = 18.dp, strokeWidth = 2.dp, color = tint)
         } else {

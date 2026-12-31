@@ -43,6 +43,9 @@ private const val SCROLLBAR_IDLE_MS = 1100L
 /** Live vertical overscroll offset in px (> 0 pulled down past top, < 0 pulled up past bottom). */
 val LocalHyperionOverscrollPx = compositionLocalOf<() -> Float> { { 0f } }
 
+/** Live parent container vertical shift in px (pull-to-refresh / overscroll translation) to keep scrollbars viewport-pinned. */
+val LocalHyperionContentShiftPx = compositionLocalOf<() -> Float> { { 0f } }
+
 /** Lightweight non-translating rubber-band overscroll state for compressing scrollbars in dialogs. */
 @Composable
 fun rememberScrollbarOverscroll(maxPxDp: Dp = 96.dp): Pair<() -> Float, NestedScrollConnection> {
@@ -120,6 +123,7 @@ fun Modifier.hyperionVerticalScrollbar(
 ): Modifier = composed {
     val colors = LocalHyperionColors.current
     val resolvedOverscroll = overscrollProvider ?: LocalHyperionOverscrollPx.current
+    val cancelShiftProvider = LocalHyperionContentShiftPx.current
     var visible by remember { mutableStateOf(false) }
 
     LaunchedEffect(scrollState, resolvedOverscroll) {
@@ -186,12 +190,13 @@ fun Modifier.hyperionVerticalScrollbar(
                 thumbY = topPx + (trackHeight - baseThumbHeight) * ratio
             }
         }
+        val cancelShiftY = if (overscrollProvider != null) 0f else -cancelShiftProvider()
         val thumbX = size.width - barWidthPx - endMarginPx
         val r = barWidthPx / 2f
 
         drawRoundRect(
             color = thumbColor.copy(alpha = thumbColor.alpha * alpha),
-            topLeft = Offset(thumbX, thumbY),
+            topLeft = Offset(thumbX, thumbY + cancelShiftY),
             size = Size(barWidthPx, thumbHeight),
             cornerRadius = CornerRadius(r, r),
         )
@@ -213,6 +218,7 @@ fun Modifier.hyperionLazyScrollbar(
 ): Modifier = composed {
     val colors = LocalHyperionColors.current
     val resolvedOverscroll = overscrollProvider ?: LocalHyperionOverscrollPx.current
+    val cancelShiftProvider = LocalHyperionContentShiftPx.current
     var visible by remember { mutableStateOf(false) }
 
     LaunchedEffect(listState, resolvedOverscroll) {
@@ -292,12 +298,13 @@ fun Modifier.hyperionLazyScrollbar(
                 thumbY = topPx + (trackHeight - baseThumbHeight) * ratio
             }
         }
+        val cancelShiftY = if (overscrollProvider != null) 0f else -cancelShiftProvider()
         val thumbX = size.width - barWidthPx - endMarginPx
         val r = barWidthPx / 2f
 
         drawRoundRect(
             color = thumbColor.copy(alpha = thumbColor.alpha * alpha),
-            topLeft = Offset(thumbX, thumbY),
+            topLeft = Offset(thumbX, thumbY + cancelShiftY),
             size = Size(barWidthPx, thumbHeight),
             cornerRadius = CornerRadius(r, r),
         )

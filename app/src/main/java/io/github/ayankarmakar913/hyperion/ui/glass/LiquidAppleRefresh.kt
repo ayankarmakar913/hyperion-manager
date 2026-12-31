@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
+import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionContentShiftPx
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionOverscrollPx
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -207,6 +208,7 @@ fun LiquidApplePullToRefresh(
                 LocalHyperionOverscrollPx provides {
                     if (upOverscroll.floatValue < -0.5f) upOverscroll.floatValue else contentShiftY
                 },
+                LocalHyperionContentShiftPx provides { contentShiftY + upOverscroll.floatValue },
             ) {
                 Box(
                     modifier = Modifier
