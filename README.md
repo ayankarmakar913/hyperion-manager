@@ -44,18 +44,41 @@ Resolution order:
 2. `/data/data/com.termux/files/usr/bin/cryptsetup` (fallback if using app without module)
 3. `cryptsetup` in `PATH`
 
-### Termux TUI (`tui/`)
+### Termux TUI — Bubble Tea (`tui-go/`)
 
-Kept in sync with **Hyperion Manager** in this same repository (`tui/hyperion_ctl.py`). Install as your regular non-root Termux user:
+A native Go Termux TUI built with [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Lip Gloss](https://github.com/charmbracelet/lipgloss), and [Bubbles](https://github.com/charmbracelet/bubbles), offering all 5 tabs (`Home`, `Drives`, `USB HID`, `Diagnostics`, `Settings`) with keyboard and mouse/touch support. It shares `/data/adb/hyperion-ctl/state.json` with **Hyperion Manager**.
+
+Install as your regular non-root Termux user:
+
+```bash
+pkg update && pkg install curl tar golang
+curl -fsSL https://raw.githubusercontent.com/ayankarmakar913/hyperion-manager/main/tui-go/install.sh | bash
+```
+
+Optional filesystem / LUKS2 helpers (the installer reports any missing ones):
+
+```bash
+pkg install ntfs-3g exfatprogs dosfstools e2fsprogs util-linux cifs-utils cryptsetup
+```
+
+Run and CLI options:
+
+```bash
+hyperion-ctl                 # Launch TUI (Home tab)
+hyperion-ctl --tab drives    # Start on home|drives|hid|diag|settings
+hyperion-ctl --no-mouse      # Disable mouse/touch events
+hyperion-ctl --export-diag   # Export full diagnostics ZIP and exit
+hyperion-ctl --version       # Show version
+```
+
+Keybindings: `1`–`5` / `Tab` / `←` `→` switch tabs · `↑` `↓` / `j` `k` move & scroll · `Enter` / `Space` toggle or open · `d` drive details/format · `x` remove SAF root · `/` filter kernel config flags · `m` missing/OFF only · `r` refresh & re-check root · `Esc` close modal · `q` quit.
+
+### Legacy Python Termux TUI (`tui/`)
+
+The previous curses-based Python TUI (`tui/hyperion_ctl.py`) remains available:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ayankarmakar913/hyperion-manager/main/tui/install-tui.sh | bash
-```
-
-Run with:
-
-```bash
-hyperion-ctl
 ```
 
 ## Signing & Builds
