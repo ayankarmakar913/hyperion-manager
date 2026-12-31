@@ -151,16 +151,17 @@ internal fun HyperionColorPickerDialog(
     val hapticsEnabled = LocalHapticsEnabled.current
     val touchSoundsEnabled = LocalTouchSoundsEnabled.current
 
-    val startColor = remember(initialHex, defaultHex) {
+    val startColor = remember {
         parseHexColor(initialHex, parseHexColor(defaultHex, colors.accent))
     }
-    val startHsv = remember(startColor) { colorToHsvArray(startColor) }
+    val startHsv = remember { colorToHsvArray(startColor) }
 
-    var hue by remember(initialHex) { mutableFloatStateOf(startHsv[0]) }
-    var sat by remember(initialHex) { mutableFloatStateOf(startHsv[1]) }
-    var value by remember(initialHex) { mutableFloatStateOf(startHsv[2]) }
-    var hexDraft by remember(initialHex) { mutableStateOf(colorToHex(startColor)) }
-    var pickerTab by remember(initialHex) {
+    var hue by remember { mutableFloatStateOf(startHsv[0]) }
+    var sat by remember { mutableFloatStateOf(startHsv[1]) }
+    var value by remember { mutableFloatStateOf(startHsv[2]) }
+    var hexDraft by remember { mutableStateOf(colorToHex(startColor)) }
+    var closing by remember { mutableStateOf(false) }
+    var pickerTab by remember {
         mutableIntStateOf(
             if (HYPERION_COLOR_SWATCHES.any { it.hex.equals(colorToHex(startColor), ignoreCase = true) }) 0 else 1,
         )
@@ -195,10 +196,20 @@ internal fun HyperionColorPickerDialog(
 
     HyperionDialog(
         title = title,
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!closing) {
+                closing = true
+                onDismiss()
+            }
+        },
         actions = { dlgBackdrop ->
             HyperionButton(
-                onClick = onDismiss,
+                onClick = {
+                    if (!closing) {
+                        closing = true
+                        onDismiss()
+                    }
+                },
                 backdrop = dlgBackdrop,
                 modifier = Modifier.weight(1f),
             ) {
@@ -209,8 +220,11 @@ internal fun HyperionColorPickerDialog(
             }
             HyperionButton(
                 onClick = {
-                    val normalized = normalizeHexOrEmpty(hexDraft).ifEmpty { previewHex }
-                    onApply(normalized)
+                    if (!closing) {
+                        closing = true
+                        val normalized = normalizeHexOrEmpty(hexDraft).ifEmpty { previewHex }
+                        onApply(normalized)
+                    }
                 },
                 backdrop = dlgBackdrop,
                 tint = previewColor,
@@ -265,21 +279,24 @@ internal fun HyperionColorPickerDialog(
                     ),
                 )
             }
-            if (!previewHex.equals(defaultHex, ignoreCase = true)) {
-                BasicText(
-                    text = defaultLabel,
-                    style = TextStyle(colors.accent, 13.sp, FontWeight.SemiBold),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable {
-                            performClickHaptic(view, hapticsEnabled)
-                            playClickSound(view, touchSoundsEnabled)
-                            hexDraft = defaultHex.uppercase(Locale.US)
-                            applyHexToHsv(defaultHex)
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
+            val showDefault = !previewHex.equals(defaultHex, ignoreCase = true)
+            BasicText(
+                text = defaultLabel,
+                style = TextStyle(
+                    color = colors.accent.copy(alpha = if (showDefault) 1f else 0f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = showDefault && !closing) {
+                        performClickHaptic(view, hapticsEnabled)
+                        playClickSound(view, touchSoundsEnabled)
+                        hexDraft = defaultHex.uppercase(Locale.US)
+                        applyHexToHsv(defaultHex)
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
 
         Spacer(Modifier.height(6.dp))

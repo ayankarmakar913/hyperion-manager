@@ -3,6 +3,7 @@ package io.github.ayankarmakar913.hyperion
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -86,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.util.fastCoerceAtMost
@@ -238,9 +240,11 @@ private fun HyperionRootGate() {
     val amoled = LocalAmoledEnabled.current
     val view = LocalView.current
 
-    // Sync system bar icon contrast and per-window touch sound state (never modifies system settings)
-    SideEffect {
-        val window = (view.context as? Activity)?.window ?: return@SideEffect
+    // Sync window background, system bar icon contrast, and touch sound flag ONLY when values change
+    // (avoid running window flag updates on every recomposition/touch which caused 1-frame wake/resume flickers)
+    LaunchedEffect(colors.isLight, colors.background, settings.touchSoundsEnabled) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        window.setBackgroundDrawable(ColorDrawable(colors.background.toArgb()))
         val controller = WindowCompat.getInsetsController(window, view)
         controller.isAppearanceLightStatusBars = colors.isLight
         controller.isAppearanceLightNavigationBars = colors.isLight
@@ -500,10 +504,22 @@ private fun HyperionRootGate() {
                         onlineLoadingItems = onlineLoadingItems,
                         onlineError = onlineError,
                         onRefreshOnline = { loadOnlineGallery() },
-                        onOpenTheme = { showTheme = true },
-                        onOpenGlassSettings = { showGlassSettings = true },
-                        onOpenOnlineWallpapers = { showOnlineWallpapers = true },
-                        onOpenSelectedWallpapers = { showSelectedWallpapers = true },
+                        onOpenTheme = {
+                            if (showSettings && !showTheme && !showGlassSettings) showTheme = true
+                        },
+                        onOpenGlassSettings = {
+                            if (showSettings && !showTheme && !showGlassSettings) showGlassSettings = true
+                        },
+                        onOpenOnlineWallpapers = {
+                            if (showTheme && !showOnlineWallpapers && !showSelectedWallpapers) {
+                                showOnlineWallpapers = true
+                            }
+                        },
+                        onOpenSelectedWallpapers = {
+                            if (showTheme && !showOnlineWallpapers && !showSelectedWallpapers) {
+                                showSelectedWallpapers = true
+                            }
+                        },
                         selectedWpSelectionMode = selectedWpSelectionMode,
                         selectedWpFiles = selectedWpFiles,
                         selectedWpConfirmRemove = selectedWpConfirmRemove,
@@ -658,7 +674,11 @@ private fun HyperionRootGate() {
                             }
                             if (!showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
                                 HyperionIconButton(
-                                    onClick = { showSettings = true },
+                                    onClick = {
+                                        if (!showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
+                                            showSettings = true
+                                        }
+                                    },
                                     size = 36.dp,
                                     enabled = chromeState.barsVisible,
                                 ) {
@@ -893,9 +913,11 @@ private fun HyperionRootGate() {
                             if (!showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
                                 MiuixIconButton(
                                     onClick = {
-                                        performClickHaptic(view, settings.hapticsEnabled)
-                                        playClickSound(view, settings.touchSoundsEnabled)
-                                        showSettings = true
+                                        if (!showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
+                                            performClickHaptic(view, settings.hapticsEnabled)
+                                            playClickSound(view, settings.touchSoundsEnabled)
+                                            showSettings = true
+                                        }
                                     },
                                     enabled = chromeState.barsVisible,
                                     backgroundColor = iconBtnBg,

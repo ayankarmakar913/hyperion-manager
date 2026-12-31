@@ -158,7 +158,7 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.EN,
     val hapticsEnabled: Boolean = true,
     val touchSoundsEnabled: Boolean = true,
-    val predictiveBackEnabled: Boolean = true,
+    val predictiveBackEnabled: Boolean = false,
     val toggleColorHex: String = DEFAULT_TOGGLE_COLOR_HEX,
     val buttonColorHex: String = DEFAULT_BUTTON_COLOR_HEX,
     val accentColorHex: String = DEFAULT_ACCENT_COLOR_HEX,
@@ -300,7 +300,7 @@ object AppPreferences {
             language = AppLanguage.fromCode(sp.getString(KEY_LANGUAGE, AppLanguage.EN.code)),
             hapticsEnabled = sp.getBoolean(KEY_HAPTICS, true),
             touchSoundsEnabled = sp.getBoolean(KEY_TOUCH_SOUNDS, true),
-            predictiveBackEnabled = sp.getBoolean(KEY_PREDICTIVE_BACK, true),
+            predictiveBackEnabled = sp.getBoolean(KEY_PREDICTIVE_BACK, false),
             toggleColorHex = sp.getString(KEY_TOGGLE_COLOR, DEFAULT_TOGGLE_COLOR_HEX)
                 .orEmpty().ifBlank { DEFAULT_TOGGLE_COLOR_HEX },
             buttonColorHex = (sp.getString(KEY_BUTTON_COLOR, null)

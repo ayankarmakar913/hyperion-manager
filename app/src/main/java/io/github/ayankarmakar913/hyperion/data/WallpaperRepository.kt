@@ -694,6 +694,12 @@ object WallpaperRepository {
         img
     }
 
+    /** Synchronous cache lookup so background composables never flash blank on resume/re-entry. */
+    fun peekCachedWallpaperBitmap(fileName: String, blurDp: Float): ImageBitmap? {
+        val blurKey = blurDp.coerceIn(0f, 30f).roundToInt()
+        return fullCache.get("$fileName:$blurKey")
+    }
+
     suspend fun loadWallpaperBitmap(
         context: Context,
         fileName: String,

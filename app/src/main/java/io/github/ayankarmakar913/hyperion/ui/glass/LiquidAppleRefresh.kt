@@ -73,7 +73,7 @@ fun LiquidApplePullToRefresh(
     val pullFraction = state.distanceFraction.coerceIn(0f, 1.5f)
     val dragShiftPx = with(density) { 58.dp.toPx() }
     val restingShiftPx = with(density) { 56.dp.toPx() }
-    val maxUpStretchPx = with(density) { 120.dp.toPx() }
+    val maxUpStretchPx = with(density) { 165.dp.toPx() }
     val upHapticThresholdPx = with(density) { 26.dp.toPx() }
     val upOverscroll = remember { mutableFloatStateOf(0f) }
     var upSpringJob by remember { mutableStateOf<Job?>(null) }
@@ -81,18 +81,33 @@ fun LiquidApplePullToRefresh(
 
     val upElasticConnection = remember(scope, maxUpStretchPx, upHapticThresholdPx) {
         var upEdgeHapticFired = false
-        val resistance = 0.42f
+        var rawUpDrag = 0f
+        val resistance = 0.52f
+        fun rubberBandNeg(rawNeg: Float): Float {
+            if (rawNeg >= 0f) return 0f
+            val a = (-rawNeg) * resistance
+            return -(maxUpStretchPx * (1f - 1f / (1f + a / maxUpStretchPx)))
+        }
+        fun inverseRubberBandNeg(offNeg: Float): Float {
+            if (offNeg >= 0f) return 0f
+            val a = (-offNeg).coerceAtMost(maxUpStretchPx * 0.995f)
+            return -(maxUpStretchPx * (a / (maxUpStretchPx - a)) / resistance)
+        }
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
                 val cur = upOverscroll.floatValue
                 if (cur < 0f && available.y > 0f) {
                     upSpringJob?.cancel()
-                    val next = (cur + available.y * resistance).coerceAtMost(0f)
-                    val consumedY = (next - cur) / resistance
-                    if (next == 0f) upEdgeHapticFired = false
+                    if (rawUpDrag == 0f) rawUpDrag = inverseRubberBandNeg(cur)
+                    rawUpDrag = (rawUpDrag + available.y).coerceAtMost(0f)
+                    val next = rubberBandNeg(rawUpDrag)
+                    if (next == 0f) {
+                        rawUpDrag = 0f
+                        upEdgeHapticFired = false
+                    }
                     upOverscroll.floatValue = next
-                    return Offset(0f, consumedY)
+                    return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
@@ -104,7 +119,11 @@ fun LiquidApplePullToRefresh(
             ): Offset {
                 if (source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
                 upSpringJob?.cancel()
-                val next = (upOverscroll.floatValue + available.y * resistance).coerceIn(-maxUpStretchPx, 0f)
+                if (rawUpDrag == 0f && upOverscroll.floatValue < 0f) {
+                    rawUpDrag = inverseRubberBandNeg(upOverscroll.floatValue)
+                }
+                rawUpDrag += available.y
+                val next = rubberBandNeg(rawUpDrag)
                 if (!upEdgeHapticFired && abs(next) >= upHapticThresholdPx) {
                     upEdgeHapticFired = true
                     performEdgeHaptic(view, curHaptics)
@@ -115,6 +134,7 @@ fun LiquidApplePullToRefresh(
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 upEdgeHapticFired = false
+                rawUpDrag = 0f
                 val start = upOverscroll.floatValue
                 if (start != 0f) {
                     upSpringJob?.cancel()

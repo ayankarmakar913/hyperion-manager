@@ -203,8 +203,10 @@ fun LiquidOverlayHost(
 ) {
     if (controller.entries.isNotEmpty()) {
         Box(modifier = modifier.fillMaxSize()) {
-            controller.entries.values.forEach { entry ->
-                entry()
+            controller.entries.forEach { (entryKey, entry) ->
+                androidx.compose.runtime.key(entryKey) {
+                    entry()
+                }
             }
         }
     }
@@ -223,12 +225,13 @@ fun LiquidGlassBackground(
     val blurBucket = settings.wallpaperBlur.coerceIn(0f, 30f).roundToInt().toFloat()
 
     val activeBitmap by produceState<ImageBitmap?>(
-        initialValue = null,
+        initialValue = activeFile?.let { WallpaperRepository.peekCachedWallpaperBitmap(it, blurBucket) },
         key1 = activeFile,
         key2 = blurBucket,
     ) {
         value = if (activeFile != null) {
-            WallpaperRepository.loadWallpaperBitmap(context, activeFile, blurBucket)
+            WallpaperRepository.peekCachedWallpaperBitmap(activeFile, blurBucket)
+                ?: WallpaperRepository.loadWallpaperBitmap(context, activeFile, blurBucket)
         } else {
             null
         }

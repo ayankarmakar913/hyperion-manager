@@ -346,6 +346,19 @@ fun HyperionCollapsibleCard(
     }
 }
 
+private fun rubberBandOffset(raw: Float, limit: Float, resistance: Float = 0.52f): Float {
+    if (limit <= 0f || raw == 0f) return 0f
+    val damped = limit * (1f - 1f / (1f + kotlin.math.abs(raw) * resistance / limit))
+    return if (raw < 0f) -damped else damped
+}
+
+private fun inverseRubberBand(offset: Float, limit: Float, resistance: Float = 0.52f): Float {
+    if (limit <= 0f || offset == 0f) return 0f
+    val absOff = kotlin.math.abs(offset).coerceAtMost(limit * 0.995f)
+    val raw = limit * (absOff / (limit - absOff)) / resistance
+    return if (offset < 0f) -raw else raw
+}
+
 /**
  * Scrollable column with iOS/HyperOS-style dual-edge elastic rubber-band stretch
  * that works even when content fits entirely on screen (scrollState.maxValue == 0).
@@ -364,12 +377,12 @@ fun HyperionElasticColumn(
     val scrollState = rememberScrollState()
     val offsetPx = remember { mutableFloatStateOf(0f) }
     var springJob by remember { mutableStateOf<Job?>(null) }
-    val maxStretchPx = with(density) { 120.dp.toPx() }
+    val maxStretchPx = with(density) { 165.dp.toPx() }
     val hapticThresholdPx = with(density) { 26.dp.toPx() }
 
     val connection = remember(scope, maxStretchPx, hapticThresholdPx) {
         var edgeHapticFired = false
-        val resistance = 0.42f
+        var rawDrag = 0f
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
@@ -378,12 +391,17 @@ fun HyperionElasticColumn(
                 val pullingBack = (cur > 0f && available.y < 0f) || (cur < 0f && available.y > 0f)
                 if (!pullingBack) return Offset.Zero
                 springJob?.cancel()
-                val next = cur + available.y * resistance
-                val clamped = if (cur > 0f) next.coerceAtLeast(0f) else next.coerceAtMost(0f)
-                val consumedY = (clamped - cur) / resistance
-                if (clamped == 0f) edgeHapticFired = false
-                offsetPx.floatValue = clamped
-                return Offset(0f, consumedY)
+                if (rawDrag == 0f) rawDrag = inverseRubberBand(cur, maxStretchPx)
+                val nextRaw = rawDrag + available.y
+                val clampedRaw = if (cur > 0f) nextRaw.coerceAtLeast(0f) else nextRaw.coerceAtMost(0f)
+                val next = rubberBandOffset(clampedRaw, maxStretchPx)
+                rawDrag = clampedRaw
+                if (next == 0f) {
+                    rawDrag = 0f
+                    edgeHapticFired = false
+                }
+                offsetPx.floatValue = next
+                return Offset(0f, available.y)
             }
 
             override fun onPostScroll(
@@ -393,7 +411,11 @@ fun HyperionElasticColumn(
             ): Offset {
                 if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
                 springJob?.cancel()
-                val next = (offsetPx.floatValue + available.y * resistance).coerceIn(-maxStretchPx, maxStretchPx)
+                if (rawDrag == 0f && offsetPx.floatValue != 0f) {
+                    rawDrag = inverseRubberBand(offsetPx.floatValue, maxStretchPx)
+                }
+                rawDrag += available.y
+                val next = rubberBandOffset(rawDrag, maxStretchPx)
                 if (!edgeHapticFired && kotlin.math.abs(next) >= hapticThresholdPx) {
                     edgeHapticFired = true
                     performEdgeHaptic(view, hapticsEnabled)
@@ -404,6 +426,7 @@ fun HyperionElasticColumn(
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 edgeHapticFired = false
+                rawDrag = 0f
                 val start = offsetPx.floatValue
                 if (start != 0f) {
                     springJob?.cancel()
@@ -746,14 +769,20 @@ fun HyperionToggle(
         val thumbBase = 22.dp
         val travelPx = with(density) { (trackW - thumbBase - thumbPad * 2).toPx() }.coerceAtLeast(1f)
 
+        val scope = rememberCoroutineScope()
         var dragging by remember { mutableStateOf(false) }
         var dragFraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
-        val animFraction by animateFloatAsState(
-            targetValue = if (checked) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
-            label = "miuix_toggle_frac",
-        )
-        val visualFraction = (if (dragging) dragFraction else animFraction).coerceIn(0f, 1f)
+        // Single Animatable keeps thumb strictly at the lifted position with zero snap-back glitch
+        val thumbAnim = remember { Animatable(if (checked) 1f else 0f) }
+        LaunchedEffect(checked) {
+            if (!dragging) {
+                thumbAnim.animateTo(
+                    targetValue = if (checked) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                )
+            }
+        }
+        val visualFraction = thumbAnim.value.coerceIn(0f, 1f)
         // Live continuous color blend between grey and active toggle color while dragging or animating
         val trackColor = androidx.compose.ui.graphics.lerp(uncheckedTrackColor, resolvedAccent, visualFraction)
         val thumbWidth = thumbBase
@@ -772,6 +801,12 @@ fun HyperionToggle(
                         performLightToggleHaptic(view, next, curHaptics)
                         playClickSound(view, curSound)
                         curOnChange(next)
+                        scope.launch {
+                            thumbAnim.animateTo(
+                                targetValue = if (next) 1f else 0f,
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                            )
+                        }
                     }
                 }
                 .pointerInput(isLtr, travelPx) {
@@ -779,26 +814,42 @@ fun HyperionToggle(
                         onDragStart = {
                             if (!curEnabled) return@detectHorizontalDragGestures
                             dragging = true
-                            dragFraction = if (curChecked) 1f else 0f
+                            dragFraction = thumbAnim.value.coerceIn(0f, 1f)
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             if (!dragging || !curEnabled) return@detectHorizontalDragGestures
                             change.consume()
                             val delta = (dragAmount / travelPx) * if (isLtr) 1f else -1f
-                            dragFraction = (dragFraction + delta).coerceIn(0f, 1f)
+                            val next = (dragFraction + delta).coerceIn(0f, 1f)
+                            dragFraction = next
+                            scope.launch { thumbAnim.snapTo(next) }
                         },
                         onDragEnd = {
                             if (!dragging) return@detectHorizontalDragGestures
                             val desired = dragFraction >= 0.5f
+                            val target = if (desired) 1f else 0f
                             dragging = false
                             if (desired != curChecked) {
                                 performLightToggleHaptic(view, desired, curHaptics)
                                 playClickSound(view, curSound)
                                 curOnChange(desired)
                             }
+                            scope.launch {
+                                thumbAnim.animateTo(
+                                    targetValue = target,
+                                    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                                )
+                            }
                         },
                         onDragCancel = {
                             dragging = false
+                            val target = if (curChecked) 1f else 0f
+                            scope.launch {
+                                thumbAnim.animateTo(
+                                    targetValue = target,
+                                    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                                )
+                            }
                         },
                     )
                 }
@@ -1249,8 +1300,8 @@ fun HyperionPullToRefresh(
 
         val triggerPx = with(density) { 68.dp.toPx() }
         val restingPx = with(density) { 56.dp.toPx() }
-        val maxDragPx = with(density) { 108.dp.toPx() }
-        val maxUpStretchPx = with(density) { 120.dp.toPx() }
+        val maxDragPx = with(density) { 148.dp.toPx() }
+        val maxUpStretchPx = with(density) { 165.dp.toPx() }
         val upHapticThresholdPx = with(density) { 26.dp.toPx() }
         val pullOffset = remember { mutableFloatStateOf(0f) }
         val upOverscroll = remember { mutableFloatStateOf(0f) }
@@ -1293,30 +1344,38 @@ fun HyperionPullToRefresh(
 
         val nestedScroll = remember {
             var upEdgeHapticFired = false
-            val upRes = 0.42f
-            val downRes = 0.50f
+            var rawDownDrag = 0f
+            var rawUpDrag = 0f
+            val upRes = 0.52f
+            val downRes = 0.58f
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     if (source != NestedScrollSource.UserInput) return Offset.Zero
-                    // Recover upward elastic stretch synchronously before pull-to-refresh
+                    // Recover upward elastic stretch smoothly before pull-to-refresh
                     if (available.y > 0f && upOverscroll.floatValue < 0f) {
                         upSpringJob?.cancel()
                         val cur = upOverscroll.floatValue
-                        val next = (cur + available.y * upRes).coerceAtMost(0f)
-                        val consumedY = (next - cur) / upRes
-                        if (next == 0f) upEdgeHapticFired = false
+                        if (rawUpDrag == 0f) rawUpDrag = inverseRubberBand(cur, maxUpStretchPx, upRes)
+                        rawUpDrag = (rawUpDrag + available.y).coerceAtMost(0f)
+                        val next = rubberBandOffset(rawUpDrag, maxUpStretchPx, upRes)
+                        if (next == 0f) {
+                            rawUpDrag = 0f
+                            upEdgeHapticFired = false
+                        }
                         upOverscroll.floatValue = next
-                        return Offset(0f, consumedY)
+                        return Offset(0f, available.y)
                     }
-                    // Only collapse pull offset when scrolling back up; NEVER lock scrolling while refreshing
+                    // Collapse pull offset smoothly when scrolling back up; never lock scrolling while refreshing
                     if (available.y < 0f && !curRefreshing && pullOffset.floatValue > 0f) {
                         pullSpringJob?.cancel()
                         val cur = pullOffset.floatValue
-                        val next = (cur + available.y * downRes).coerceAtLeast(0f)
-                        val consumedY = (next - cur) / downRes
+                        if (rawDownDrag == 0f) rawDownDrag = inverseRubberBand(cur, maxDragPx, downRes)
+                        rawDownDrag = (rawDownDrag + available.y).coerceAtLeast(0f)
+                        val next = rubberBandOffset(rawDownDrag, maxDragPx, downRes)
+                        if (next == 0f) rawDownDrag = 0f
                         if (next < triggerPx * 0.85f) crossedTrigger = false
                         pullOffset.floatValue = next
-                        return Offset(0f, consumedY)
+                        return Offset(0f, available.y)
                     }
                     return Offset.Zero
                 }
@@ -1330,7 +1389,11 @@ fun HyperionPullToRefresh(
                     if (available.y > 0f && !curRefreshing) {
                         pullSpringJob?.cancel()
                         chromeState?.show()
-                        val next = (pullOffset.floatValue + available.y * downRes).coerceIn(0f, maxDragPx)
+                        if (rawDownDrag == 0f && pullOffset.floatValue > 0f) {
+                            rawDownDrag = inverseRubberBand(pullOffset.floatValue, maxDragPx, downRes)
+                        }
+                        rawDownDrag += available.y
+                        val next = rubberBandOffset(rawDownDrag, maxDragPx, downRes)
                         if (next >= triggerPx && !crossedTrigger) {
                             crossedTrigger = true
                             performEdgeHaptic(view, hapticsEnabled)
@@ -1340,7 +1403,11 @@ fun HyperionPullToRefresh(
                     }
                     if (available.y < 0f) {
                         upSpringJob?.cancel()
-                        val next = (upOverscroll.floatValue + available.y * upRes).coerceIn(-maxUpStretchPx, 0f)
+                        if (rawUpDrag == 0f && upOverscroll.floatValue < 0f) {
+                            rawUpDrag = inverseRubberBand(upOverscroll.floatValue, maxUpStretchPx, upRes)
+                        }
+                        rawUpDrag += available.y
+                        val next = rubberBandOffset(rawUpDrag, maxUpStretchPx, upRes)
                         if (!upEdgeHapticFired && kotlin.math.abs(next) >= upHapticThresholdPx) {
                             upEdgeHapticFired = true
                             performEdgeHaptic(view, hapticsEnabled)
@@ -1353,6 +1420,8 @@ fun HyperionPullToRefresh(
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
                     upEdgeHapticFired = false
+                    rawDownDrag = 0f
+                    rawUpDrag = 0f
                     if (!curRefreshing && pullOffset.floatValue > 0f) {
                         pullSpringJob?.cancel()
                         if (pullOffset.floatValue >= triggerPx) {
