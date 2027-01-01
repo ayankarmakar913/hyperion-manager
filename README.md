@@ -61,7 +61,7 @@ Resolution order:
 
 ## Termux TUI (`tui-go/`)
 
-A native Go Termux TUI built with [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Lip Gloss](https://github.com/charmbracelet/lipgloss), and [Bubbles](https://github.com/charmbracelet/bubbles), offering all 5 tabs (`Home`, `Drives`, `USB HID`, `Diagnostics`, `Settings`) with keyboard and mouse/touch support. It shares `/data/adb/hyperion-ctl/state.json` with **Hyperion Manager**.
+A native Go Termux TUI offering all 5 tabs (`Home`, `Drives`, `USB HID`, `Diagnostics`, `Settings`) with keyboard and mouse/touch support. It shares `/data/adb/hyperion-ctl/state.json` with **Hyperion Manager**.
 
 ### Step-by-Step Install (First-Time Termux Setup)
 
