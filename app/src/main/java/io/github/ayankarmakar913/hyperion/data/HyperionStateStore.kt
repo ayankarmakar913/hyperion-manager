@@ -13,7 +13,7 @@ data class SafRootEntry(
 
 /**
  * Shared root-readable state file at /data/adb/hyperion-ctl/state.json.
- * Keeps Hyperion Manager, hyperion_ctl.py, and hyperion-automount in sync.
+ * Keeps Hyperion Manager, hyperion-tui, and hyperion-automount in sync.
  *
  * `saf_roots` holds currently ENABLED roots (backward compatible with older scripts
  * and HyperionDocumentsProvider). `saf_disabled_roots` holds disabled roots so they

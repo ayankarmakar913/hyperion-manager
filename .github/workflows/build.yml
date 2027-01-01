@@ -22,8 +22,7 @@ jobs:
           sh -n magisk-module/service.sh
           sh -n magisk-module/uninstall.sh
           sh -n magisk-module/bin/cryptsetup
-          python3 -m py_compile tui/hyperion_ctl.py
-          bash -n tui/install-tui.sh
+          bash -n tui-go/install.sh
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
