@@ -142,6 +142,7 @@ import io.github.ayankarmakar913.hyperion.ui.OnlineCategoryBottomBar
 import io.github.ayankarmakar913.hyperion.ui.OnlineWallpapersScreen
 import io.github.ayankarmakar913.hyperion.ui.SelectedWallpapersScreen
 import io.github.ayankarmakar913.hyperion.ui.SettingsScreen
+import io.github.ayankarmakar913.hyperion.ui.SetupScreen
 import io.github.ayankarmakar913.hyperion.ui.ThemeScreen
 import io.github.ayankarmakar913.hyperion.ui.UpdateAvailableDialog
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionButton
@@ -252,7 +253,9 @@ private fun HyperionRootGate() {
         view.isSoundEffectsEnabled = settings.touchSoundsEnabled
     }
 
-    var checking by remember { mutableStateOf(true) }
+    val showSetup = !settings.onboardingCompleted
+    var checking by remember { mutableStateOf(settings.onboardingCompleted) }
+    var rootChecked by remember { mutableStateOf(false) }
     var rooted by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
@@ -404,22 +407,25 @@ private fun HyperionRootGate() {
         scope.launch {
             checking = true
             rooted = RootShell.hasRoot(forceRefresh = forceRefresh)
+            rootChecked = true
             checking = false
         }
     }
 
-    LaunchedEffect(Unit) {
-        checkRoot()
-        val rel = UpdateRepository.checkLatestRelease().getOrNull()
-        if (rel != null && rel.isNewer && rel.tagName != settings.dismissedUpdateTag) {
-            autoUpdateRelease = rel
+    LaunchedEffect(settings.onboardingCompleted) {
+        if (settings.onboardingCompleted) {
+            if (!rootChecked) checkRoot()
+            val rel = UpdateRepository.checkLatestRelease().getOrNull()
+            if (rel != null && rel.isNewer && rel.tagName != curSettings.dismissedUpdateTag) {
+                autoUpdateRelease = rel
+            }
         }
     }
 
     var backDragProgress by remember { mutableFloatStateOf(0f) }
     var backSwipeEdge by remember { mutableIntStateOf(0) }
     var skipNextSlide by remember { mutableStateOf(false) }
-    val canGoBack = showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme || showSettings || selectedTab != 0
+    val canGoBack = !showSetup && (showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme || showSettings || selectedTab != 0)
     LaunchedEffect(settings.predictiveBackEnabled) {
         if (!settings.predictiveBackEnabled) backDragProgress = 0f
     }
@@ -477,6 +483,21 @@ private fun HyperionRootGate() {
                     .fillMaxSize()
                     .layerBackdrop(dialogBackdrop),
             ) {
+                if (showSetup) {
+                    LiquidGlassBackground(
+                        backdrop = bgBackdrop,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        SetupScreen(
+                            statusBarTop = statusBarTop,
+                            rootChecking = checking,
+                            rootChecked = rootChecked,
+                            rooted = rooted,
+                            onCheckRoot = { checkRoot(forceRefresh = true) },
+                            onComplete = { AppPreferences.completeOnboarding() },
+                        )
+                    }
+                } else {
                 LiquidGlassBackground(
                     backdrop = bgBackdrop,
                     modifier = Modifier
@@ -1005,6 +1026,7 @@ private fun HyperionRootGate() {
                         )
                     }
                 }
+                }
             }
 
             // Same-window modal overlay host (used by both Liquid Glass & crash-free Miuix dialogs)
@@ -1012,15 +1034,17 @@ private fun HyperionRootGate() {
         }
     }
 
-    autoUpdateRelease?.let { rel ->
-        UpdateAvailableDialog(
-            release = rel,
-            onLater = {
-                AppPreferences.setDismissedUpdateTag(rel.tagName)
-                autoUpdateRelease = null
-            },
-            onDismiss = { autoUpdateRelease = null },
-        )
+    if (!showSetup) {
+        autoUpdateRelease?.let { rel ->
+            UpdateAvailableDialog(
+                release = rel,
+                onLater = {
+                    AppPreferences.setDismissedUpdateTag(rel.tagName)
+                    autoUpdateRelease = null
+                },
+                onDismiss = { autoUpdateRelease = null },
+            )
+        }
     }
 }
 
@@ -1243,7 +1267,7 @@ private fun MiuixPillBottomBar(
 }
 
 @Composable
-private fun StatusBarScrim(
+internal fun StatusBarScrim(
     statusBarTop: Dp,
     color: Color,
     hideProgress: Float,

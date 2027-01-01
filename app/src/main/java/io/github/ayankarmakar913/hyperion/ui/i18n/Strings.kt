@@ -196,6 +196,22 @@ data class HyperionStrings(
     val uiCredits: String,
     val predictiveBack: String = "Predictive Back Gesture",
     val predictiveBackSub: String = "Preview previous page while swiping back",
+    val setupWelcomeTitle: String = "Welcome to Hyperion",
+    val setupWelcomeBody: String = "Configure your style, wallpaper, feel, and root access before getting started.",
+    val setupSkip: String = "Skip",
+    val setupNext: String = "Next",
+    val setupGetStarted: String = "Get Started",
+    val setupStepWelcome: String = "Welcome & Language",
+    val setupStepStyle: String = "Style & Theme",
+    val setupStepWallpaper: String = "Wallpaper",
+    val setupStepFeelRoot: String = "Feel & Root Check",
+    val setupLanguageHint: String = "Choose your display language",
+    val setupRootTitle: String = "Root Access",
+    val setupRootChecking: String = "Checking root access…",
+    val setupRootGranted: String = "Root access granted",
+    val setupRootNotChecked: String = "Not checked yet — tap below to verify or continue and grant later",
+    val setupRootMissing: String = "Root not granted yet — you can finish setup and grant it later",
+    val setupCheckRoot: String = "Check Root",
 )
 
 internal val EnglishStrings = HyperionStrings(

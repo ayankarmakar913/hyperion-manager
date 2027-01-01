@@ -2,6 +2,8 @@ package io.github.ayankarmakar913.hyperion.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -186,6 +188,7 @@ data class AppSettings(
     val frostedBrightness: Float = DEFAULT_FROSTED_BRIGHTNESS,
     val frostedSaturation: Float = DEFAULT_FROSTED_SATURATION,
     val dismissedUpdateTag: String = "",
+    val onboardingCompleted: Boolean = false,
 ) {
     val activeWallpaperFile: String?
         get() = if (wallpaperEnabled && wallpapers.isNotEmpty()) {
@@ -267,6 +270,7 @@ object AppPreferences {
     private const val KEY_FROSTED_BRIGHTNESS = "frosted_brightness"
     private const val KEY_FROSTED_SATURATION = "frosted_saturation"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_tag"
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
     private var prefs: SharedPreferences? = null
     private val _settings = MutableStateFlow(AppSettings())
@@ -274,7 +278,25 @@ object AppPreferences {
 
     fun init(context: Context) {
         if (prefs != null) return
-        val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appCtx = context.applicationContext
+        val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!sp.contains(KEY_ONBOARDING_COMPLETED)) {
+            val hasExistingPrefs = sp.all.isNotEmpty()
+            val isUpdatedInstall = runCatching {
+                val pm = appCtx.packageManager
+                val pkg = appCtx.packageName
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, 0)
+                }
+                info.firstInstallTime != info.lastUpdateTime
+            }.getOrDefault(false)
+            if (hasExistingPrefs || isUpdatedInstall) {
+                sp.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).apply()
+            }
+        }
         prefs = sp
         _settings.value = read(sp)
     }
@@ -341,6 +363,7 @@ object AppPreferences {
             frostedBrightness = sp.getFloat(KEY_FROSTED_BRIGHTNESS, DEFAULT_FROSTED_BRIGHTNESS).coerceIn(-0.40f, 0.40f),
             frostedSaturation = sp.getFloat(KEY_FROSTED_SATURATION, DEFAULT_FROSTED_SATURATION).coerceIn(0.50f, 2.00f),
             dismissedUpdateTag = sp.getString(KEY_DISMISSED_UPDATE, "").orEmpty(),
+            onboardingCompleted = sp.getBoolean(KEY_ONBOARDING_COMPLETED, false),
         )
     }
 
@@ -621,10 +644,23 @@ object AppPreferences {
         cur.copy(dismissedUpdateTag = tag)
     }
 
+    fun completeOnboarding() = update { ed, cur ->
+        ed.putBoolean(KEY_ONBOARDING_COMPLETED, true)
+        cur.copy(onboardingCompleted = true)
+    }
+
     fun resetToDefaults() {
         val sp = prefs ?: return
         val keptDismissed = _settings.value.dismissedUpdateTag
-        sp.edit().clear().putString(KEY_DISMISSED_UPDATE, keptDismissed).apply()
-        _settings.value = AppSettings(dismissedUpdateTag = keptDismissed)
+        val keptOnboarding = _settings.value.onboardingCompleted
+        sp.edit()
+            .clear()
+            .putString(KEY_DISMISSED_UPDATE, keptDismissed)
+            .putBoolean(KEY_ONBOARDING_COMPLETED, keptOnboarding)
+            .apply()
+        _settings.value = AppSettings(
+            dismissedUpdateTag = keptDismissed,
+            onboardingCompleted = keptOnboarding,
+        )
     }
 }
