@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -36,18 +37,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -118,7 +124,7 @@ import io.github.ayankarmakar913.hyperion.data.WallpaperRepository
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionCard
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionPullToRefresh
-import io.github.ayankarmakar913.hyperion.ui.design.hyperionVerticalScrollbar
+import io.github.ayankarmakar913.hyperion.ui.design.hyperionLazyScrollbar
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSectionTitle
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
@@ -140,6 +146,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private const val ONLINE_WP_PAGE_SIZE = 30
+
 @Composable
 fun OnlineWallpapersScreen(
     categories: List<OnlineWallpaperCategory>,
@@ -155,7 +163,6 @@ fun OnlineWallpapersScreen(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val touchSoundsEnabled = LocalTouchSoundsEnabled.current
-    val scope = rememberCoroutineScope()
     val colors = LocalHyperionColors.current
     val settings = LocalAppSettings.current
 
@@ -164,6 +171,55 @@ fun OnlineWallpapersScreen(
     val downloadError by OnlineWallpaperDownloadController.lastError.collectAsState()
 
     val activeCat = categories.getOrNull(selectedCategoryIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
+    val switchingCategory = loadingItems &&
+        activeCat != null &&
+        items.isNotEmpty() &&
+        !items.first().category.equals(activeCat.id, ignoreCase = true)
+    val showPlaceholders = (loadingCategories && categories.isEmpty()) ||
+        (loadingItems && items.isEmpty()) ||
+        switchingCategory
+
+    // Progressive batching + LazyColumn virtualization keeps large catalogs (e.g. Mobile) smooth
+    val listState = rememberLazyListState()
+    var visibleCount by remember(activeCat?.id) { mutableIntStateOf(ONLINE_WP_PAGE_SIZE) }
+    val displayedItems = remember(items, visibleCount) { items.take(visibleCount) }
+    val rows = remember(displayedItems) { displayedItems.chunked(2) }
+    val hasMore = !showPlaceholders && visibleCount < items.size
+
+    LaunchedEffect(activeCat?.id) {
+        listState.scrollToItem(0)
+    }
+
+    val shouldLoadMore by remember(items.size, visibleCount, showPlaceholders) {
+        derivedStateOf {
+            if (showPlaceholders || visibleCount >= items.size) return@derivedStateOf false
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(shouldLoadMore, visibleCount, items.size) {
+        if (shouldLoadMore) {
+            visibleCount = (visibleCount + ONLINE_WP_PAGE_SIZE).coerceAtMost(items.size)
+        }
+    }
+
+    // Single shared draw-phase shimmer animation that stops completely once visible tiles finish loading
+    var activePlaceholderCount by remember { mutableIntStateOf(0) }
+    val shimmerShift: State<Float>? = if (showPlaceholders || activePlaceholderCount > 0) {
+        val transition = rememberInfiniteTransition(label = "online_wp_shimmer")
+        transition.animateFloat(
+            initialValue = -1f,
+            targetValue = 2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1250, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "online_wp_shimmer_shift",
+        )
+    } else {
+        null
+    }
 
     HyperionPullToRefresh(
         isRefreshing = loadingCategories || loadingItems,
@@ -171,71 +227,79 @@ fun OnlineWallpapersScreen(
         topInset = topClearance,
         modifier = Modifier.fillMaxSize(),
     ) {
-        val scrollState = rememberScrollState()
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .hyperionVerticalScrollbar(scrollState, topPadding = topClearance + 2.dp, bottomPadding = 108.dp)
-                .verticalScroll(scrollState)
-                .padding(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 108.dp),
+                .hyperionLazyScrollbar(listState, topPadding = topClearance + 2.dp, bottomPadding = 108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HyperionSectionTitle(
-                title = activeCat?.label ?: "Online Wallpapers",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (!downloadError.isNullOrBlank()) {
-                HyperionCard {
-                    BasicText(
-                        text = downloadError.orEmpty(),
-                        style = TextStyle(colors.red, 12.5.sp),
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                    )
-                }
+            item(key = "header") {
+                HyperionSectionTitle(
+                    title = activeCat?.label ?: "Online Wallpapers",
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
-            val switchingCategory = loadingItems &&
-                activeCat != null &&
-                items.isNotEmpty() &&
-                !items.first().category.equals(activeCat.id, ignoreCase = true)
-
-            when {
-                (loadingCategories && categories.isEmpty()) ||
-                    (loadingItems && items.isEmpty()) ||
-                    switchingCategory -> {
-                    OnlineWallpaperPlaceholderGrid(count = 6)
-                }
-                error != null && items.isEmpty() -> {
+            if (!downloadError.isNullOrBlank()) {
+                item(key = "dl_error") {
                     HyperionCard {
                         BasicText(
-                            text = error,
-                            style = TextStyle(colors.red, 13.sp),
-                            modifier = Modifier.padding(20.dp),
+                            text = downloadError.orEmpty(),
+                            style = TextStyle(colors.red, 12.5.sp),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                         )
                     }
                 }
-                items.isEmpty() -> {
-                    HyperionCard {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
+            }
+
+            when {
+                showPlaceholders -> {
+                    item(key = "placeholders") {
+                        OnlineWallpaperPlaceholderGrid(count = 6, shimmerShift = shimmerShift)
+                    }
+                }
+                error != null && items.isEmpty() -> {
+                    item(key = "error") {
+                        HyperionCard {
                             BasicText(
-                                text = "No wallpapers yet",
-                                style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
-                            )
-                            BasicText(
-                                text = "Upload .jpg, .jpeg, .png, or .webp images to wallpapers/${activeCat?.id.orEmpty()}/ on GitHub and pull to refresh.",
-                                style = TextStyle(colors.contentSecondary, 12.5.sp, lineHeight = 18.sp),
+                                text = error,
+                                style = TextStyle(colors.red, 13.sp),
+                                modifier = Modifier.padding(20.dp),
                             )
                         }
                     }
                 }
+                items.isEmpty() -> {
+                    item(key = "empty") {
+                        HyperionCard {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                BasicText(
+                                    text = "No wallpapers yet",
+                                    style = TextStyle(colors.content, 14.5.sp, FontWeight.SemiBold),
+                                )
+                                BasicText(
+                                    text = "Upload .jpg, .jpeg, .png, or .webp images to wallpapers/${activeCat?.id.orEmpty()}/ on GitHub and pull to refresh.",
+                                    style = TextStyle(colors.contentSecondary, 12.5.sp, lineHeight = 18.sp),
+                                )
+                            }
+                        }
+                    }
+                }
                 else -> {
-                    items.chunked(2).forEach { rowItems ->
+                    itemsIndexed(
+                        items = rows,
+                        key = { idx, rowItems ->
+                            val first = rowItems.first()
+                            "r_${first.category}_${first.sha.take(12).ifBlank { first.name }}_$idx"
+                        },
+                    ) { _, rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -251,6 +315,14 @@ fun OnlineWallpapersScreen(
                                     downloadProgress = progress,
                                     downloaded = isDownloaded,
                                     saved = isApplied,
+                                    shimmerShift = shimmerShift,
+                                    onPlaceholderActiveChange = { active ->
+                                        activePlaceholderCount = if (active) {
+                                            activePlaceholderCount + 1
+                                        } else {
+                                            (activePlaceholderCount - 1).coerceAtLeast(0)
+                                        }
+                                    },
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         if (downloading) return@OnlineWallpaperGridTile
@@ -279,79 +351,107 @@ fun OnlineWallpapersScreen(
                             }
                         }
                     }
+
+                    if (hasMore) {
+                        item(key = "load_more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.fieldSurface, CircleShape)
+                                        .border(0.75.dp, colors.cardBorder, CircleShape)
+                                        .clickable {
+                                            performClickHaptic(view, hapticsEnabled)
+                                            playClickSound(view, touchSoundsEnabled)
+                                            visibleCount = (visibleCount + ONLINE_WP_PAGE_SIZE).coerceAtMost(items.size)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                                ) {
+                                    BasicText(
+                                        text = "Showing ${displayedItems.size} of ${items.size} • Load more",
+                                        style = TextStyle(colors.contentSecondary, 12.sp, FontWeight.Medium),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun rememberWallpaperShimmerBrush(): Brush {
-    val colors = LocalHyperionColors.current
-    val transition = rememberInfiniteTransition(label = "online_wp_shimmer")
-    val shimmerShift by transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "online_wp_shimmer_shift",
-    )
-    val baseColor = colors.fieldSurface
-    val sheenColor = if (colors.isLight) {
-        Color.White.copy(alpha = 0.55f)
+private fun Modifier.wallpaperShimmer(
+    shimmerShift: State<Float>?,
+    baseColor: Color,
+    sheenColor: Color,
+): Modifier = drawBehind {
+    val shift = shimmerShift?.value
+    if (shift == null) {
+        drawRect(baseColor)
     } else {
-        Color.White.copy(alpha = 0.085f)
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(baseColor, sheenColor, baseColor),
+                start = Offset(shift * 520f, 0f),
+                end = Offset(shift * 520f + 360f, 520f),
+            ),
+        )
     }
-    return Brush.linearGradient(
-        colors = listOf(baseColor, sheenColor, baseColor),
-        start = Offset(shimmerShift * 520f, 0f),
-        end = Offset(shimmerShift * 520f + 360f, 520f),
-    )
 }
 
 @Composable
-private fun OnlineWallpaperPlaceholderGrid(count: Int = 6) {
+private fun OnlineWallpaperPlaceholderGrid(
+    count: Int = 6,
+    shimmerShift: State<Float>?,
+) {
     val colors = LocalHyperionColors.current
     val shape = RoundedCornerShape(18.dp)
-    val brush = rememberWallpaperShimmerBrush()
+    val baseColor = colors.fieldSurface
+    val sheenColor = if (colors.isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.085f)
 
     val totalRows = (count + 1) / 2
-    repeat(totalRows) { rowIdx ->
-        val tilesInRow = if (rowIdx == totalRows - 1 && count % 2 == 1) 1 else 2
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            repeat(tilesInRow) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(0.64f)
-                        .clip(shape)
-                        .background(brush, shape)
-                        .border(0.75.dp, colors.cardBorder, shape),
-                ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(totalRows) { rowIdx ->
+            val tilesInRow = if (rowIdx == totalRows - 1 && count % 2 == 1) 1 else 2
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                repeat(tilesInRow) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(10.dp)
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (colors.isLight) {
-                                    Color.Black.copy(alpha = 0.08f)
-                                } else {
-                                    Color.White.copy(alpha = 0.10f)
-                                },
-                                CircleShape,
-                            ),
-                    )
+                            .weight(1f)
+                            .aspectRatio(0.64f)
+                            .clip(shape)
+                            .wallpaperShimmer(shimmerShift, baseColor, sheenColor)
+                            .border(0.75.dp, colors.cardBorder, shape),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (colors.isLight) {
+                                        Color.Black.copy(alpha = 0.08f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.10f)
+                                    },
+                                    CircleShape,
+                                ),
+                        )
+                    }
                 }
-            }
-            if (tilesInRow == 1) {
-                Spacer(modifier = Modifier.weight(1f))
+                if (tilesInRow == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }
@@ -363,6 +463,8 @@ private fun OnlineWallpaperGridTile(
     downloadProgress: Float?,
     downloaded: Boolean,
     saved: Boolean,
+    shimmerShift: State<Float>?,
+    onPlaceholderActiveChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onDelete: () -> Unit,
@@ -371,9 +473,13 @@ private fun OnlineWallpaperGridTile(
     val colors = LocalHyperionColors.current
     val shape = RoundedCornerShape(18.dp)
     val downloading = downloadProgress != null
+    val thumbKey = "${item.category}/${item.name}:${item.sha}"
+    val cachedInitial = remember(thumbKey) { OnlineWallpaperRepository.peekThumbnail(item) }
 
-    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = "${item.category}/${item.name}:${item.sha}") {
-        value = OnlineWallpaperRepository.loadRemoteThumbnail(context, item)
+    val thumb by produceState<ImageBitmap?>(initialValue = cachedInitial, key1 = thumbKey) {
+        if (value == null) {
+            value = OnlineWallpaperRepository.loadRemoteThumbnail(context, item)
+        }
     }
 
     Box(
@@ -397,11 +503,16 @@ private fun OnlineWallpaperGridTile(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            val shimmerBrush = rememberWallpaperShimmerBrush()
+            DisposableEffect(Unit) {
+                onPlaceholderActiveChange(true)
+                onDispose { onPlaceholderActiveChange(false) }
+            }
+            val baseColor = colors.fieldSurface
+            val sheenColor = if (colors.isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.085f)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(shimmerBrush),
+                    .wallpaperShimmer(shimmerShift, baseColor, sheenColor),
             )
         }
 

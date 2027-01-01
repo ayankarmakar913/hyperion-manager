@@ -8,11 +8,14 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.ayankarmakar913.hyperion.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +32,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 /** Defines one independent remote GitHub directory feeding a wallpaper category. */
@@ -84,9 +88,19 @@ object OnlineWallpaperRepository {
     private const val INDEX_TTL_MS = 6L * 60L * 60L * 1000L
 
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
-    private val thumbMemCache = object : LruCache<String, ImageBitmap>(64) {}
+    // Byte-bounded 24 MB memory cache so large catalogs (e.g. Mobile) never exhaust RAM on low-RAM devices
+    private val thumbMemCache = object : LruCache<String, ImageBitmap>(24 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            ((value.width.toLong() * value.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
+    }
     private val thumbSemaphore = Semaphore(4)
     private val cacheLock = Any()
+    private val thumbWriteCount = AtomicInteger(0)
+    @Volatile
+    private var lastCacheSweepMs = 0L
+    private const val CACHE_SWEEP_INTERVAL_MS = 20_000L
+    private const val CACHE_SWEEP_WRITE_BATCH = 16
+    private const val TOUCH_INTERVAL_MS = 60_000L
 
     // In-memory index cache so switching tabs never burns extra GitHub API requests
     private val memSourceCache = ConcurrentHashMap<String, Pair<Long, List<OnlineWallpaperItem>>>()
@@ -426,9 +440,34 @@ object OnlineWallpaperRepository {
         return decoded
     }
 
+    private fun thumbCacheKey(item: OnlineWallpaperItem): String =
+        "${item.category}/${item.name}:${item.sha.take(8)}"
+
+    /** Returns an already-decoded thumbnail from RAM without suspending, preventing scroll-back shimmer flashes. */
+    fun peekThumbnail(item: OnlineWallpaperItem): ImageBitmap? =
+        thumbMemCache.get(thumbCacheKey(item))
+
+    private inline fun <T> runCatchingNonCancel(block: () -> T): T? = try {
+        block()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun enforceCacheLimitThrottled(context: Context) {
+        val now = System.currentTimeMillis()
+        val writes = thumbWriteCount.incrementAndGet()
+        if (writes >= CACHE_SWEEP_WRITE_BATCH || now - lastCacheSweepMs >= CACHE_SWEEP_INTERVAL_MS) {
+            thumbWriteCount.set(0)
+            lastCacheSweepMs = now
+            enforceCacheLimit(context)
+        }
+    }
+
     suspend fun loadRemoteThumbnail(context: Context, item: OnlineWallpaperItem): ImageBitmap? =
         withContext(Dispatchers.IO) {
-            val cacheKey = "${item.category}/${item.name}:${item.sha.take(8)}"
+            val cacheKey = thumbCacheKey(item)
             thumbMemCache.get(cacheKey)?.let { return@withContext it }
 
             val appCtx = context.applicationContext
@@ -442,44 +481,67 @@ object OnlineWallpaperRepository {
                 else -> null
             }
 
-            val bmp = thumbSemaphore.withPermit {
-                if (existing != null) {
-                    runCatching {
+            // Serve disk-cache hits immediately without waiting behind slow network downloads
+            if (existing != null) {
+                currentCoroutineContext().ensureActive()
+                val cachedBmp = runCatchingNonCancel {
+                    val now = System.currentTimeMillis()
+                    if (now - existing.lastModified() > TOUCH_INTERVAL_MS) {
                         synchronized(cacheLock) {
-                            existing.setLastModified(System.currentTimeMillis())
+                            existing.setLastModified(now)
                         }
-                        BitmapFactory.decodeFile(existing.absolutePath)
-                    }.getOrNull()
-                } else {
-                    val previewSource = item.thumbUrl ?: item.downloadUrl
-                    // 1. Try lightweight ~30 KB WebP preview via wsrv.nl
-                    val smallBmp = runCatching {
-                        val bytes = downloadBytes(proxyThumbUrl(previewSource), timeoutReadMs = 10_000)
-                            ?: return@runCatching null
-                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
-                        synchronized(cacheLock) {
-                            FileOutputStream(webpFile).use { fos -> fos.write(bytes) }
-                        }
-                        decoded
-                    }.getOrNull()
-
-                    // 2. Try repo's pre-built thumbnail directly if available
-                    val repoThumbBmp = smallBmp ?: item.thumbUrl?.let { tUrl ->
-                        runCatching {
-                            val bytes = downloadBytes(tUrl, timeoutReadMs = 12_000) ?: return@runCatching null
-                            decodeAndCacheThumb(bytes, webpFile)
-                        }.getOrNull()
                     }
+                    BitmapFactory.decodeFile(existing.absolutePath)
+                }
+                if (cachedBmp != null) {
+                    val img = cachedBmp.asImageBitmap()
+                    thumbMemCache.put(cacheKey, img)
+                    return@withContext img
+                }
+            }
 
-                    // 3. Fallback to raw GitHub file downsampled in RAM + cached locally as compact WebP
-                    repoThumbBmp ?: runCatching {
-                        val bytes = downloadBytes(item.downloadUrl, timeoutReadMs = 15_000) ?: return@runCatching null
-                        decodeAndCacheThumb(bytes, webpFile)
-                    }.getOrNull()
+            var wroteToDisk = false
+            val bmp = thumbSemaphore.withPermit {
+                currentCoroutineContext().ensureActive()
+                val previewSource = item.thumbUrl ?: item.downloadUrl
+
+                // 1. Try lightweight ~30 KB WebP preview via wsrv.nl
+                val smallBmp = runCatchingNonCancel {
+                    val bytes = downloadBytes(proxyThumbUrl(previewSource), timeoutReadMs = 10_000)
+                        ?: return@runCatchingNonCancel null
+                    currentCoroutineContext().ensureActive()
+                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatchingNonCancel null
+                    synchronized(cacheLock) {
+                        FileOutputStream(webpFile).use { fos -> fos.write(bytes) }
+                    }
+                    wroteToDisk = true
+                    decoded
+                }
+
+                // 2. Try repo's pre-built thumbnail directly if available
+                val repoThumbBmp = smallBmp ?: item.thumbUrl?.let { tUrl ->
+                    currentCoroutineContext().ensureActive()
+                    runCatchingNonCancel {
+                        val bytes = downloadBytes(tUrl, timeoutReadMs = 12_000) ?: return@runCatchingNonCancel null
+                        currentCoroutineContext().ensureActive()
+                        decodeAndCacheThumb(bytes, webpFile)?.also { wroteToDisk = true }
+                    }
+                }
+
+                // 3. Fallback to raw GitHub file downsampled in RAM + cached locally as compact WebP
+                repoThumbBmp ?: run {
+                    currentCoroutineContext().ensureActive()
+                    runCatchingNonCancel {
+                        val bytes = downloadBytes(item.downloadUrl, timeoutReadMs = 15_000) ?: return@runCatchingNonCancel null
+                        currentCoroutineContext().ensureActive()
+                        decodeAndCacheThumb(bytes, webpFile)?.also { wroteToDisk = true }
+                    }
                 }
             } ?: return@withContext null
 
-            enforceCacheLimit(appCtx)
+            if (wroteToDisk) {
+                enforceCacheLimitThrottled(appCtx)
+            }
             val img = bmp.asImageBitmap()
             thumbMemCache.put(cacheKey, img)
             img
