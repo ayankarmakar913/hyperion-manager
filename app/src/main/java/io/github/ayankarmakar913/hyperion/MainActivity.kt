@@ -154,6 +154,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionIconButton
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.design.LocalHyperionChromeState
 import io.github.ayankarmakar913.hyperion.ui.design.rememberHyperionChromeState
+import io.github.ayankarmakar913.hyperion.ui.design.setHyperionCardExpanded
 import io.github.ayankarmakar913.hyperion.ui.glass.InteractiveHighlight
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTab
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidBottomTabs
@@ -715,6 +716,11 @@ private fun HyperionRootGate() {
                                     onClick = {
                                         if (!showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
                                             settingsPaneSection = 0
+                                            if (isDualPane) {
+                                                setHyperionCardExpanded("settings_appearance", true)
+                                                setHyperionCardExpanded("settings_language_behavior", false)
+                                                setHyperionCardExpanded("settings_tools_updates", false)
+                                            }
                                             showSettings = true
                                         }
                                     },
@@ -984,6 +990,11 @@ private fun HyperionRootGate() {
                                             performClickHaptic(view, settings.hapticsEnabled)
                                             playClickSound(view, settings.touchSoundsEnabled)
                                             settingsPaneSection = 0
+                                            if (isDualPane) {
+                                                setHyperionCardExpanded("settings_appearance", true)
+                                                setHyperionCardExpanded("settings_language_behavior", false)
+                                                setHyperionCardExpanded("settings_tools_updates", false)
+                                            }
                                             showSettings = true
                                         }
                                     },

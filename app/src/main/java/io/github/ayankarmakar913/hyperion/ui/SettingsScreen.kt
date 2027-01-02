@@ -98,6 +98,7 @@ import io.github.ayankarmakar913.hyperion.ui.design.HyperionSegmentedControl
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionSpinner
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionTextField
 import io.github.ayankarmakar913.hyperion.ui.design.HyperionToggle
+import io.github.ayankarmakar913.hyperion.ui.design.setHyperionCardExpanded
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
@@ -113,6 +114,12 @@ private enum class SettingsPaneSection {
     LANGUAGE_BEHAVIOR,
     TOOLS_UPDATES,
     ABOUT,
+}
+
+private fun syncPortraitCardsToSection(section: SettingsPaneSection) {
+    setHyperionCardExpanded("settings_appearance", section == SettingsPaneSection.APPEARANCE)
+    setHyperionCardExpanded("settings_language_behavior", section == SettingsPaneSection.LANGUAGE_BEHAVIOR)
+    setHyperionCardExpanded("settings_tools_updates", section == SettingsPaneSection.TOOLS_UPDATES)
 }
 
 @Composable
@@ -261,6 +268,7 @@ fun SettingsScreen(
                     subtitle = appearanceSummary,
                     selected = activeSection == SettingsPaneSection.APPEARANCE || inSubRoute,
                     onClick = {
+                        syncPortraitCardsToSection(SettingsPaneSection.APPEARANCE)
                         onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
@@ -271,6 +279,7 @@ fun SettingsScreen(
                     subtitle = langDisplay,
                     selected = !inSubRoute && activeSection == SettingsPaneSection.LANGUAGE_BEHAVIOR,
                     onClick = {
+                        syncPortraitCardsToSection(SettingsPaneSection.LANGUAGE_BEHAVIOR)
                         onSelectSection(SettingsPaneSection.LANGUAGE_BEHAVIOR.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
@@ -281,6 +290,7 @@ fun SettingsScreen(
                     subtitle = toolsSummary,
                     selected = !inSubRoute && activeSection == SettingsPaneSection.TOOLS_UPDATES,
                     onClick = {
+                        syncPortraitCardsToSection(SettingsPaneSection.TOOLS_UPDATES)
                         onSelectSection(SettingsPaneSection.TOOLS_UPDATES.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
@@ -291,6 +301,7 @@ fun SettingsScreen(
                     subtitle = aboutSummary,
                     selected = !inSubRoute && activeSection == SettingsPaneSection.ABOUT,
                     onClick = {
+                        syncPortraitCardsToSection(SettingsPaneSection.ABOUT)
                         onSelectSection(SettingsPaneSection.ABOUT.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
@@ -441,6 +452,9 @@ fun SettingsScreen(
                 subtitle = appearanceSummary,
                 initiallyExpanded = false,
                 stateKey = "settings_appearance",
+                onExpandedChange = { expanded ->
+                    if (expanded) onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
+                },
             ) {
                 SettingsAppearanceContent(
                     onOpenGlassSettings = onOpenGlassSettings,
@@ -454,6 +468,9 @@ fun SettingsScreen(
                 subtitle = langDisplay,
                 initiallyExpanded = false,
                 stateKey = "settings_language_behavior",
+                onExpandedChange = { expanded ->
+                    if (expanded) onSelectSection(SettingsPaneSection.LANGUAGE_BEHAVIOR.ordinal)
+                },
             ) {
                 SettingsLanguageBehaviorContent(
                     langDisplay = langDisplay,
@@ -467,6 +484,9 @@ fun SettingsScreen(
                 subtitle = toolsSummary,
                 initiallyExpanded = false,
                 stateKey = "settings_tools_updates",
+                onExpandedChange = { expanded ->
+                    if (expanded) onSelectSection(SettingsPaneSection.TOOLS_UPDATES.ordinal)
+                },
             ) {
                 SettingsToolsUpdatesContent(
                     channelLabel = channelLabel,

@@ -268,6 +268,10 @@ fun HyperionCard(
 
 private val sessionExpandedCards = mutableStateMapOf<String, Boolean>()
 
+fun setHyperionCardExpanded(stateKey: String, expanded: Boolean) {
+    sessionExpandedCards[stateKey] = expanded
+}
+
 @Composable
 fun HyperionCollapsibleCard(
     title: String,
@@ -275,6 +279,7 @@ fun HyperionCollapsibleCard(
     initiallyExpanded: Boolean = false,
     modifier: Modifier = Modifier,
     stateKey: String? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Single tree across both engines so expanded state AND inner AnimatedVisibility animate cleanly.
@@ -299,7 +304,9 @@ fun HyperionCollapsibleCard(
                 .clickable {
                     performClickHaptic(view, haptics)
                     playClickSound(view, sound)
-                    sessionExpandedCards[cardKey] = !expanded
+                    val next = !expanded
+                    sessionExpandedCards[cardKey] = next
+                    onExpandedChange?.invoke(next)
                 }
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
