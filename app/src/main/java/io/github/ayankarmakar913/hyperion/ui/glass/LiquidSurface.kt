@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -197,6 +199,9 @@ class LiquidOverlayController {
 }
 
 val LocalLiquidOverlay = compositionLocalOf<LiquidOverlayController?> { null }
+
+/** When > 0f (e.g. 0.38f on tablet dual-pane Settings), centers modals in the right pane. */
+val LocalDialogStartPaneFraction = compositionLocalOf { 0f }
 
 @Composable
 fun LiquidOverlayHost(
@@ -826,6 +831,7 @@ fun LiquidDialog(
         {
             val modalColors = LocalHyperionColors.current
             val modalBackdrop = LocalDialogBackdrop.current
+            val startPaneFraction = LocalDialogStartPaneFraction.current.coerceIn(0f, 0.6f)
             BackHandler(onBack = { currentOnDismiss() })
             Box(
                 modifier = Modifier
@@ -835,27 +841,40 @@ fun LiquidDialog(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = { if (currentDismissOnBackdrop) currentOnDismiss() },
-                    )
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                LiquidDialogCard(
-                    title = currentTitle,
-                    titleColor = currentTitleColor,
-                    icon = currentIcon,
-                    backdrop = modalBackdrop,
-                    scrollable = currentScrollable,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
                     ),
-                    actions = currentActions,
-                    content = currentContent,
-                )
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (startPaneFraction > 0.01f) {
+                        Spacer(modifier = Modifier.weight(startPaneFraction))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f - startPaneFraction)
+                            .fillMaxHeight()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LiquidDialogCard(
+                            title = currentTitle,
+                            titleColor = currentTitleColor,
+                            icon = currentIcon,
+                            backdrop = modalBackdrop,
+                            scrollable = currentScrollable,
+                            modifier = Modifier
+                                .widthIn(max = 520.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                ),
+                            actions = currentActions,
+                            content = currentContent,
+                        )
+                    }
+                }
             }
         }
     }

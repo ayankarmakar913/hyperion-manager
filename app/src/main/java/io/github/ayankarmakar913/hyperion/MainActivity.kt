@@ -73,6 +73,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,6 +162,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidOverlayController
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidOverlayHost
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogStartPaneFraction
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
@@ -259,12 +261,13 @@ private fun HyperionRootGate() {
     var checking by remember { mutableStateOf(settings.onboardingCompleted) }
     var rootChecked by remember { mutableStateOf(false) }
     var rooted by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showTheme by remember { mutableStateOf(false) }
-    var showOnlineWallpapers by remember { mutableStateOf(false) }
-    var showSelectedWallpapers by remember { mutableStateOf(false) }
-    var showGlassSettings by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var settingsPaneSection by rememberSaveable { mutableIntStateOf(0) }
+    var showTheme by rememberSaveable { mutableStateOf(false) }
+    var showOnlineWallpapers by rememberSaveable { mutableStateOf(false) }
+    var showSelectedWallpapers by rememberSaveable { mutableStateOf(false) }
+    var showGlassSettings by rememberSaveable { mutableStateOf(false) }
     var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     // Shared Selected Wallpapers multi-select state so actions live in the bottom floating pill
@@ -282,7 +285,7 @@ private fun HyperionRootGate() {
 
     // Online Wallpapers shared state so the floating bottom category bar stays synced
     var onlineCategories by remember { mutableStateOf<List<OnlineWallpaperCategory>>(emptyList()) }
-    var onlineSelectedIdx by remember { mutableIntStateOf(0) }
+    var onlineSelectedIdx by rememberSaveable { mutableIntStateOf(0) }
     var onlineItems by remember { mutableStateOf<List<OnlineWallpaperItem>>(emptyList()) }
     var onlineLoadingCats by remember { mutableStateOf(false) }
     var onlineLoadingItems by remember { mutableStateOf(false) }
@@ -475,6 +478,7 @@ private fun HyperionRootGate() {
     CompositionLocalProvider(
         LocalAppBackdrop provides bgBackdrop,
         LocalDialogBackdrop provides dialogBackdrop,
+        LocalDialogStartPaneFraction provides if (isDualPane && showSettings) 0.38f else 0f,
         LocalLiquidOverlay provides overlayController,
         LocalHyperionChromeState provides chromeState,
     ) {
@@ -552,6 +556,8 @@ private fun HyperionRootGate() {
                             showGlassSettings = false
                             showTheme = false
                         },
+                        settingsPaneSection = settingsPaneSection,
+                        onSelectSettingsPaneSection = { settingsPaneSection = it },
                         selectedWpSelectionMode = selectedWpSelectionMode,
                         selectedWpFiles = selectedWpFiles,
                         selectedWpConfirmRemove = selectedWpConfirmRemove,
@@ -708,6 +714,7 @@ private fun HyperionRootGate() {
                                 HyperionIconButton(
                                     onClick = {
                                         if (!showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
+                                            settingsPaneSection = 0
                                             showSettings = true
                                         }
                                     },
@@ -726,53 +733,78 @@ private fun HyperionRootGate() {
                     }
 
                     // Floating Liquid Glass bottom pill (Home tabs, Online Wallpaper categories, OR Selected Wallpapers actions)
+                    val rightPaneBottomActive = isDualPane && showSettings
                     if (rooted && showSelectedWallpapers && selectedWpSelectionMode) {
                         val allSelected = settings.wallpapers.isNotEmpty() && selectedWpFiles.size == settings.wallpapers.size
-                        SelectedWallpapersActionPill(
-                            selectedCount = selectedWpFiles.size,
-                            allSelected = allSelected,
-                            glassEnabled = true,
-                            frosted = frosted,
-                            pillBg = colors.chromeSurface,
-                            backdrop = contentBackdrop,
-                            enabled = chromeState.barsVisible,
-                            onToggleSelectAll = {
-                                selectedWpFiles = if (allSelected) emptySet() else settings.wallpapers.toSet()
-                            },
-                            onDelete = { selectedWpConfirmRemove = true },
-                            onClose = {
-                                selectedWpSelectionMode = false
-                                selectedWpFiles = emptySet()
-                            },
+                        Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .widthIn(max = 460.dp)
+                                .fillMaxWidth()
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
                                     alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
                                 }
                                 .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                                .padding(vertical = 12.dp),
+                        ) {
+                            if (rightPaneBottomActive) Spacer(Modifier.weight(0.38f))
+                            Box(
+                                modifier = Modifier.weight(if (rightPaneBottomActive) 0.62f else 1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SelectedWallpapersActionPill(
+                                    selectedCount = selectedWpFiles.size,
+                                    allSelected = allSelected,
+                                    glassEnabled = true,
+                                    frosted = frosted,
+                                    pillBg = colors.chromeSurface,
+                                    backdrop = contentBackdrop,
+                                    enabled = chromeState.barsVisible,
+                                    onToggleSelectAll = {
+                                        selectedWpFiles = if (allSelected) emptySet() else settings.wallpapers.toSet()
+                                    },
+                                    onDelete = { selectedWpConfirmRemove = true },
+                                    onClose = {
+                                        selectedWpSelectionMode = false
+                                        selectedWpFiles = emptySet()
+                                    },
+                                    modifier = Modifier
+                                        .widthIn(max = 460.dp)
+                                        .padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
                     } else if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
-                        OnlineCategoryBottomBar(
-                            categories = onlineCategories,
-                            selectedIndex = onlineSelectedIdx,
-                            onSelect = { loadOnlineCategory(it) },
-                            enabled = chromeState.barsVisible,
-                            backdrop = contentBackdrop,
+                        Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .widthIn(max = 520.dp)
+                                .fillMaxWidth()
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
                                     alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
                                 }
                                 .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                                .padding(vertical = 12.dp),
+                        ) {
+                            if (rightPaneBottomActive) Spacer(Modifier.weight(0.38f))
+                            Box(
+                                modifier = Modifier.weight(if (rightPaneBottomActive) 0.62f else 1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                OnlineCategoryBottomBar(
+                                    categories = onlineCategories,
+                                    selectedIndex = onlineSelectedIdx,
+                                    onSelect = { loadOnlineCategory(it) },
+                                    enabled = chromeState.barsVisible,
+                                    backdrop = contentBackdrop,
+                                    modifier = Modifier
+                                        .widthIn(max = 520.dp)
+                                        .padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
                     } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
                         LiquidBottomTabs(
                             selectedTabIndex = { selectedTab },
@@ -951,6 +983,7 @@ private fun HyperionRootGate() {
                                         if (!showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
                                             performClickHaptic(view, settings.hapticsEnabled)
                                             playClickSound(view, settings.touchSoundsEnabled)
+                                            settingsPaneSection = 0
                                             showSettings = true
                                         }
                                     },
@@ -972,53 +1005,78 @@ private fun HyperionRootGate() {
                     }
 
                     // Floating Miuix bottom bar (Home tabs, Online Wallpaper categories, OR Selected Wallpapers actions)
+                    val rightPaneBottomActive = isDualPane && showSettings
                     if (rooted && showSelectedWallpapers && selectedWpSelectionMode) {
                         val allSelected = settings.wallpapers.isNotEmpty() && selectedWpFiles.size == settings.wallpapers.size
-                        SelectedWallpapersActionPill(
-                            selectedCount = selectedWpFiles.size,
-                            allSelected = allSelected,
-                            glassEnabled = false,
-                            frosted = frosted,
-                            pillBg = pillBg,
-                            backdrop = contentBackdrop,
-                            enabled = chromeState.barsVisible,
-                            onToggleSelectAll = {
-                                selectedWpFiles = if (allSelected) emptySet() else settings.wallpapers.toSet()
-                            },
-                            onDelete = { selectedWpConfirmRemove = true },
-                            onClose = {
-                                selectedWpSelectionMode = false
-                                selectedWpFiles = emptySet()
-                            },
+                        Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .widthIn(max = 460.dp)
+                                .fillMaxWidth()
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
                                     alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
                                 }
                                 .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                                .padding(vertical = 12.dp),
+                        ) {
+                            if (rightPaneBottomActive) Spacer(Modifier.weight(0.38f))
+                            Box(
+                                modifier = Modifier.weight(if (rightPaneBottomActive) 0.62f else 1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SelectedWallpapersActionPill(
+                                    selectedCount = selectedWpFiles.size,
+                                    allSelected = allSelected,
+                                    glassEnabled = false,
+                                    frosted = frosted,
+                                    pillBg = pillBg,
+                                    backdrop = contentBackdrop,
+                                    enabled = chromeState.barsVisible,
+                                    onToggleSelectAll = {
+                                        selectedWpFiles = if (allSelected) emptySet() else settings.wallpapers.toSet()
+                                    },
+                                    onDelete = { selectedWpConfirmRemove = true },
+                                    onClose = {
+                                        selectedWpSelectionMode = false
+                                        selectedWpFiles = emptySet()
+                                    },
+                                    modifier = Modifier
+                                        .widthIn(max = 460.dp)
+                                        .padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
                     } else if (rooted && showOnlineWallpapers && onlineCategories.isNotEmpty()) {
-                        OnlineCategoryBottomBar(
-                            categories = onlineCategories,
-                            selectedIndex = onlineSelectedIdx,
-                            onSelect = { loadOnlineCategory(it) },
-                            enabled = chromeState.barsVisible,
-                            backdrop = contentBackdrop,
+                        Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .widthIn(max = 520.dp)
+                                .fillMaxWidth()
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
                                     alpha = (1f - hideProgress * 0.55f).coerceIn(0f, 1f)
                                 }
                                 .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                                .padding(vertical = 12.dp),
+                        ) {
+                            if (rightPaneBottomActive) Spacer(Modifier.weight(0.38f))
+                            Box(
+                                modifier = Modifier.weight(if (rightPaneBottomActive) 0.62f else 1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                OnlineCategoryBottomBar(
+                                    categories = onlineCategories,
+                                    selectedIndex = onlineSelectedIdx,
+                                    onSelect = { loadOnlineCategory(it) },
+                                    enabled = chromeState.barsVisible,
+                                    backdrop = contentBackdrop,
+                                    modifier = Modifier
+                                        .widthIn(max = 520.dp)
+                                        .padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
                     } else if (rooted && !showSettings && !showTheme && !showOnlineWallpapers && !showSelectedWallpapers && !showGlassSettings) {
                         MiuixPillBottomBar(
                             tabs = tabs,
@@ -1580,6 +1638,8 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     onOpenOnlineWallpapers: () -> Unit,
     onOpenSelectedWallpapers: () -> Unit,
     onClearSettingsSubRoutes: () -> Unit,
+    settingsPaneSection: Int,
+    onSelectSettingsPaneSection: (Int) -> Unit,
     selectedWpSelectionMode: Boolean,
     selectedWpFiles: Set<String>,
     selectedWpConfirmRemove: Boolean,
@@ -1743,6 +1803,8 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                     onOpenOnlineWallpapers = onOpenOnlineWallpapers,
                     onOpenSelectedWallpapers = onOpenSelectedWallpapers,
                     onClearSubRoutes = onClearSettingsSubRoutes,
+                    activeSectionIndex = settingsPaneSection,
+                    onSelectSection = onSelectSettingsPaneSection,
                     selectedWpSelectionMode = selectedWpSelectionMode,
                     selectedWpFiles = selectedWpFiles,
                     selectedWpConfirmRemove = selectedWpConfirmRemove,

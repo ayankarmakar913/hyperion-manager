@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -132,6 +133,7 @@ import io.github.ayankarmakar913.hyperion.ui.glass.LiquidTextField
 import io.github.ayankarmakar913.hyperion.ui.glass.LiquidToggle
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalAppBackdrop
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogBackdrop
+import io.github.ayankarmakar913.hyperion.ui.glass.LocalDialogStartPaneFraction
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHapticsEnabled
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalHyperionColors
 import io.github.ayankarmakar913.hyperion.ui.glass.LocalLiquidOverlay
@@ -1879,6 +1881,7 @@ fun HyperionDialog(
                 val settings = LocalAppSettings.current
                 val amoled = LocalAmoledEnabled.current
                 val dlgBgBackdrop = LocalDialogBackdrop.current
+                val startPaneFraction = LocalDialogStartPaneFraction.current.coerceIn(0f, 0.6f)
                 val tColor = if (curTitleColor.isSpecified) curTitleColor else c.content
                 val dlgShape = RoundedRectangle(34.dp)
                 BackHandler(onBack = { if (curBackdropDismiss) curDismiss() })
@@ -1890,15 +1893,25 @@ fun HyperionDialog(
                             interactionSource = null,
                             indication = null,
                             onClick = { if (curBackdropDismiss) curDismiss() },
-                        )
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 20.dp, vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
+                        ),
                 ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (startPaneFraction > 0.01f) {
+                            Spacer(modifier = Modifier.weight(startPaneFraction))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f - startPaneFraction)
+                                .fillMaxHeight()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 20.dp, vertical = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                     Column(
                         modifier = Modifier
+                            .widthIn(max = 520.dp)
                             .fillMaxWidth()
                             .then(
                                 if (frosted) {
@@ -2050,6 +2063,8 @@ fun HyperionDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             curActions(backdrop)
+                        }
+                    }
                         }
                     }
                 }

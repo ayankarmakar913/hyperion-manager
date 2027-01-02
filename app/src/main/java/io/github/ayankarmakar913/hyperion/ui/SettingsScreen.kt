@@ -135,6 +135,8 @@ fun SettingsScreen(
     onOpenOnlineWallpapers: () -> Unit = {},
     onOpenSelectedWallpapers: () -> Unit = {},
     onClearSubRoutes: () -> Unit = {},
+    activeSectionIndex: Int = 0,
+    onSelectSection: (Int) -> Unit = {},
     selectedWpSelectionMode: Boolean = false,
     selectedWpFiles: Set<String> = emptySet(),
     selectedWpConfirmRemove: Boolean = false,
@@ -159,8 +161,8 @@ fun SettingsScreen(
     var showResetConfirm by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var dialogResult by remember { mutableStateOf<Triple<String, String, Color>?>(null) }
-    // Always defaults to Appearance whenever Settings opens so the tablet right pane is never empty
-    var activeSection by remember { mutableStateOf(SettingsPaneSection.APPEARANCE) }
+    // Hoisted to MainActivity so reopening Settings resets to Appearance while rotations preserve it
+    val activeSection = SettingsPaneSection.entries[activeSectionIndex.coerceIn(0, SettingsPaneSection.entries.lastIndex)]
 
     fun openUrl(url: String) {
         runCatching {
@@ -259,7 +261,7 @@ fun SettingsScreen(
                     subtitle = appearanceSummary,
                     selected = activeSection == SettingsPaneSection.APPEARANCE || inSubRoute,
                     onClick = {
-                        activeSection = SettingsPaneSection.APPEARANCE
+                        onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
                 )
@@ -269,7 +271,7 @@ fun SettingsScreen(
                     subtitle = langDisplay,
                     selected = !inSubRoute && activeSection == SettingsPaneSection.LANGUAGE_BEHAVIOR,
                     onClick = {
-                        activeSection = SettingsPaneSection.LANGUAGE_BEHAVIOR
+                        onSelectSection(SettingsPaneSection.LANGUAGE_BEHAVIOR.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
                 )
@@ -279,7 +281,7 @@ fun SettingsScreen(
                     subtitle = toolsSummary,
                     selected = !inSubRoute && activeSection == SettingsPaneSection.TOOLS_UPDATES,
                     onClick = {
-                        activeSection = SettingsPaneSection.TOOLS_UPDATES
+                        onSelectSection(SettingsPaneSection.TOOLS_UPDATES.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
                 )
@@ -289,7 +291,7 @@ fun SettingsScreen(
                     subtitle = aboutSummary,
                     selected = !inSubRoute && activeSection == SettingsPaneSection.ABOUT,
                     onClick = {
-                        activeSection = SettingsPaneSection.ABOUT
+                        onSelectSection(SettingsPaneSection.ABOUT.ordinal)
                         if (inSubRoute) onClearSubRoutes()
                     },
                 )
