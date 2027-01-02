@@ -389,7 +389,8 @@ fun OnlineWallpapersScreen(
 private fun Modifier.wallpaperShimmer(
     shimmerShift: State<Float>?,
     baseColor: Color,
-    sheenColor: Color,
+    edgeSheenColor: Color,
+    peakSheenColor: Color,
 ): Modifier = drawBehind {
     val shift = shimmerShift?.value
     if (shift == null) {
@@ -397,10 +398,29 @@ private fun Modifier.wallpaperShimmer(
     } else {
         drawRect(
             brush = Brush.linearGradient(
-                colors = listOf(baseColor, sheenColor, baseColor),
-                start = Offset(shift * 520f, 0f),
-                end = Offset(shift * 520f + 360f, 520f),
+                colors = listOf(baseColor, edgeSheenColor, peakSheenColor, edgeSheenColor, baseColor),
+                start = Offset(shift * 620f, 0f),
+                end = Offset(shift * 620f + 440f, 560f),
             ),
+        )
+    }
+}
+
+@Composable
+private fun rememberWallpaperShimmerPalette(): Triple<Color, Color, Color> {
+    val colors = LocalHyperionColors.current
+    return if (colors.isLight) {
+        Triple(
+            colors.fieldSurface,
+            Color.White.copy(alpha = 0.26f),
+            Color.White.copy(alpha = 0.62f),
+        )
+    } else {
+        // Explicit elevated dark base & brighter specular sheen so shimmer pops in Dark & AMOLED modes
+        Triple(
+            Color(0xFF1F1F26),
+            Color.White.copy(alpha = 0.14f),
+            Color.White.copy(alpha = 0.30f),
         )
     }
 }
@@ -412,8 +432,7 @@ private fun OnlineWallpaperPlaceholderGrid(
 ) {
     val colors = LocalHyperionColors.current
     val shape = RoundedCornerShape(18.dp)
-    val baseColor = colors.fieldSurface
-    val sheenColor = if (colors.isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.085f)
+    val (baseColor, edgeSheenColor, peakSheenColor) = rememberWallpaperShimmerPalette()
 
     val totalRows = (count + 1) / 2
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -429,7 +448,7 @@ private fun OnlineWallpaperPlaceholderGrid(
                             .weight(1f)
                             .aspectRatio(0.64f)
                             .clip(shape)
-                            .wallpaperShimmer(shimmerShift, baseColor, sheenColor)
+                            .wallpaperShimmer(shimmerShift, baseColor, edgeSheenColor, peakSheenColor)
                             .border(0.75.dp, colors.cardBorder, shape),
                     ) {
                         Box(
@@ -507,12 +526,11 @@ private fun OnlineWallpaperGridTile(
                 onPlaceholderActiveChange(true)
                 onDispose { onPlaceholderActiveChange(false) }
             }
-            val baseColor = colors.fieldSurface
-            val sheenColor = if (colors.isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.085f)
+            val (baseColor, edgeSheenColor, peakSheenColor) = rememberWallpaperShimmerPalette()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .wallpaperShimmer(shimmerShift, baseColor, sheenColor),
+                    .wallpaperShimmer(shimmerShift, baseColor, edgeSheenColor, peakSheenColor),
             )
         }
 

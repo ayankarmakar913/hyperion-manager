@@ -60,10 +60,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -1129,10 +1131,13 @@ private fun SetupFeelAndRootStep(
                 backdrop = backdrop,
             )
             HyperionDivider()
+            val cfg = LocalConfiguration.current
+            val predictiveToggleEnabled = cfg.smallestScreenWidthDp < 600 && cfg.screenWidthDp <= cfg.screenHeightDp
             SetupToggleRow(
                 title = s.predictiveBack,
-                subtitle = s.predictiveBackSub,
+                subtitle = if (predictiveToggleEnabled) s.predictiveBackSub else "${s.predictiveBackSub} • Disabled on tablets/landscape",
                 checked = settings.predictiveBackEnabled,
+                enabled = predictiveToggleEnabled,
                 onCheckedChange = { AppPreferences.setPredictiveBackEnabled(it) },
                 backdrop = backdrop,
             )
@@ -1219,11 +1224,13 @@ private fun SetupToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     backdrop: com.kyant.backdrop.Backdrop,
+    enabled: Boolean = true,
 ) {
     val colors = LocalHyperionColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.45f)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -1241,6 +1248,7 @@ private fun SetupToggleRow(
         }
         HyperionToggle(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = onCheckedChange,
             backdrop = backdrop,
             accentColor = colors.toggle,

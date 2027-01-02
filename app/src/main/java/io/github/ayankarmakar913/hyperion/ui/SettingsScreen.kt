@@ -35,29 +35,36 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -141,6 +148,8 @@ fun SettingsScreen(
     onOpenGlassSettings: () -> Unit = {},
     onOpenOnlineWallpapers: () -> Unit = {},
     onOpenSelectedWallpapers: () -> Unit = {},
+    onOpenOnlineCategory: (String) -> Unit = {},
+    onNavigateToTab: (Int) -> Unit = {},
     onClearSubRoutes: () -> Unit = {},
     activeSectionIndex: Int = 0,
     onSelectSection: (Int) -> Unit = {},
@@ -168,6 +177,9 @@ fun SettingsScreen(
     var showResetConfirm by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var dialogResult by remember { mutableStateOf<Triple<String, String, Color>?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searchIndex = remember(s, onlineCategories) { buildGlobalSearchIndex(s, onlineCategories) }
+    val searchResults = remember(searchIndex, searchQuery) { rankSettingsSearch(searchIndex, searchQuery) }
     // Hoisted to MainActivity so reopening Settings resets to Appearance while rotations preserve it
     val activeSection = SettingsPaneSection.entries[activeSectionIndex.coerceIn(0, SettingsPaneSection.entries.lastIndex)]
 
@@ -242,6 +254,57 @@ fun SettingsScreen(
     val toolsSummary = "v${BuildConfig.VERSION_NAME} • $channelLabel • Updates, diagnostics & reset"
     val aboutSummary = "v${BuildConfig.VERSION_NAME} • Zed On"
 
+    fun handleSearchTarget(target: SearchTarget, clearQuery: Boolean) {
+        when (target) {
+            is SearchTarget.SettingsSection -> {
+                val sec = SettingsPaneSection.entries[target.sectionIndex.coerceIn(0, SettingsPaneSection.entries.lastIndex)]
+                syncPortraitCardsToSection(sec)
+                onSelectSection(sec.ordinal)
+                if (showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme) {
+                    onClearSubRoutes()
+                }
+            }
+            SearchTarget.ThemePage -> {
+                syncPortraitCardsToSection(SettingsPaneSection.APPEARANCE)
+                onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
+                if (showOnlineWallpapers || showSelectedWallpapers || showGlassSettings) onClearSubRoutes()
+                if (!showTheme) onOpenTheme()
+            }
+            SearchTarget.GlassSettingsPage -> {
+                syncPortraitCardsToSection(SettingsPaneSection.APPEARANCE)
+                onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
+                if (showOnlineWallpapers || showSelectedWallpapers || showTheme) onClearSubRoutes()
+                if (!showGlassSettings) onOpenGlassSettings()
+            }
+            SearchTarget.OnlineWallpapersPage -> {
+                syncPortraitCardsToSection(SettingsPaneSection.APPEARANCE)
+                onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
+                onOpenOnlineWallpapers()
+            }
+            SearchTarget.SelectedWallpapersPage -> {
+                syncPortraitCardsToSection(SettingsPaneSection.APPEARANCE)
+                onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
+                onOpenSelectedWallpapers()
+            }
+            is SearchTarget.OnlineCategory -> {
+                syncPortraitCardsToSection(SettingsPaneSection.APPEARANCE)
+                onSelectSection(SettingsPaneSection.APPEARANCE.ordinal)
+                onOpenOnlineCategory(target.categoryId)
+            }
+            is SearchTarget.MainTab -> {
+                searchQuery = ""
+                onNavigateToTab(target.tabIndex)
+            }
+            SearchTarget.OpenLanguagePicker -> showLanguageDialog = true
+            SearchTarget.CheckUpdates -> checkUpdates()
+            SearchTarget.ExportDiagnostics -> exportReport()
+            SearchTarget.ResetSettings -> showResetConfirm = true
+        }
+        if (clearQuery && target !is SearchTarget.MainTab) {
+            searchQuery = ""
+        }
+    }
+
     if (isDualPane) {
         val inSubRoute = showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme
         val rightRoute = when {
@@ -253,7 +316,7 @@ fun SettingsScreen(
         }
 
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left pane: compact main Settings category list (never expands inline on tablet)
+            // Left pane: global search + compact main Settings category list (never expands inline on tablet)
             HyperionElasticColumn(
                 modifier = Modifier
                     .weight(0.38f)
@@ -262,6 +325,17 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = topClearance + 4.dp, bottom = 36.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                SettingsGlobalSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                )
+                if (searchQuery.isNotBlank()) {
+                    SettingsSearchResultsList(
+                        query = searchQuery,
+                        results = searchResults,
+                        onSelect = { handleSearchTarget(it, clearQuery = false) },
+                    )
+                } else {
                 SettingsPaneNavCard(
                     icon = Icons.Rounded.Palette,
                     title = s.sectionAppearance,
@@ -306,6 +380,7 @@ fun SettingsScreen(
                         if (inSubRoute) onClearSubRoutes()
                     },
                 )
+                }
             }
 
             // Right pane: active Settings section OR nested sub-screen (Theme, Glass Settings, Wallpapers)
@@ -446,6 +521,17 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topClearance + 4.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            SettingsGlobalSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+            )
+            if (searchQuery.isNotBlank()) {
+                SettingsSearchResultsList(
+                    query = searchQuery,
+                    results = searchResults,
+                    onSelect = { handleSearchTarget(it, clearQuery = true) },
+                )
+            } else {
             // 1. Appearance (collapsible, closed by default on phone)
             HyperionCollapsibleCard(
                 title = s.sectionAppearance,
@@ -506,6 +592,7 @@ fun SettingsScreen(
                     channelLabel = channelLabel,
                     onOpenUrl = { openUrl(it) },
                 )
+            }
             }
         }
     }
@@ -575,6 +662,169 @@ fun SettingsScreen(
             accent = color,
             onDismiss = { dialogResult = null },
         )
+    }
+}
+
+@Composable
+private fun SettingsGlobalSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val colors = LocalHyperionColors.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
+
+    HyperionCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Search",
+                tint = colors.contentSecondary,
+                modifier = Modifier.size(19.dp),
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    BasicText(
+                        text = "Search settings, toggles, catalogs…",
+                        maxLines = 1,
+                        style = TextStyle(colors.contentSecondary.copy(alpha = 0.72f), 13.5.sp),
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    cursorBrush = SolidColor(colors.accent),
+                    textStyle = TextStyle(
+                        color = colors.content,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(colors.fieldSurface, CircleShape)
+                        .clickable {
+                            performClickHaptic(view, hapticsEnabled)
+                            playClickSound(view, touchSoundsEnabled)
+                            onQueryChange("")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear search",
+                        tint = colors.contentSecondary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSearchResultsList(
+    query: String,
+    results: List<RankedSearchResult>,
+    onSelect: (SearchTarget) -> Unit,
+) {
+    val colors = LocalHyperionColors.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
+
+    if (results.isEmpty()) {
+        HyperionCard {
+            BasicText(
+                text = "No matching settings or catalogs for \"$query\".",
+                style = TextStyle(colors.contentSecondary, 13.sp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            )
+        }
+        return
+    }
+
+    HyperionCard {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+            results.forEachIndexed { idx, res ->
+                if (idx > 0) HyperionDivider()
+                val entry = res.entry
+                val highlightedTitle = remember(entry.title, query, colors.accent) {
+                    highlightContiguousMatches(entry.title, query, colors.accent)
+                }
+                val highlightedSub = remember(entry.subtitle, query, colors.accent) {
+                    highlightContiguousMatches(entry.subtitle, query, colors.accent)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            performClickHaptic(view, hapticsEnabled)
+                            playClickSound(view, touchSoundsEnabled)
+                            onSelect(entry.target)
+                        }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(colors.fieldSurface, RoundedCornerShape(9.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = entry.icon,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        BasicText(
+                            text = highlightedTitle,
+                            maxLines = 1,
+                            style = TextStyle(colors.content, 14.sp, FontWeight.SemiBold),
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        BasicText(
+                            text = highlightedSub,
+                            maxLines = 1,
+                            style = TextStyle(colors.contentSecondary, 11.5.sp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.fieldSurface, CircleShape)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        BasicText(
+                            text = entry.categoryLabel,
+                            maxLines = 1,
+                            style = TextStyle(colors.contentSecondary, 9.5.sp, FontWeight.Medium),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -940,9 +1190,12 @@ private fun SettingsLanguageBehaviorContent(
         )
     }
     HyperionDivider()
+    val cfg = LocalConfiguration.current
+    val predictiveToggleEnabled = cfg.smallestScreenWidthDp < 600 && cfg.screenWidthDp <= cfg.screenHeightDp
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (predictiveToggleEnabled) 1f else 0.45f)
             .padding(top = 10.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -954,12 +1207,13 @@ private fun SettingsLanguageBehaviorContent(
             )
             Spacer(Modifier.height(2.dp))
             BasicText(
-                text = s.predictiveBackSub,
+                text = if (predictiveToggleEnabled) s.predictiveBackSub else "${s.predictiveBackSub} • Disabled on tablets/landscape",
                 style = TextStyle(colors.contentSecondary, 12.sp),
             )
         }
         HyperionToggle(
             checked = settings.predictiveBackEnabled,
+            enabled = predictiveToggleEnabled,
             onCheckedChange = { AppPreferences.setPredictiveBackEnabled(it) },
             backdrop = backdrop,
             accentColor = colors.toggle,

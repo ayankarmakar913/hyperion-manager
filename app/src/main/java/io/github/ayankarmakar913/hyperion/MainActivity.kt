@@ -287,6 +287,7 @@ private fun HyperionRootGate() {
     // Online Wallpapers shared state so the floating bottom category bar stays synced
     var onlineCategories by remember { mutableStateOf<List<OnlineWallpaperCategory>>(emptyList()) }
     var onlineSelectedIdx by rememberSaveable { mutableIntStateOf(0) }
+    var pendingOnlineCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var onlineItems by remember { mutableStateOf<List<OnlineWallpaperItem>>(emptyList()) }
     var onlineLoadingCats by remember { mutableStateOf(false) }
     var onlineLoadingItems by remember { mutableStateOf(false) }
@@ -323,7 +324,14 @@ private fun HyperionRootGate() {
                 .onSuccess { cats ->
                     onlineCategories = cats
                     if (cats.isNotEmpty()) {
-                        val targetIdx = onlineSelectedIdx.coerceIn(0, cats.lastIndex)
+                        val pendingId = pendingOnlineCategoryId
+                        pendingOnlineCategoryId = null
+                        val pendingIdx = if (!pendingId.isNullOrBlank()) {
+                            cats.indexOfFirst { it.id.equals(pendingId, ignoreCase = true) }
+                        } else {
+                            -1
+                        }
+                        val targetIdx = if (pendingIdx >= 0) pendingIdx else onlineSelectedIdx.coerceIn(0, cats.lastIndex)
                         loadOnlineCategory(targetIdx)
                     } else {
                         onlineItems = emptyList()
@@ -408,7 +416,10 @@ private fun HyperionRootGate() {
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val headerClearance = statusBarTop + 76.dp
-    val isDualPane = LocalConfiguration.current.screenWidthDp >= 720
+    val config = LocalConfiguration.current
+    val isDualPane = config.screenWidthDp >= 720
+    val isTablet = config.smallestScreenWidthDp >= 600
+    val effectivePredictiveBack = !isTablet && settings.predictiveBackEnabled
 
     fun checkRoot(forceRefresh: Boolean = false) {
         scope.launch {
@@ -433,10 +444,10 @@ private fun HyperionRootGate() {
     var backSwipeEdge by remember { mutableIntStateOf(0) }
     var skipNextSlide by remember { mutableStateOf(false) }
     val canGoBack = !showSetup && (showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme || showSettings || selectedTab != 0)
-    LaunchedEffect(settings.predictiveBackEnabled) {
-        if (!settings.predictiveBackEnabled) backDragProgress = 0f
+    LaunchedEffect(effectivePredictiveBack) {
+        if (!effectivePredictiveBack) backDragProgress = 0f
     }
-    PredictiveBackHandler(enabled = canGoBack && settings.predictiveBackEnabled) { progress ->
+    PredictiveBackHandler(enabled = canGoBack && effectivePredictiveBack) { progress ->
         try {
             progress.collect { backEvent ->
                 backDragProgress = backEvent.progress.coerceIn(0f, 1f)
@@ -456,7 +467,7 @@ private fun HyperionRootGate() {
             backDragProgress = 0f
         }
     }
-    BackHandler(enabled = canGoBack && !settings.predictiveBackEnabled) {
+    BackHandler(enabled = canGoBack && !effectivePredictiveBack) {
         backSwipeEdge = 0
         skipNextSlide = false
         when {
@@ -536,20 +547,57 @@ private fun HyperionRootGate() {
                         onlineError = onlineError,
                         onRefreshOnline = { loadOnlineGallery() },
                         onOpenTheme = {
-                            if (showSettings && !showTheme && !showGlassSettings) showTheme = true
+                            if (showSettings) {
+                                showOnlineWallpapers = false
+                                showSelectedWallpapers = false
+                                showGlassSettings = false
+                                showTheme = true
+                            }
                         },
                         onOpenGlassSettings = {
-                            if (showSettings && !showTheme && !showGlassSettings) showGlassSettings = true
+                            if (showSettings) {
+                                showOnlineWallpapers = false
+                                showSelectedWallpapers = false
+                                showTheme = false
+                                showGlassSettings = true
+                            }
                         },
                         onOpenOnlineWallpapers = {
-                            if (showTheme && !showOnlineWallpapers && !showSelectedWallpapers) {
+                            if (showSettings) {
+                                showGlassSettings = false
+                                showSelectedWallpapers = false
+                                showTheme = true
                                 showOnlineWallpapers = true
                             }
                         },
                         onOpenSelectedWallpapers = {
-                            if (showTheme && !showOnlineWallpapers && !showSelectedWallpapers) {
+                            if (showSettings) {
+                                showGlassSettings = false
+                                showOnlineWallpapers = false
+                                showTheme = true
                                 showSelectedWallpapers = true
                             }
+                        },
+                        onOpenOnlineCategory = { catId ->
+                            showGlassSettings = false
+                            showSelectedWallpapers = false
+                            showTheme = true
+                            showOnlineWallpapers = true
+                            val foundIdx = onlineCategories.indexOfFirst { it.id.equals(catId, ignoreCase = true) }
+                            if (foundIdx >= 0) {
+                                loadOnlineCategory(foundIdx)
+                            } else {
+                                pendingOnlineCategoryId = catId
+                                if (onlineCategories.isNotEmpty()) loadOnlineCategory(onlineSelectedIdx.coerceIn(0, onlineCategories.lastIndex))
+                            }
+                        },
+                        onNavigateToTab = { tabIdx ->
+                            showOnlineWallpapers = false
+                            showSelectedWallpapers = false
+                            showGlassSettings = false
+                            showTheme = false
+                            showSettings = false
+                            selectedTab = tabIdx.coerceIn(0, tabs.lastIndex)
                         },
                         onClearSettingsSubRoutes = {
                             showOnlineWallpapers = false
@@ -1648,6 +1696,8 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     onOpenGlassSettings: () -> Unit,
     onOpenOnlineWallpapers: () -> Unit,
     onOpenSelectedWallpapers: () -> Unit,
+    onOpenOnlineCategory: (String) -> Unit,
+    onNavigateToTab: (Int) -> Unit,
     onClearSettingsSubRoutes: () -> Unit,
     settingsPaneSection: Int,
     onSelectSettingsPaneSection: (Int) -> Unit,
@@ -1813,6 +1863,8 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                     onOpenGlassSettings = onOpenGlassSettings,
                     onOpenOnlineWallpapers = onOpenOnlineWallpapers,
                     onOpenSelectedWallpapers = onOpenSelectedWallpapers,
+                    onOpenOnlineCategory = onOpenOnlineCategory,
+                    onNavigateToTab = onNavigateToTab,
                     onClearSubRoutes = onClearSettingsSubRoutes,
                     activeSectionIndex = settingsPaneSection,
                     onSelectSection = onSelectSettingsPaneSection,
