@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -156,6 +157,7 @@ fun SetupScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var editingColorKey by remember { mutableStateOf<String?>(null) }
     var showOnlineOverlay by remember { mutableStateOf(false) }
+    var showGlassOverlay by remember { mutableStateOf(false) }
     var noticeDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var importingFiles by remember { mutableStateOf(false) }
     val importState by WallpaperImportController.state.collectAsState()
@@ -245,11 +247,12 @@ fun SetupScreen(
         WallpaperImportController.startFolderImport(context, treeUri)
     }
 
-    BackHandler(enabled = showOnlineOverlay || step > 0) {
-        if (showOnlineOverlay) {
-            showOnlineOverlay = false
-        } else if (step > 0) {
-            step -= 1
+    val anyOverlay = showOnlineOverlay || showGlassOverlay
+    BackHandler(enabled = anyOverlay || step > 0) {
+        when {
+            showOnlineOverlay -> showOnlineOverlay = false
+            showGlassOverlay -> showGlassOverlay = false
+            step > 0 -> step -= 1
         }
     }
 
@@ -285,26 +288,32 @@ fun SetupScreen(
                 .fillMaxSize()
                 .layerBackdrop(setupBodyBackdrop),
         ) {
+            val overlayRoute = when {
+                showOnlineOverlay -> 1
+                showGlassOverlay -> 2
+                else -> 0
+            }
             AnimatedContent(
-                targetState = showOnlineOverlay,
+                targetState = overlayRoute,
                 transitionSpec = {
                     val dir = if (isRtl) -1 else 1
-                    val enter = if (targetState) {
+                    val forward = targetState > initialState
+                    val enter = if (forward) {
                         slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { dir * it } + fadeIn(tween(200))
                     } else {
                         slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -dir * it / 3 } + fadeIn(tween(200))
                     }
-                    val exit = if (targetState) {
+                    val exit = if (forward) {
                         slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -dir * it / 3 } + fadeOut(tween(160))
                     } else {
                         slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { dir * it } + fadeOut(tween(160))
                     }
                     enter togetherWith exit
                 },
-                label = "setup_online_overlay",
-            ) { onlineOpen ->
-                if (onlineOpen) {
-                    OnlineWallpapersScreen(
+                label = "setup_child_overlay",
+            ) { route ->
+                when (route) {
+                    1 -> OnlineWallpapersScreen(
                         categories = onlineCategories,
                         selectedCategoryIndex = onlineSelectedIdx,
                         items = onlineItems,
@@ -314,8 +323,10 @@ fun SetupScreen(
                         topClearance = headerClearance,
                         onRefresh = { loadOnlineGallery() },
                     )
-                } else {
-                    AnimatedContent(
+                    2 -> GlassSettingsScreen(
+                        topClearance = headerClearance,
+                    )
+                    else -> AnimatedContent(
                         targetState = step,
                         transitionSpec = {
                             val dir = if (isRtl) -1 else 1
@@ -348,6 +359,7 @@ fun SetupScreen(
                                 )
                                 1 -> SetupStyleStep(
                                     onEditColor = { editingColorKey = it },
+                                    onOpenGlassSettings = { showGlassOverlay = true },
                                 )
                                 2 -> SetupWallpaperStep(
                                     importingFiles = importingFiles,
@@ -456,10 +468,14 @@ fun SetupScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f),
                 ) {
-                    if (showOnlineOverlay) {
+                    if (anyOverlay) {
+                        val closeOverlay = {
+                            if (showOnlineOverlay) showOnlineOverlay = false
+                            else showGlassOverlay = false
+                        }
                         if (glassEnabled) {
                             HyperionIconButton(
-                                onClick = { showOnlineOverlay = false },
+                                onClick = closeOverlay,
                                 size = 34.dp,
                             ) {
                                 Icon(
@@ -474,7 +490,7 @@ fun SetupScreen(
                                 onClick = {
                                     performClickHaptic(view, hapticsEnabled)
                                     playClickSound(view, touchSoundsEnabled)
-                                    showOnlineOverlay = false
+                                    closeOverlay()
                                 },
                                 backgroundColor = iconBtnBg,
                                 cornerRadius = 17.dp,
@@ -493,18 +509,26 @@ fun SetupScreen(
                     }
                     Column {
                         BasicText(
-                            text = if (showOnlineOverlay) s.onlineWallpaper else stepTitles[step],
+                            text = when {
+                                showOnlineOverlay -> s.onlineWallpaper
+                                showGlassOverlay -> s.glassSettings
+                                else -> stepTitles[step]
+                            },
                             maxLines = 1,
                             style = TextStyle(colors.content, 17.5.sp, FontWeight.Bold),
                         )
                         BasicText(
-                            text = if (showOnlineOverlay) s.setupStepWallpaper else "${step + 1} / $SETUP_STEP_COUNT",
+                            text = when {
+                                showOnlineOverlay -> s.setupStepWallpaper
+                                showGlassOverlay -> s.setupStepStyle
+                                else -> "${step + 1} / $SETUP_STEP_COUNT"
+                            },
                             maxLines = 1,
                             style = TextStyle(colors.contentSecondary, 11.sp),
                         )
                     }
                 }
-                if (!showOnlineOverlay) {
+                if (!anyOverlay) {
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -541,7 +565,7 @@ fun SetupScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
-        } else {
+        } else if (!showGlassOverlay) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -772,11 +796,17 @@ private fun SetupWelcomeStep(onOpenLanguagePicker: () -> Unit) {
 }
 
 @Composable
-private fun SetupStyleStep(onEditColor: (String) -> Unit) {
+private fun SetupStyleStep(
+    onEditColor: (String) -> Unit,
+    onOpenGlassSettings: () -> Unit,
+) {
     val colors = LocalHyperionColors.current
     val s = LocalHyperionStrings.current
     val settings = LocalAppSettings.current
     val backdrop = LocalAppBackdrop.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val touchSoundsEnabled = LocalTouchSoundsEnabled.current
 
     HyperionSectionTitle(s.sectionAppearance)
     HyperionCard {
@@ -794,6 +824,59 @@ private fun SetupStyleStep(onEditColor: (String) -> Unit) {
                 subtitle = s.frostedGlassSub,
                 checked = settings.frostedGlassEnabled,
                 onCheckedChange = { AppPreferences.setFrostedGlassEnabled(it) },
+                backdrop = backdrop,
+            )
+            AnimatedVisibility(
+                visible = settings.liquidGlassEnabled || settings.frostedGlassEnabled,
+                enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+            ) {
+                Column {
+                    HyperionDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                performClickHaptic(view, hapticsEnabled)
+                                playClickSound(view, touchSoundsEnabled)
+                                onOpenGlassSettings()
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            BasicText(
+                                text = s.glassSettings,
+                                style = TextStyle(colors.content, 15.sp, FontWeight.SemiBold),
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            BasicText(
+                                text = s.glassSettingsSub,
+                                style = TextStyle(colors.contentSecondary, 12.sp),
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.contentSecondary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+            }
+            HyperionDivider()
+            SetupToggleRow(
+                title = s.progressiveStatusBlur,
+                subtitle = s.progressiveStatusBlurSub,
+                checked = settings.progressiveStatusBlurEnabled,
+                onCheckedChange = { AppPreferences.setProgressiveStatusBlurEnabled(it) },
                 backdrop = backdrop,
             )
             HyperionDivider()
@@ -1044,10 +1127,10 @@ private fun SetupFeelAndRootStep(
             )
             HyperionDivider()
             SetupToggleRow(
-                title = s.progressiveStatusBlur,
-                subtitle = s.progressiveStatusBlurSub,
-                checked = settings.progressiveStatusBlurEnabled,
-                onCheckedChange = { AppPreferences.setProgressiveStatusBlurEnabled(it) },
+                title = s.predictiveBack,
+                subtitle = s.predictiveBackSub,
+                checked = settings.predictiveBackEnabled,
+                onCheckedChange = { AppPreferences.setPredictiveBackEnabled(it) },
                 backdrop = backdrop,
             )
         }
