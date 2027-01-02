@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -97,6 +98,7 @@ import kotlin.math.tanh
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -402,6 +404,7 @@ private fun HyperionRootGate() {
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val headerClearance = statusBarTop + 76.dp
+    val isDualPane = LocalConfiguration.current.screenWidthDp >= 720
 
     fun checkRoot(forceRefresh: Boolean = false) {
         scope.launch {
@@ -506,6 +509,7 @@ private fun HyperionRootGate() {
                         .nestedScroll(chromeState.nestedScrollConnection),
                 ) {
                     HyperionBodyContent(
+                        isDualPane = isDualPane,
                         checking = checking,
                         rooted = rooted,
                         showSettings = showSettings,
@@ -541,6 +545,12 @@ private fun HyperionRootGate() {
                             if (showTheme && !showOnlineWallpapers && !showSelectedWallpapers) {
                                 showSelectedWallpapers = true
                             }
+                        },
+                        onClearSettingsSubRoutes = {
+                            showOnlineWallpapers = false
+                            showSelectedWallpapers = false
+                            showGlassSettings = false
+                            showTheme = false
                         },
                         selectedWpSelectionMode = selectedWpSelectionMode,
                         selectedWpFiles = selectedWpFiles,
@@ -736,6 +746,7 @@ private fun HyperionRootGate() {
                             },
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .widthIn(max = 460.dp)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
@@ -753,6 +764,7 @@ private fun HyperionRootGate() {
                             backdrop = contentBackdrop,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .widthIn(max = 520.dp)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
@@ -769,6 +781,7 @@ private fun HyperionRootGate() {
                             tabsCount = tabs.size,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .widthIn(max = 420.dp)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
@@ -979,6 +992,7 @@ private fun HyperionRootGate() {
                             },
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .widthIn(max = 460.dp)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
@@ -996,6 +1010,7 @@ private fun HyperionRootGate() {
                             backdrop = contentBackdrop,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .widthIn(max = 520.dp)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
@@ -1016,6 +1031,7 @@ private fun HyperionRootGate() {
                             frosted = frosted,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .widthIn(max = 420.dp)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                                 .graphicsLayer {
                                     translationY = bottomBarHeightPx * hideProgress
@@ -1538,6 +1554,7 @@ private fun SelectedWallpapersActionPill(
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
+    isDualPane: Boolean,
     checking: Boolean,
     rooted: Boolean,
     showSettings: Boolean,
@@ -1562,6 +1579,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     onOpenGlassSettings: () -> Unit,
     onOpenOnlineWallpapers: () -> Unit,
     onOpenSelectedWallpapers: () -> Unit,
+    onClearSettingsSubRoutes: () -> Unit,
     selectedWpSelectionMode: Boolean,
     selectedWpFiles: Set<String>,
     selectedWpConfirmRemove: Boolean,
@@ -1577,6 +1595,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
     val navKey = when {
         checking -> -2
         !rooted -> -1
+        isDualPane && showSettings -> 100
         showOnlineWallpapers -> 102
         showSelectedWallpapers -> 104
         showGlassSettings -> 103
@@ -1584,13 +1603,14 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
         showSettings -> 100
         else -> selectedTab
     }
-    val prevNavKey = when (navKey) {
-        104 -> 101
-        103 -> 100
-        102 -> 101
-        101 -> 100
-        100 -> selectedTab
-        1, 2, 3 -> 0
+    val prevNavKey = when {
+        isDualPane && showSettings && (showOnlineWallpapers || showSelectedWallpapers || showGlassSettings || showTheme) -> null
+        navKey == 104 -> 101
+        navKey == 103 -> 100
+        navKey == 102 -> 101
+        navKey == 101 -> 100
+        navKey == 100 -> selectedTab
+        navKey in 1..3 -> 0
         else -> null
     }
 
@@ -1706,8 +1726,29 @@ private fun androidx.compose.foundation.layout.BoxScope.HyperionBodyContent(
                 )
                 100 -> SettingsScreen(
                     topClearance = topClearance,
+                    isDualPane = isDualPane,
+                    showTheme = showTheme,
+                    showGlassSettings = showGlassSettings,
+                    showOnlineWallpapers = showOnlineWallpapers,
+                    showSelectedWallpapers = showSelectedWallpapers,
+                    onlineCategories = onlineCategories,
+                    onlineSelectedIdx = onlineSelectedIdx,
+                    onlineItems = onlineItems,
+                    onlineLoadingCats = onlineLoadingCats,
+                    onlineLoadingItems = onlineLoadingItems,
+                    onlineError = onlineError,
+                    onRefreshOnline = onRefreshOnline,
                     onOpenTheme = onOpenTheme,
                     onOpenGlassSettings = onOpenGlassSettings,
+                    onOpenOnlineWallpapers = onOpenOnlineWallpapers,
+                    onOpenSelectedWallpapers = onOpenSelectedWallpapers,
+                    onClearSubRoutes = onClearSettingsSubRoutes,
+                    selectedWpSelectionMode = selectedWpSelectionMode,
+                    selectedWpFiles = selectedWpFiles,
+                    selectedWpConfirmRemove = selectedWpConfirmRemove,
+                    onSelectedWpSelectionModeChange = onSelectedWpSelectionModeChange,
+                    onSelectedWpFilesChange = onSelectedWpFilesChange,
+                    onSelectedWpConfirmRemoveChange = onSelectedWpConfirmRemoveChange,
                 )
                 0 -> HomeScreen(topClearance = topClearance)
                 1 -> DrivesScreen(topClearance = topClearance)
