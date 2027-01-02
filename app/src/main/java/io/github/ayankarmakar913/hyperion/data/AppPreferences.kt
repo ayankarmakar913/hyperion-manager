@@ -2,8 +2,6 @@ package io.github.ayankarmakar913.hyperion.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -280,22 +278,8 @@ object AppPreferences {
         if (prefs != null) return
         val appCtx = context.applicationContext
         val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!sp.contains(KEY_ONBOARDING_COMPLETED)) {
-            val hasExistingPrefs = sp.all.isNotEmpty()
-            val isUpdatedInstall = runCatching {
-                val pm = appCtx.packageManager
-                val pkg = appCtx.packageName
-                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.getPackageInfo(pkg, 0)
-                }
-                info.firstInstallTime != info.lastUpdateTime
-            }.getOrDefault(false)
-            if (hasExistingPrefs || isUpdatedInstall) {
-                sp.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).apply()
-            }
+        if (!sp.contains(KEY_ONBOARDING_COMPLETED) && sp.all.isNotEmpty()) {
+            sp.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).apply()
         }
         prefs = sp
         _settings.value = read(sp)
