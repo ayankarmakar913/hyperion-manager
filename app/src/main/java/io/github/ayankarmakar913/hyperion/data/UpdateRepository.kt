@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import io.github.ayankarmakar913.hyperion.BuildConfig
+import io.github.ayankarmakar913.hyperion.root.RootShell
+import io.github.ayankarmakar913.hyperion.root.RootShell.shQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -187,6 +189,37 @@ object UpdateRepository {
                 }
             }
             outFile
+        }
+    }
+
+    /**
+     * Silently installs the verified APK via root (`pm install -r`) from `/data/local/tmp`
+     * and relaunches MainActivity after the process is replaced.
+     * Falls back to caller-side [launchApkInstaller] if root is unavailable or staging fails.
+     */
+    suspend fun installApkWithRoot(apkFile: File): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!RootShell.hasRoot()) {
+                throw IllegalStateException("Root unavailable")
+            }
+            val tmpApk = "/data/local/tmp/hyperion-update.apk"
+            val qSrc = shQuote(apkFile.absolutePath)
+            val qTmp = shQuote(tmpApk)
+            val stageRes = RootShell.exec("cp -f $qSrc $qTmp && chmod 644 $qTmp")
+            if (!stageRes.isSuccess) {
+                throw IllegalStateException(
+                    stageRes.text.ifBlank { "Failed to stage APK for root install" },
+                )
+            }
+            val installScript =
+                "nohup sh -c 'sleep 1; pm install -r $tmpApk && rm -f $tmpApk && am start -n io.github.ayankarmakar913.hyperion/.MainActivity' >/dev/null 2>&1 &"
+            val launchRes = RootShell.exec(installScript)
+            if (!launchRes.isSuccess) {
+                RootShell.exec("rm -f $qTmp")
+                throw IllegalStateException(
+                    launchRes.text.ifBlank { "Failed to start root installer" },
+                )
+            }
         }
     }
 

@@ -101,16 +101,24 @@ fun UpdateAvailableDialog(
                                 statusText = if (txt == "SHA-256…") s.updateVerifying else "${s.updateDownloading} ($txt)"
                             },
                         )
-                        downloading = false
                         dlRes.onSuccess { file ->
-                            val installRes = UpdateRepository.launchApkInstaller(context, file)
-                            installRes.onSuccess {
-                                statusText = s.updateInstallerOpened
-                                onDismiss()
-                            }.onFailure { exc ->
-                                errorText = exc.message ?: "Failed to launch installer."
+                            statusText = "Installing update…"
+                            val rootInstallRes = UpdateRepository.installApkWithRoot(file)
+                            if (rootInstallRes.isSuccess) {
+                                statusText = "Installing… app will restart shortly."
+                                downloading = true
+                            } else {
+                                downloading = false
+                                val installRes = UpdateRepository.launchApkInstaller(context, file)
+                                installRes.onSuccess {
+                                    statusText = s.updateInstallerOpened
+                                    onDismiss()
+                                }.onFailure { exc ->
+                                    errorText = exc.message ?: "Failed to launch installer."
+                                }
                             }
                         }.onFailure { exc ->
+                            downloading = false
                             errorText = exc.message ?: "Download failed."
                         }
                     }
@@ -121,7 +129,7 @@ fun UpdateAvailableDialog(
                 modifier = Modifier.weight(1f),
             ) {
                 BasicText(
-                    text = s.download,
+                    text = if (downloading) "Updating…" else "Update",
                     style = TextStyle(contrastOn(colors.button), 14.sp, FontWeight.SemiBold),
                 )
             }
